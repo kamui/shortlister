@@ -19,12 +19,17 @@
     "icons": "bun scripts/render-icons.ts",
     "size": "bun scripts/check-size.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "solid-js": "^1.9.20"
+  },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
+    "@solidjs/testing-library": "^0.8.10",
     "@types/bun": "^1.4.5",
+    "@wxt-dev/module-solid": "^1.1.4",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
+    "vite-plugin-solid": "^2.11.17",
     "vitest": "^5.1.2",
     "web-ext": "^10.8.0",
     "wxt": "^0.21.5"

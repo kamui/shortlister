@@ -4,5 +4,89 @@
   },
   "extDescription": {
     "message": "Hide weak and sponsored Amazon results, with thresholds that adapt to each search."
+  },
+  "popup_tagline": {
+    "message": "Smarter Amazon product filtering"
+  },
+  "popup_access_text": {
+    "message": "Sifter needs access to Amazon to filter your search results."
+  },
+  "popup_access_grant": {
+    "message": "Grant access to Amazon"
+  },
+  "popup_enabled": {
+    "message": "Filter search results"
+  },
+  "popup_thresholds": {
+    "message": "Thresholds"
+  },
+  "popup_lowest": {
+    "message": "Lowest"
+  },
+  "popup_highest": {
+    "message": "Highest"
+  },
+  "popup_stars": {
+    "message": "Star rating"
+  },
+  "popup_stars_min": {
+    "message": "Lowest star rating"
+  },
+  "popup_stars_max": {
+    "message": "Highest star rating"
+  },
+  "popup_ratings": {
+    "message": "Number of ratings"
+  },
+  "popup_ratings_min": {
+    "message": "Lowest number of ratings"
+  },
+  "popup_ratings_max": {
+    "message": "Highest number of ratings"
+  },
+  "popup_thresholds_note": {
+    "message": "Each search gets thresholds within these ranges."
+  },
+  "popup_results": {
+    "message": "Results"
+  },
+  "popup_targetResults": {
+    "message": "Target results"
+  },
+  "popup_minResults": {
+    "message": "Minimum results"
+  },
+  "popup_breakdown": {
+    "message": "Rating breakdown"
+  },
+  "popup_fiveStar": {
+    "message": "5★ reviews at least"
+  },
+  "popup_fiveStar_pct": {
+    "message": "Minimum 5★ percentage"
+  },
+  "popup_oneStar": {
+    "message": "1★ reviews at most"
+  },
+  "popup_oneStar_pct": {
+    "message": "Maximum 1★ percentage"
+  },
+  "popup_breakdown_note": {
+    "message": "Checks Amazon's rating popup for a few results."
+  },
+  "popup_display": {
+    "message": "Display"
+  },
+  "popup_hideSponsored": {
+    "message": "Hide sponsored results"
+  },
+  "popup_showUnrated": {
+    "message": "Show unrated results"
+  },
+  "popup_sortByScore": {
+    "message": "Sort by score"
+  },
+  "popup_reset": {
+    "message": "Reset to defaults"
   }
 }

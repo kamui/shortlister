@@ -5,29 +5,35 @@
   "extDescription": {
     "message": "Hide weak and sponsored Amazon results, with thresholds that adapt to each search."
   },
+  "popup_title": {
+    "message": "Sifter"
+  },
   "popup_tagline": {
     "message": "Smarter Amazon product filtering"
   },
   "popup_access_text": {
-    "message": "Sifter needs access to Amazon to filter your search results."
+    "message": "Sifter needs access to Amazon."
   },
   "popup_access_grant": {
     "message": "Grant access to Amazon"
   },
-  "popup_enabled": {
-    "message": "Filter search results"
-  },
   "popup_thresholds": {
     "message": "Thresholds"
   },
-  "popup_lowest": {
-    "message": "Lowest"
-  },
-  "popup_highest": {
-    "message": "Highest"
+  "popup_range": {
+    "message": "$1 – $2",
+    "description": "A slider readout: the lowest value, then the highest."
   },
   "popup_stars": {
     "message": "Star rating"
+  },
+  "popup_stars_value": {
+    "message": "$1★",
+    "description": "A star rating in the readout, e.g. 4.4★."
+  },
+  "popup_stars_valuetext": {
+    "message": "$1 stars",
+    "description": "A star rating read out by screen readers."
   },
   "popup_stars_min": {
     "message": "Lowest star rating"
@@ -37,6 +43,10 @@
   },
   "popup_ratings": {
     "message": "Number of ratings"
+  },
+  "popup_ratings_valuetext": {
+    "message": "$1 ratings",
+    "description": "A number of ratings read out by screen readers."
   },
   "popup_ratings_min": {
     "message": "Lowest number of ratings"
@@ -62,11 +72,19 @@
   "popup_fiveStar": {
     "message": "5★ reviews at least"
   },
+  "popup_fiveStar_rule": {
+    "message": "5★ reviews at least $1%",
+    "description": "$1 marks where the percentage field goes."
+  },
   "popup_fiveStar_pct": {
     "message": "Minimum 5★ percentage"
   },
   "popup_oneStar": {
     "message": "1★ reviews at most"
+  },
+  "popup_oneStar_rule": {
+    "message": "1★ reviews at most $1%",
+    "description": "$1 marks where the percentage field goes."
   },
   "popup_oneStar_pct": {
     "message": "Maximum 1★ percentage"

@@ -5,132 +5,204 @@ import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
+import { NumberField, RangeSlider, Switch } from './controls';
 
 export const TYPING_DEBOUNCE_MS = 400;
+/** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
+export const WRITE_INTERVAL_MS = 1000;
+const RATINGS_LADDER = [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 
 function createSettings() {
   const [settings, setSettings] = createStore<Settings>(structuredClone(DEFAULT_SETTINGS));
   const [loaded, setLoaded] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let writes = 0;
+  let typing: ReturnType<typeof setTimeout> | undefined;
+  let trailing: ReturnType<typeof setTimeout> | undefined;
+  let dirty = false;
+  let writing = 0;
+  let missedOutside = false;
+  let lastWrite = Number.NEGATIVE_INFINITY;
+  let stored = '';
+  let sent = '';
 
-  const persist = () => {
-    clearTimeout(timer);
-    timer = undefined;
+  const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
     setSettings(reconcile(next));
-    writes++;
-    void saveSettings(next).finally(() => writes--);
+    return next;
+  };
+
+  const accept = (next: Settings) => {
+    stored = JSON.stringify(next);
+    setSettings(reconcile(next));
+  };
+
+  const write = (flush = false) => {
+    clearTimeout(trailing);
+    trailing = undefined;
+    if (typing !== undefined && !flush) return;
+    clearTimeout(typing);
+    typing = undefined;
+    const next = normalize();
+    const json = JSON.stringify(next);
+    dirty = false;
+    if (json === stored) {
+      if (!writing) catchUp();
+      return;
+    }
+    writing++;
+    sent = json;
+    lastWrite = Date.now();
+    saveSettings(next)
+      .then(
+        () => (stored = json),
+        () => (dirty = true),
+      )
+      .finally(settle);
+  };
+
+  const settle = () => {
+    if (--writing > 0) return;
+    if (dirty) schedule();
+    else catchUp();
+  };
+
+  const catchUp = () => {
+    if (!missedOutside) return;
+    missedOutside = false;
+    loadSettings().then(
+      (next) => dirty || writing || accept(next),
+      () => {},
+    );
   };
 
   const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(persist, TYPING_DEBOUNCE_MS);
+    if (writing || trailing !== undefined || typing !== undefined) return;
+    const wait = lastWrite + WRITE_INTERVAL_MS - Date.now();
+    if (wait > 0) trailing = setTimeout(write, wait);
+    else write();
   };
 
-  const flush = () => {
-    if (timer !== undefined) persist();
+  const commit = () => {
+    clearTimeout(typing);
+    typing = undefined;
+    dirty = true;
+    normalize();
+    schedule();
+  };
+
+  const type = () => {
+    dirty = true;
+    clearTimeout(typing);
+    typing = setTimeout(commit, TYPING_DEBOUNCE_MS);
   };
 
   const reset = () => {
     setSettings(reconcile(structuredClone(DEFAULT_SETTINGS)));
-    persist();
+    commit();
   };
 
   const unwatch = watchSettings((next) => {
-    if (timer === undefined && writes === 0) setSettings(reconcile(next));
+    if (!dirty && !writing) accept(next);
+    else if (JSON.stringify(next) !== sent) missedOutside = true;
   });
+  const flush = () => dirty && write(true);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
     unwatch();
     window.removeEventListener('pagehide', flush);
+    clearTimeout(typing);
+    clearTimeout(trailing);
   });
 
   onMount(async () => {
-    setSettings(reconcile(await loadSettings()));
+    const next = await loadSettings().catch(() => undefined);
+    if (next) accept(next);
     setLoaded(true);
   });
 
-  return { settings, setSettings, loaded, persist, schedule, reset };
+  return { settings, setSettings, loaded, commit, type, reset };
 }
 
 function createHostAccess() {
   const origins = hostPermissions();
   const [granted, setGranted] = createSignal(true);
-  onMount(async () => setGranted(await browser.permissions.contains({ origins })));
+  onMount(() => browser.permissions.contains({ origins }).then(setGranted, () => {}));
   // Firefox can close the popup while its prompt is open, so the next open re-checks `contains`.
-  const request = async () => setGranted(await browser.permissions.request({ origins }));
+  const request = () => browser.permissions.request({ origins }).then(setGranted, () => {});
   return { granted, request };
 }
 
-type FieldEvent = Event & { currentTarget: HTMLInputElement };
-
-function NumberInput(props: {
-  label: string;
-  value: number;
-  limits: Range;
-  step?: number;
-  disabled?: boolean;
-  onValue(value: number, commit: boolean): void;
-}) {
-  const read = (event: FieldEvent, commit: boolean) => {
-    const input = event.currentTarget;
-    const value = input.value.trim() === '' ? Number.NaN : Number(input.value);
-    if (Number.isFinite(value)) props.onValue(value, commit);
-    else if (commit) input.value = String(props.value);
-  };
-  return (
-    <input
-      type="number"
-      aria-label={props.label}
-      min={props.limits.min}
-      max={props.limits.max}
-      step={props.step ?? 1}
-      value={props.value}
-      disabled={props.disabled}
-      onInput={(event) => read(event, false)}
-      onChange={(event) => read(event, true)}
-    />
-  );
+/** Moving one end past the other drags the other along, so the end the user moved keeps its value. */
+function pushBound(range: Range, end: keyof Range, value: number): Range {
+  return end === 'min' ? { min: value, max: Math.max(range.max, value) } : { min: Math.min(range.min, value), max: value };
 }
 
-function Switch(props: { label: string; checked: boolean; onChange(checked: boolean): void }) {
+function nearestRung(value: number): number {
+  let best = 0;
+  RATINGS_LADDER.forEach((rung, index) => {
+    if (Math.abs(rung - value) < Math.abs(RATINGS_LADDER[best]! - value)) best = index;
+  });
+  return best;
+}
+
+const SLOT = '';
+
+/** A switch that gates a percentage; the message decides where the field and the % sign sit in the sentence. */
+function PercentRule(props: {
+  message: string;
+  switchLabel: string;
+  fieldLabel: string;
+  enabled: boolean;
+  value: number;
+  onToggle(checked: boolean): void;
+  onValue(value: number, commit: boolean): void;
+}) {
+  const parts = () => t(props.message, SLOT).split(SLOT);
   return (
-    <input
-      type="checkbox"
-      role="switch"
-      aria-label={props.label}
-      checked={props.checked}
-      onChange={(event) => props.onChange(event.currentTarget.checked)}
-    />
+    <div class="row">
+      <Switch label={props.switchLabel} checked={props.enabled} onChange={props.onToggle} />
+      <span class="label">{parts()[0]}</span>
+      <NumberField
+        label={props.fieldLabel}
+        value={props.value}
+        limits={LIMITS.pct}
+        disabled={!props.enabled}
+        onValue={props.onValue}
+      />
+      <span class="unit">{parts()[1]}</span>
+    </div>
   );
 }
 
 export function App() {
-  const { settings, setSettings, loaded, persist, schedule, reset } = createSettings();
+  const { settings, setSettings, loaded, commit, type, reset } = createSettings();
   const access = createHostAccess();
+  const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const countFormat = new Intl.NumberFormat();
+  const stars = (value: number) => t('popup_stars_value', starFormat.format(value));
 
-  const edit = (apply: (value: number) => void) => (value: number, commit: boolean) => {
+  const edit = (apply: (value: number) => void) => (value: number, done: boolean) => {
     apply(value);
-    if (commit) persist();
-    else schedule();
+    if (done) commit();
+    else type();
   };
   const toggle = (apply: (checked: boolean) => void) => (checked: boolean) => {
     apply(checked);
-    persist();
+    commit();
   };
+  const editRange = (key: 'stars' | 'ratings') => (end: keyof Range, value: number, done: boolean) =>
+    edit((next) => setSettings(key, pushBound(settings[key], end, next)))(value, done);
 
   return (
     <>
       <header class="header">
         <img src="/icon/48.png" width="32" height="32" alt="" />
         <div>
-          <h1>Sifter</h1>
+          <h1 id="title">{t('popup_title')}</h1>
           <p>{t('popup_tagline')}</p>
         </div>
         <Show when={loaded()}>
           <Switch
-            label={t('popup_enabled')}
+            labelledBy="title"
             checked={settings.enabled}
             onChange={toggle((checked) => setSettings('enabled', checked))}
           />
@@ -149,61 +221,54 @@ export function App() {
       <Show when={loaded()}>
         <h2>{t('popup_thresholds')}</h2>
         <div class="card">
-          <div class="row columns" aria-hidden="true">
-            <span class="label" />
-            <span class="column">{t('popup_lowest')}</span>
-            <span class="column">{t('popup_highest')}</span>
-          </div>
-          <div class="row">
-            <span class="label">{t('popup_stars')}</span>
-            <NumberInput
-              label={t('popup_stars_min')}
-              value={settings.stars.min}
-              limits={LIMITS.stars}
-              step={LIMITS.stars.step}
-              onValue={edit((value) => setSettings('stars', 'min', value))}
-            />
-            <NumberInput
-              label={t('popup_stars_max')}
-              value={settings.stars.max}
-              limits={LIMITS.stars}
-              step={LIMITS.stars.step}
-              onValue={edit((value) => setSettings('stars', 'max', value))}
-            />
-          </div>
-          <div class="row">
-            <span class="label">{t('popup_ratings')}</span>
-            <NumberInput
-              label={t('popup_ratings_min')}
-              value={settings.ratings.min}
-              limits={LIMITS.ratings}
-              onValue={edit((value) => setSettings('ratings', 'min', value))}
-            />
-            <NumberInput
-              label={t('popup_ratings_max')}
-              value={settings.ratings.max}
-              limits={LIMITS.ratings}
-              onValue={edit((value) => setSettings('ratings', 'max', value))}
-            />
-          </div>
+          <RangeSlider
+            label={t('popup_stars')}
+            endLabels={{ min: t('popup_stars_min'), max: t('popup_stars_max') }}
+            readout={t('popup_range', stars(settings.stars.min), stars(settings.stars.max))}
+            range={settings.stars}
+            positions={LIMITS.stars}
+            toPosition={(value) => value}
+            fromPosition={(position) => position}
+            valueText={(value) => t('popup_stars_valuetext', starFormat.format(value))}
+            onValue={editRange('stars')}
+          />
+          <RangeSlider
+            label={t('popup_ratings')}
+            endLabels={{ min: t('popup_ratings_min'), max: t('popup_ratings_max') }}
+            readout={t(
+              'popup_range',
+              countFormat.format(settings.ratings.min),
+              countFormat.format(settings.ratings.max),
+            )}
+            range={settings.ratings}
+            positions={{ min: 0, max: RATINGS_LADDER.length - 1, step: 1 }}
+            toPosition={nearestRung}
+            fromPosition={(position) => RATINGS_LADDER[position]!}
+            valueText={(value) => t('popup_ratings_valuetext', countFormat.format(value))}
+            onValue={editRange('ratings')}
+          />
         </div>
         <p class="note">{t('popup_thresholds_note')}</p>
 
         <h2>{t('popup_results')}</h2>
         <div class="card">
           <div class="row">
-            <span class="label">{t('popup_targetResults')}</span>
-            <NumberInput
-              label={t('popup_targetResults')}
+            <label class="label" for="targetResults">
+              {t('popup_targetResults')}
+            </label>
+            <NumberField
+              id="targetResults"
               value={settings.targetResults}
               limits={LIMITS.targetResults}
               onValue={edit((value) => setSettings('targetResults', value))}
             />
           </div>
           <div class="row">
-            <span class="label">{t('popup_minResults')}</span>
-            <NumberInput
-              label={t('popup_minResults')}
+            <label class="label" for="minResults">
+              {t('popup_minResults')}
+            </label>
+            <NumberField
+              id="minResults"
               value={settings.minResults}
               limits={LIMITS.minResults}
               onValue={edit((value) => setSettings('minResults', value))}
@@ -213,38 +278,24 @@ export function App() {
 
         <h2>{t('popup_breakdown')}</h2>
         <div class="card">
-          <div class="row">
-            <span class="label">{t('popup_fiveStar')}</span>
-            <NumberInput
-              label={t('popup_fiveStar_pct')}
-              value={settings.fiveStar.minPct}
-              limits={LIMITS.pct}
-              disabled={!settings.fiveStar.enabled}
-              onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
-            />
-            <span class="unit">%</span>
-            <Switch
-              label={t('popup_fiveStar')}
-              checked={settings.fiveStar.enabled}
-              onChange={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
-            />
-          </div>
-          <div class="row">
-            <span class="label">{t('popup_oneStar')}</span>
-            <NumberInput
-              label={t('popup_oneStar_pct')}
-              value={settings.oneStar.maxPct}
-              limits={LIMITS.pct}
-              disabled={!settings.oneStar.enabled}
-              onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
-            />
-            <span class="unit">%</span>
-            <Switch
-              label={t('popup_oneStar')}
-              checked={settings.oneStar.enabled}
-              onChange={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
-            />
-          </div>
+          <PercentRule
+            message="popup_fiveStar_rule"
+            switchLabel={t('popup_fiveStar')}
+            fieldLabel={t('popup_fiveStar_pct')}
+            enabled={settings.fiveStar.enabled}
+            value={settings.fiveStar.minPct}
+            onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
+            onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
+          />
+          <PercentRule
+            message="popup_oneStar_rule"
+            switchLabel={t('popup_oneStar')}
+            fieldLabel={t('popup_oneStar_pct')}
+            enabled={settings.oneStar.enabled}
+            value={settings.oneStar.maxPct}
+            onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
+            onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
+          />
         </div>
         <p class="note">{t('popup_breakdown_note')}</p>
 
@@ -253,26 +304,17 @@ export function App() {
           <label class="row">
             <span class="label">{t('popup_hideSponsored')}</span>
             <Switch
-              label={t('popup_hideSponsored')}
               checked={settings.hideSponsored}
               onChange={toggle((checked) => setSettings('hideSponsored', checked))}
             />
           </label>
           <label class="row">
             <span class="label">{t('popup_showUnrated')}</span>
-            <Switch
-              label={t('popup_showUnrated')}
-              checked={settings.showUnrated}
-              onChange={toggle((checked) => setSettings('showUnrated', checked))}
-            />
+            <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
           </label>
           <label class="row">
             <span class="label">{t('popup_sortByScore')}</span>
-            <Switch
-              label={t('popup_sortByScore')}
-              checked={settings.sortByScore}
-              onChange={toggle((checked) => setSettings('sortByScore', checked))}
-            />
+            <Switch checked={settings.sortByScore} onChange={toggle((checked) => setSettings('sortByScore', checked))} />
           </label>
         </div>
 

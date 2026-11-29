@@ -6,13 +6,14 @@
   --text: #1d1d20;
   --muted: #6a6a72;
   --line: #e1e1e5;
-  --track: #c6c6cc;
+  --control: #8a8a93;
   --brick: #b8404a;
   --accent: var(--brick);
   --focus: #5f7891;
   --banner-bg: #fff3dc;
   --banner-line: #ffd15c;
   --banner-text: #5c3b00;
+  --thumb: 16px;
   font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -24,8 +25,8 @@
     --text: #ececef;
     --muted: #9c9ca4;
     --line: #36363c;
-    --track: #4b4b53;
-    --accent: #d8606a;
+    --control: #75757e;
+    --accent: #e27079;
     --focus: #93abc3;
     --banner-bg: #3a2e16;
     --banner-line: #8c6e1e;
@@ -34,7 +35,8 @@
 }
 
 *,
-*::before {
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -69,14 +71,14 @@ h1 {
 
 .header p,
 .note,
-.column,
-.unit {
+.unit,
+.readout {
   color: var(--muted);
   font-size: 12px;
 }
 
 h2 {
-  margin: 12px 4px 4px;
+  margin: 8px 4px 4px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -94,7 +96,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: 30px;
   padding: 3px 12px;
 }
 
@@ -102,22 +104,8 @@ h2 {
   border-top: 1px solid var(--line);
 }
 
-.row.columns {
-  min-height: 0;
-  padding-block: 6px 0;
-}
-
-.row.columns + .row {
-  border-top: 0;
-}
-
 .label {
   flex: 1;
-}
-
-.column {
-  width: 80px;
-  text-align: right;
 }
 
 .unit {
@@ -125,24 +113,203 @@ h2 {
 }
 
 .note {
-  margin: 4px 4px 0;
+  margin: 3px 4px 0;
 }
 
-input[type='number'] {
+/* Two-handle sliders */
+
+.range {
+  gap: 12px;
+  padding-block: 4px;
+}
+
+.range .label {
+  flex: 0 0 38%;
+  display: grid;
+}
+
+.readout {
+  font-variant-numeric: tabular-nums;
+}
+
+.slider {
+  position: relative;
+  flex: 1;
+  height: 20px;
+}
+
+.slider::before,
+.slider::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.slider::before {
+  inset-inline: calc(var(--thumb) / 2);
+  background: var(--control);
+}
+
+.slider::after {
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--lo));
+  right: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (1 - var(--hi)));
+  background: var(--accent);
+}
+
+.slider input {
+  appearance: none;
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.slider input.top {
+  z-index: 2;
+}
+
+.slider input:focus-visible {
+  outline: none;
+}
+
+.slider input::-webkit-slider-runnable-track {
+  height: 100%;
+  background: none;
+}
+
+.slider input::-moz-range-track {
+  background: none;
+}
+
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: 2px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.slider input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.slider input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--focus);
+}
+
+.slider input:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--focus);
+}
+
+/* Number fields with ▲/▼ steppers */
+
+.field {
+  display: inline-flex;
+  flex: none;
   width: 80px;
-  padding: 3px 6px;
-  border: 1px solid var(--line);
+  height: 24px;
+  border: 1px solid var(--control);
   border-radius: 6px;
   background: var(--field);
+  overflow: hidden;
+}
+
+.field:focus-within {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.field.disabled {
+  opacity: 0.55;
+}
+
+.field input {
+  appearance: textfield;
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
   color: inherit;
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
-input[type='number']:disabled {
-  opacity: 0.55;
+.field input:focus-visible {
+  outline: none;
 }
+
+.field input::-webkit-inner-spin-button,
+.field input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.steps {
+  display: grid;
+  width: 18px;
+  border-left: 1px solid var(--control);
+}
+
+.steps button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.steps button + button {
+  border-top: 1px solid var(--control);
+}
+
+.steps button::before {
+  content: '';
+  width: 8px;
+  height: 5px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.steps .down::before {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.steps button:enabled:hover {
+  background: var(--line);
+  color: var(--text);
+}
+
+.steps button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* Switches */
 
 input[role='switch'] {
   appearance: none;
@@ -152,7 +319,7 @@ input[role='switch'] {
   height: 20px;
   margin: 0;
   border-radius: 10px;
-  background: var(--track);
+  background: var(--control);
   cursor: pointer;
   transition: background-color 0.15s;
 }
@@ -183,11 +350,6 @@ input[role='switch']:checked::before {
   outline-offset: 2px;
 }
 
-input[type='number']:focus-visible {
-  outline-offset: 0;
-  border-color: var(--focus);
-}
-
 button {
   border-radius: 8px;
   font: inherit;
@@ -195,19 +357,26 @@ button {
 }
 
 .banner {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  margin-top: 12px;
-  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 5px 5px 5px 12px;
   border: 1px solid var(--banner-line);
   border-radius: 10px;
   background: var(--banner-bg);
   color: var(--banner-text);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.banner p {
+  flex: 1;
 }
 
 .banner button {
-  padding: 6px 12px;
+  flex: none;
+  padding: 6px 10px;
   border: 0;
   background: var(--brick);
   color: #fff;
@@ -216,8 +385,8 @@ button {
 
 .reset {
   width: 100%;
-  margin-top: 12px;
-  padding: 7px;
+  margin-top: 8px;
+  padding: 6px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
@@ -232,5 +401,95 @@ button {
   input[role='switch'],
   input[role='switch']::before {
     transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  input[role='switch'],
+  .slider,
+  .field {
+    forced-color-adjust: none;
+  }
+
+  input[role='switch'] {
+    border: 1px solid ButtonText;
+    background: Canvas;
+  }
+
+  input[role='switch']::before {
+    top: 1px;
+    left: 1px;
+    background: ButtonText;
+    box-shadow: none;
+  }
+
+  input[role='switch']:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  input[role='switch']:checked::before {
+    background: HighlightText;
+  }
+
+  .slider::before {
+    background: GrayText;
+  }
+
+  .slider::after {
+    background: Highlight;
+  }
+
+  .slider input::-webkit-slider-thumb {
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .slider input::-moz-range-thumb {
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .slider input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 2px Canvas, 0 0 0 4px Highlight;
+  }
+
+  .slider input:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 2px Canvas, 0 0 0 4px Highlight;
+  }
+
+  .field {
+    border-color: ButtonText;
+    background: Field;
+    color: FieldText;
+  }
+
+  .field:focus-within {
+    outline-color: Highlight;
+  }
+
+  .field.disabled {
+    border-color: GrayText;
+    color: GrayText;
+    opacity: 1;
+  }
+
+  .steps,
+  .steps button + button {
+    border-color: ButtonText;
+  }
+
+  .steps button {
+    color: ButtonText;
+  }
+
+  .steps button:enabled:hover {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .steps button:disabled {
+    color: GrayText;
+    opacity: 1;
   }
 }

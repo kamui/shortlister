@@ -563,3 +563,52 @@ test('sifting 60 cards takes well under 1 ms on average', () => {
 
   expect(average, `average ${average.toFixed(4)} ms`).toBeLessThan(1);
 });
+
+describe('pinned details', () => {
+  const everything: Thresholds = { stars: 1, ratings: 0 };
+  const ranked = (cards: Product[]) =>
+    sift(cards, settings({ minResults: 0, sortByScore: true }), everything).shown.map((shown) =>
+      cards.findIndex((c) => c.id === shown.id),
+    );
+
+  test('a 4.1★ card passes a locked threshold that drifted to 4.1000000000000005', () => {
+    const page = [card(4.1, 100), card(4.1, 10)];
+    const result = sift(page, settings({ minResults: 0 }), { stars: 41 * 0.1, ratings: 50 });
+    expect(result.shown.map((s) => s.id)).toEqual([page[0]!.id]);
+    expect(result.hidden).toEqual([{ id: page[1]!.id, reasons: [{ kind: 'ratings', value: 10, threshold: 50 }] }]);
+  });
+
+  test('the score mean counts each review pool once', () => {
+    expect(ranked([card(3.0, 2), card(4.0, 20), card(4.5, 2), card(4.5, 2)])).toEqual([1, 2, 3, 0]);
+  });
+
+  test('the score median counts each review pool once', () => {
+    expect(ranked([card(3.0, 2), card(4.5, 10), card(4.0, 1000), card(4.0, 1000)])).toEqual([1, 2, 3, 0]);
+  });
+
+  test('an even pool uses the mean of the two middle counts', () => {
+    expect(ranked([card(3.0, 2), card(3.0, 10), card(4.5, 1000), card(5.0, 50)])).toEqual([3, 2, 0, 1]);
+  });
+
+  test('the score weight never drops below ratings.min', () => {
+    expect(ranked([card(3.0, 2), card(4.0, 20), card(4.5, 2)])).toEqual([1, 2, 0]);
+  });
+
+  test('fallbackStep is the last step that added a card', () => {
+    const result = sift([card(4.5, 30), card(4.5, 10)], settings({ minResults: 2 }), { stars: 4.8, ratings: 500 });
+    expect(result.fallbackStep).toBe(2);
+    expect(result.fallbackAdded).toBe(2);
+  });
+
+  test('a null rating with a zero count is unreadable', () => {
+    const page = [card(null, 0), card(4.8, 900), card(4.7, 900)];
+    expect(sift(page, settings()).hidden).toEqual([{ id: page[0]!.id, reasons: [{ kind: 'unreadable' }] }]);
+  });
+
+  test('a fallback card is never unchecked', () => {
+    const page = [card(4.0, 100, { breakdown: { state: 'unavailable', reason: 'cap' } })];
+    const result = sift(page, settings({ minResults: 1, fiveStar: { enabled: true, minPct: 70 } }));
+    expect(result.shown).toEqual([{ id: page[0]!.id, placement: 'fallback', unchecked: false }]);
+    expect(result.breakdownUnavailable).toBe(0);
+  });
+});

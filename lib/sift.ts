@@ -196,8 +196,8 @@ function chooseThresholds(pool: PoolEntry[], { stars, ratings, targetResults }: 
   // The pool is sorted by stars, so stepping the level down from stars.max first finds k qualified
   // entries at the k-th best qualified rating, capped at stars.max.
   const kthBest = qualified[k - 1];
-  const level = kthBest ? Math.min(tenths(stars.max), kthBest.tenths) : -1;
-  if (level < tenths(stars.min)) return { stars: stars.min, ratings: ratings.min };
+  if (!kthBest || kthBest.tenths < tenths(stars.min)) return { stars: stars.min, ratings: ratings.min };
+  const level = Math.min(tenths(stars.max), kthBest.tenths);
 
   const counts = qualified.filter((entry) => entry.tenths >= level).map((entry) => entry.count);
   counts.sort((a, b) => b - a);

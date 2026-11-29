@@ -1,0 +1,30 @@
+{
+  "name": "sifter",
+  "description": "Smarter Amazon product filtering",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "compile": "tsc --noEmit && tsc --noEmit -p scripts",
+    "test": "vitest run",
+    "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
+    "postinstall": "wxt prepare",
+    "size": "bun scripts/check-size.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.8.0",
+    "wxt": "^0.21.5"
+  }
+}

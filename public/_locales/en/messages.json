@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "Sifter - Smarter Amazon Product Filtering"
+  },
+  "extDescription": {
+    "message": "Hide weak and sponsored Amazon results, with thresholds that adapt to each search."
+  }
+}

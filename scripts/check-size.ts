@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import packageJson from '../package.json';
 
@@ -27,26 +27,42 @@ async function popupFiles(dir: string, page: string): Promise<Set<string>> {
     .transform(await Bun.file(join(dir, page)).text());
 
   const transpiler = new Bun.Transpiler({ loader: 'js' });
-  // A Set iterator also visits entries added during the loop, so this follows the whole import graph.
-  for (const file of files) {
+  const queue = [...files];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     if (!file.endsWith('.js')) continue;
     for (const { path } of transpiler.scanImports(await Bun.file(join(dir, file)).text())) {
-      files.add(extensionPath(path, file));
+      const imported = extensionPath(path, file);
+      if (!files.has(imported)) {
+        files.add(imported);
+        queue.push(imported);
+      }
     }
   }
   return files;
 }
 
+function requireFile(path: string, hint: string): string {
+  if (!existsSync(path)) {
+    console.error(`Missing ${path}. Run \`${hint}\` first.`);
+    process.exit(1);
+  }
+  return path;
+}
+
 async function checkBuild(browser: 'chrome' | 'firefox') {
   const dir = join(OUTPUT, `${browser}-mv3`);
-  const manifest: Manifest = await Bun.file(join(dir, 'manifest.json')).json();
+  const buildHint = browser === 'chrome' ? 'bun run build' : 'bun run build:firefox';
+  const manifest: Manifest = await Bun.file(requireFile(join(dir, 'manifest.json'), buildHint)).json();
   const popup = manifest.action?.default_popup;
   if (!manifest.content_scripts?.length) throw new Error(`${browser}: no content scripts in the manifest`);
   if (!popup) throw new Error(`${browser}: no popup in the manifest`);
 
   const sizeOf = (files: Iterable<string>) =>
     [...new Set(files)].reduce((total, file) => total + statSync(join(dir, file)).size, 0);
-  const zip = join(OUTPUT, `${packageJson.name}-${manifest.version}-${browser}.zip`);
+  const zip = requireFile(
+    join(OUTPUT, `${packageJson.name}-${manifest.version}-${browser}.zip`),
+    browser === 'chrome' ? 'bun run zip' : 'bun run zip:firefox',
+  );
 
   const items = [
     { item: 'Content-script JS', bytes: sizeOf(manifest.content_scripts.flatMap((s) => s.js ?? [])), limit: 30 * KB },

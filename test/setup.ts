@@ -5,6 +5,8 @@ const catalog: Record<string, { message: string }> = messages;
 const i18n: { getMessage(key: string, substitutions?: string | string[]): string } = fakeBrowser.i18n;
 
 i18n.getMessage = (key, substitutions = []) => {
+  const entry = catalog[key];
+  if (!entry) throw new Error(`Unknown i18n key "${key}"; add it to public/_locales/en/messages.json`);
   const values = [substitutions].flat();
-  return (catalog[key]?.message ?? '').replace(/\$([1-9])/g, (_, n) => values[Number(n) - 1] ?? '');
+  return entry.message.replace(/\$([1-9])/g, (_, n) => values[Number(n) - 1] ?? '');
 };

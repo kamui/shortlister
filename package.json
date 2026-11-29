@@ -16,10 +16,12 @@
     "test": "vitest run",
     "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
     "postinstall": "wxt prepare",
+    "icons": "bun scripts/render-icons.ts",
     "size": "bun scripts/check-size.ts"
   },
   "dependencies": {},
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/bun": "^1.4.5",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",

@@ -1,0 +1,127 @@
+export interface CardData {
+  asin: string;
+  rating: number | null;
+  ratingsCount: number | null;
+  sponsored: boolean;
+  popoverUrl: string | null;
+}
+
+const RESULT_CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
+const DIGIT = /\p{Nd}/u;
+// Visible count text is often abbreviated ("(92.2K)", "(1.5万)"), so it's only trusted when it is a bare number.
+const PLAIN_COUNT = /^\(?[\p{Nd},.'\u0020\u00a0\u202f\u066c]+\)?$/u;
+
+export function isSearchPath(pathname: string): boolean {
+  return /(^|\/)s(\/|$)/.test(pathname);
+}
+
+export function findResultCards(root: ParentNode): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(`.s-main-slot > ${RESULT_CARD}`));
+}
+
+export function findSponsoredWidgets(root: ParentNode): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('.s-main-slot > *')).filter(
+    (el) =>
+      !el.matches(RESULT_CARD) &&
+      (el.classList.contains('AdHolder') ||
+        el.querySelector('.puis-sponsored-label-text, .s-widget-sponsored-label-text') !== null),
+  );
+}
+
+export function readCard(el: Element, baseUrl: string): CardData {
+  const ratingText =
+    el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
+    el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
+  const countLink =
+    el.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] a[aria-label]') ??
+    el.querySelector('a[href*="#customerReviews"]');
+  const countText = countLink?.textContent?.trim() ?? '';
+  return {
+    asin: el.getAttribute('data-asin') ?? '',
+    rating: parseRating(ratingText?.textContent ?? ''),
+    ratingsCount: parseCount(countLink?.getAttribute('aria-label') || (PLAIN_COUNT.test(countText) ? countText : '')),
+    sponsored:
+      el.classList.contains('AdHolder') ||
+      el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
+    popoverUrl: readPopoverUrl(el, baseUrl),
+  };
+}
+
+export function parseBreakdown(html: string): { fiveStarPct: number; oneStarPct: number } | null {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const byStar = new Map<unknown, Element>();
+  for (const row of doc.querySelectorAll('a[data-reviews-state-param]')) {
+    const star = jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar');
+    const meter = row.querySelector('.a-meter');
+    if (meter && !byStar.has(star)) byStar.set(star, meter);
+  }
+  const meters = doc.querySelectorAll('.a-meter');
+  const [five, one] =
+    byStar.has('five_star') && byStar.has('one_star')
+      ? [byStar.get('five_star'), byStar.get('one_star')]
+      : meters.length === 5
+        ? [meters[0], meters[4]]
+        : [null, null];
+  const fiveStarPct = meterPct(five);
+  const oneStarPct = meterPct(one);
+  return fiveStarPct === null || oneStarPct === null ? null : { fiveStarPct, oneStarPct };
+}
+
+export function isCaptchaPage(html: string): boolean {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return doc.querySelector('form[action*="validateCaptcha"], img[src*="captcha"]') !== null;
+}
+
+function asciiDigits(text: string): string {
+  return text
+    .replace(/\p{Nd}/gu, (digit) => {
+      const codePoint = digit.codePointAt(0) ?? 0;
+      // Unicode keeps every Nd digit in contiguous runs ordered 0–9, so a digit's value is its offset in its run.
+      let runStart = codePoint;
+      while (DIGIT.test(String.fromCodePoint(runStart - 1))) runStart--;
+      return String((codePoint - runStart) % 10);
+    })
+    .replaceAll('٫', '.');
+}
+
+function parseRating(label: string): number | null {
+  const [first, second] = (asciiDigits(label).match(/\d+(?:[.,]\d+)?/g) ?? [])
+    .map((n) => Number(n.replace(',', '.')))
+    .filter((n) => n >= 0 && n <= 5);
+  if (first === undefined) return null;
+  return second === undefined ? first : Math.min(first, second);
+}
+
+function parseCount(label: string): number | null {
+  const group = asciiDigits(label).match(/\d+(?:[,.'   ٬]\d+)*/)?.[0];
+  return group === undefined ? null : Number(group.replace(/\D/g, ''));
+}
+
+function readPopoverUrl(el: Element, baseUrl: string): string | null {
+  for (const trigger of el.querySelectorAll('[data-a-popover]')) {
+    const url = jsonField(trigger.getAttribute('data-a-popover'), 'url');
+    if (typeof url !== 'string') continue;
+    try {
+      const resolved = new URL(url, baseUrl);
+      if (!resolved.pathname.includes('average-customer-review')) continue;
+      return resolved.origin === new URL(baseUrl).origin ? resolved.href : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function jsonField(json: string | null, key: string): unknown {
+  try {
+    const value: unknown = JSON.parse(json ?? '');
+    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function meterPct(meter: Element | null | undefined): number | null {
+  const value = meter?.getAttribute('aria-valuenow') ?? '';
+  return /^\d{1,3}$/.test(value) && Number(value) <= 100 ? Number(value) : null;
+}

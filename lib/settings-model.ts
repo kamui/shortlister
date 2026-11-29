@@ -54,7 +54,7 @@ function integer(value: unknown, fallback: number, limits: Range): number {
 }
 
 function stars(value: unknown, fallback: number): number {
-  // Dividing by 10 yields 4.4 exactly; multiplying by a 0.1 step yields 4.4000000000000004.
+  // Rounding in whole steps then dividing gives 4.6; `46 * 0.1` gives 4.6000000000000005.
   const stepsPerStar = 1 / LIMITS.stars.step;
   return Math.round(clamp(value, fallback, LIMITS.stars) * stepsPerStar) / stepsPerStar;
 }

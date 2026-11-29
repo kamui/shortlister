@@ -7,6 +7,8 @@ interface CardOptions {
   popoverUrl?: string;
   sponsored?: 'AdHolder' | 'label' | 'info-icon' | 'sspa-link';
   legacy?: boolean;
+  /** co.jp shape: the count link carries the aria-label with no wrapper, and its text is abbreviated. */
+  bareCount?: string;
 }
 
 function attr(value: unknown): string {
@@ -17,9 +19,18 @@ export function popoverPath(asin: string): string {
   return `/review/widgets/average-customer-review/popover/ref=acr_search__popover?ie=UTF8&asin=${asin}&ref=acr_search__popover&contextId=search`;
 }
 
-function ratingBlock({ asin = 'B000000001', ratingLabel, countLabel, popoverUrl, legacy }: CardOptions): string {
+function ratingBlock({ asin = 'B000000001', ratingLabel, countLabel, popoverUrl, legacy, bareCount }: CardOptions): string {
   if (ratingLabel === undefined) return '';
   const popover = attr({ url: popoverUrl ?? popoverPath(asin), position: 'triggerBottom', closeButton: true });
+  if (bareCount !== undefined) {
+    return `
+      <div class="a-row a-size-small">
+        <span class="a-declarative" data-action="a-popover" data-a-popover="${popover}">
+          <a href="javascript:void(0)" class="a-popover-trigger"><i data-cy="reviews-ratings-slot" class="a-icon a-icon-star-mini"><span class="a-icon-alt">${ratingLabel}</span></i></a>
+        </span>
+        <a aria-label="${countLabel ?? ''}" class="a-link-normal s-underline-text" href="/dp/${asin}/ref=sr_1_1#customerReviews"><span class="a-size-mini">${bareCount}</span></a>
+      </div>`;
+  }
   if (legacy) {
     return `
       <span class="a-declarative" data-action="a-popover" data-a-popover="${popover}">
@@ -77,6 +88,12 @@ export const SPONSORED_BRAND_WIDGET = `
 export const SPONSORED_LABEL_WIDGET = `
   <div class="s-result-item s-widget" data-asin="" data-component-type="s-ads-metrics">
     <span class="puis-sponsored-label-text">Sponsored</span>
+  </div>`;
+
+export const SPONSORED_CAROUSEL_WIDGET = `
+  <div class="s-result-item s-widget" data-asin="" data-component-type="s-impression-logger">
+    <span class="a-color-secondary s-widget-sponsored-label-text">Sponsored</span>
+    <a href="/sspa/click?ie=UTF8&amp;spc=x">Brand carousel</a>
   </div>`;
 
 export const PLAIN_WIDGET = `

@@ -14,6 +14,7 @@ import {
   CAPTCHA_IMAGE_PAGE,
   PLAIN_WIDGET,
   SPONSORED_BRAND_WIDGET,
+  SPONSORED_CAROUSEL_WIDGET,
   SPONSORED_LABEL_WIDGET,
   card,
   popover,
@@ -68,11 +69,18 @@ describe('findResultCards', () => {
 describe('findSponsoredWidgets', () => {
   test('returns non-card slot children marked AdHolder or carrying a sponsored label', () => {
     const root = mount(
-      searchPage(card({ sponsored: 'AdHolder' }), SPONSORED_BRAND_WIDGET, PLAIN_WIDGET, SPONSORED_LABEL_WIDGET),
+      searchPage(
+        card({ sponsored: 'AdHolder' }),
+        SPONSORED_BRAND_WIDGET,
+        PLAIN_WIDGET,
+        SPONSORED_LABEL_WIDGET,
+        SPONSORED_CAROUSEL_WIDGET,
+      ),
     );
     expect(findSponsoredWidgets(root).map((el) => el.dataset.componentType)).toEqual([
       'sp-sponsored-result',
       's-ads-metrics',
+      's-impression-logger',
     ]);
   });
 });
@@ -98,6 +106,30 @@ describe('readCard', () => {
   test('falls back to the star icon and the review link text', () => {
     const data = readOne(card({ ratingLabel: '4.1 out of 5 stars', countLabel: '(2,048)', legacy: true }));
     expect(data).toMatchObject({ rating: 4.1, ratingsCount: 2048 });
+  });
+
+  test('reads a co.jp count from the review link label, ignoring its abbreviated text', () => {
+    const data = readOne(card({ ratingLabel: '5つ星のうち4.3', countLabel: '15,755 レーティング', bareCount: '(1.5万)' }));
+    expect(data).toMatchObject({ rating: 4.3, ratingsCount: 15755 });
+  });
+
+  test.each(['(9.9K)', '(1.5万)'])('does not read abbreviated link text %s as a count', (countLabel) => {
+    const data = readOne(card({ ratingLabel: '4.1 out of 5 stars', countLabel, legacy: true }));
+    expect(data.ratingsCount).toBeNull();
+  });
+
+  test('falls through an empty aria-label to plain link text', () => {
+    const data = readOne(card({ ratingLabel: '4.3 out of 5 stars', countLabel: '', bareCount: '(2,048)' }));
+    expect(data.ratingsCount).toBe(2048);
+  });
+
+  test('skips an unrelated popover before the rating popover', () => {
+    const other = `<span data-a-popover="{&quot;url&quot;:&quot;/gp/delivery/popover&quot;}"></span>`;
+    const html = card({ asin: 'B0SKIP0001', ratingLabel: '4.7 out of 5 stars' }).replace(
+      '<div class="puis-card-container s-card-container">',
+      `<div class="puis-card-container s-card-container">${other}`,
+    );
+    expect(readOne(html).popoverUrl).toBe(`https://www.amazon.com${popoverPath('B0SKIP0001')}`);
   });
 
   test('reads a card with no reviews as unrated', () => {
@@ -129,6 +161,7 @@ describe('readCard', () => {
     ['cross-origin', 'https://evil.example/review/widgets/average-customer-review/popover/?asin=B0'],
     ['protocol-relative cross-origin', '//evil.example/review/widgets/average-customer-review/popover/'],
     ['unrelated', '/gp/delivery/popover?asin=B0'],
+    ['path-traversing', '/review/widgets/average-customer-review/../../../gp/cart/add'],
   ])('rejects a %s popover URL', (_, popoverUrl) => {
     expect(readOne(card({ ratingLabel: '4.7 out of 5 stars', popoverUrl })).popoverUrl).toBeNull();
   });
@@ -151,6 +184,7 @@ describe('parseBreakdown', () => {
 
   test.each([
     ['a missing meter', popover([87, 8, 2, 1], { mapped: false })],
+    ['six unmapped meters', popover([47, 30, 10, 5, 5, 3], { mapped: false, order: ['a', 'b', 'c', 'd', 'e', 'f'] })],
     ['a non-integer value', popover([87.5, 8, 2, 1, 1])],
     ['a value over 100', popover([101, 8, 2, 1, 1])],
     ['an empty page', '<html><body></body></html>'],

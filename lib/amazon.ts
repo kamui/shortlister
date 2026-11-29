@@ -8,6 +8,8 @@ export interface CardData {
 
 const RESULT_CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
 const DIGIT = /\p{Nd}/u;
+// Visible count text is often abbreviated ("(92.2K)", "(1.5万)"), so it's only trusted when it is a bare number.
+const PLAIN_COUNT = /^\(?[\p{Nd},.'\u0020\u00a0\u202f\u066c]+\)?$/u;
 
 export function isSearchPath(pathname: string): boolean {
   return /(^|\/)s(\/|$)/.test(pathname);
@@ -21,7 +23,8 @@ export function findSponsoredWidgets(root: ParentNode): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('.s-main-slot > *')).filter(
     (el) =>
       !el.matches(RESULT_CARD) &&
-      (el.classList.contains('AdHolder') || el.querySelector('.puis-sponsored-label-text') !== null),
+      (el.classList.contains('AdHolder') ||
+        el.querySelector('.puis-sponsored-label-text, .s-widget-sponsored-label-text') !== null),
   );
 }
 
@@ -32,10 +35,11 @@ export function readCard(el: Element, baseUrl: string): CardData {
   const countLink =
     el.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] a[aria-label]') ??
     el.querySelector('a[href*="#customerReviews"]');
+  const countText = countLink?.textContent?.trim() ?? '';
   return {
     asin: el.getAttribute('data-asin') ?? '',
     rating: parseRating(ratingText?.textContent ?? ''),
-    ratingsCount: parseCount(countLink?.getAttribute('aria-label') ?? countLink?.textContent ?? ''),
+    ratingsCount: parseCount(countLink?.getAttribute('aria-label') || (PLAIN_COUNT.test(countText) ? countText : '')),
     sponsored:
       el.classList.contains('AdHolder') ||
       el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
@@ -45,15 +49,19 @@ export function readCard(el: Element, baseUrl: string): CardData {
 
 export function parseBreakdown(html: string): { fiveStarPct: number; oneStarPct: number } | null {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const byStar = new Map<unknown, Element | null>();
+  const byStar = new Map<unknown, Element>();
   for (const row of doc.querySelectorAll('a[data-reviews-state-param]')) {
-    byStar.set(jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar'), row.querySelector('.a-meter'));
+    const star = jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar');
+    const meter = row.querySelector('.a-meter');
+    if (meter && !byStar.has(star)) byStar.set(star, meter);
   }
   const meters = doc.querySelectorAll('.a-meter');
   const [five, one] =
     byStar.has('five_star') && byStar.has('one_star')
       ? [byStar.get('five_star'), byStar.get('one_star')]
-      : [meters[0], meters[4]];
+      : meters.length === 5
+        ? [meters[0], meters[4]]
+        : [null, null];
   const fiveStarPct = meterPct(five);
   const oneStarPct = meterPct(one);
   return fiveStarPct === null || oneStarPct === null ? null : { fiveStarPct, oneStarPct };
@@ -92,9 +100,10 @@ function parseCount(label: string): number | null {
 function readPopoverUrl(el: Element, baseUrl: string): string | null {
   for (const trigger of el.querySelectorAll('[data-a-popover]')) {
     const url = jsonField(trigger.getAttribute('data-a-popover'), 'url');
-    if (typeof url !== 'string' || !url.includes('average-customer-review')) continue;
+    if (typeof url !== 'string') continue;
     try {
       const resolved = new URL(url, baseUrl);
+      if (!resolved.pathname.includes('average-customer-review')) continue;
       return resolved.origin === new URL(baseUrl).origin ? resolved.href : null;
     } catch {
       return null;

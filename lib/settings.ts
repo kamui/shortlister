@@ -1,17 +1,21 @@
-import { storage } from '#imports';
+import { browser } from '#imports';
 import { normalizeSettings, type Settings } from './settings-model';
 
-const item = storage.defineItem<unknown>('sync:settings');
+const KEY = 'settings';
 
 export async function loadSettings(): Promise<Settings> {
-  return normalizeSettings(await item.getValue());
+  return normalizeSettings((await browser.storage.sync.get(KEY))[KEY]);
 }
 
 /** Writes immediately; `storage.sync` allows 120 writes a minute, so frequent callers must batch. */
 export async function saveSettings(settings: Settings): Promise<void> {
-  await item.setValue(normalizeSettings(settings));
+  await browser.storage.sync.set({ [KEY]: normalizeSettings(settings) });
 }
 
 export function watchSettings(cb: (settings: Settings) => void): () => void {
-  return item.watch((value) => cb(normalizeSettings(value)));
+  const listener = (changes: Record<string, { newValue?: unknown }>) => {
+    if (KEY in changes) cb(normalizeSettings(changes[KEY]?.newValue));
+  };
+  browser.storage.sync.onChanged.addListener(listener);
+  return () => browser.storage.sync.onChanged.removeListener(listener);
 }

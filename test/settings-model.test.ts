@@ -20,6 +20,16 @@ test('imports nothing from WXT', () => {
 });
 
 describe('normalizeSettings', () => {
+  test('has the documented limits', () => {
+    expect(LIMITS).toEqual({
+      stars: { min: 1, max: 5, step: 0.1 },
+      ratings: { min: 0, max: 100000 },
+      targetResults: { min: 1, max: 60 },
+      minResults: { min: 0, max: 60 },
+      pct: { min: 0, max: 100 },
+    });
+  });
+
   test('has the documented defaults', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       enabled: true,

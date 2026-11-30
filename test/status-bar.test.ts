@@ -92,6 +92,25 @@ test('each text element and button takes its direction from its own text', () =>
   expect(directions).toEqual(Array(10).fill('auto'));
 });
 
+test('keeps the buttons in their own container after the text, so wrapping text cannot move them', () => {
+  const { root } = setup();
+  const bar = root.querySelector('.bar')!;
+  const text = bar.querySelector(':scope > .text')!;
+  expect([...bar.children]).toEqual([text, bar.querySelector(':scope > .actions')]);
+  expect([...root.querySelectorAll('strong, span')].every((element) => element.parentElement === text)).toBe(true);
+});
+
+test('moves focus to Pause when the focused reveal button hides', () => {
+  const { bar, root, button } = setup();
+  bar.update({ ...everything, revealed: true });
+  button('Hide again').focus();
+  expect(root.activeElement).toBe(button('Hide again'));
+
+  bar.update({ ...everything, revealed: false, hiddenCount: 0 });
+
+  expect(root.activeElement).toBe(button('Pause'));
+});
+
 test('keeps its styles and content inside the shadow root', () => {
   const { bar, host, root } = setup();
   bar.update(everything);

@@ -135,6 +135,7 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
       let revealLabel: string | null = null;
       if (normal?.revealed) revealLabel = t('bar_hide');
       else if (normal?.hiddenCount) revealLabel = t('bar_show_hidden', count.format(normal.hiddenCount));
+      if (revealLabel === null && root.activeElement === reveal) pause.focus();
       setLine(reveal, revealLabel);
       setText(pause, t(state.mode === 'paused' ? 'bar_resume' : 'bar_pause'));
     },

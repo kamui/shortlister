@@ -637,6 +637,45 @@ describe('breakdowns', () => {
     expect(barRoot()).toBeNull();
   });
 
+  test('cards that stop awaiting a breakdown are no longer observed', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>());
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', PAGE_ONE);
+    expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
+
+    await saveSettings({ ...FIVE_STAR, stars: { min: 4.8, max: 4.8 } });
+    await flush();
+
+    expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A']);
+  });
+
+  test('a card whose breakdown is in flight is not observed again on a re-run', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', PAGE_ONE);
+
+    intersect!([cardEl('A')]);
+    pageShow(true);
+    await flush();
+
+    expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['B', 'C']);
+  });
+
+  test('a second card with the same ASIN does not request it again', async () => {
+    const fetch = vi.fn(async () => new Response('', { status: 404 }));
+    vi.stubGlobal('fetch', fetch);
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', searchPage(rated('A', 4.8, 5000), rated('A', 4.8, 5000), rated('B', 4.7, 3000)));
+    const [first, second] = document.querySelectorAll('[data-asin="A"]');
+
+    intersect!([first!]);
+    await vi.advanceTimersByTimeAsync(1000);
+    intersect!([second!]);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   test('coalesces status bar updates while breakdowns load', async () => {
     const responses: ((response: Response) => void)[] = [];
     vi.stubGlobal(

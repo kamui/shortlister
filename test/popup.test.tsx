@@ -740,6 +740,29 @@ test('a failed load retries the read with backoff, and edits made before it succ
   expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 40, sortByScore: true }));
 });
 
+test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
+  vi.spyOn(fakeBrowser.storage.sync, 'get')
+    .mockRejectedValueOnce(new Error('storage unavailable'))
+    .mockRejectedValueOnce(new Error('storage unavailable'));
+  const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
+  vi.useFakeTimers();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(field('Target results').value).toBe('10');
+
+  fireEvent.click(button('Reset to defaults')!);
+  expect(button('Undo')).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
+  expect(field('Target results').value).toBe('40');
+  expect(button('Undo')).toBeNull();
+  expect(resetStatus()).toBe('');
+
+  await vi.advanceTimersByTimeAsync(UNDO_MS);
+  expect(set).not.toHaveBeenCalled();
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 40 });
+});
+
 test('the access banner shows when host access is missing and requests it on click', async () => {
   contains.mockResolvedValue(false);
   await renderPopup();

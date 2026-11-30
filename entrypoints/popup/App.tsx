@@ -37,6 +37,7 @@ function createSettings() {
   };
 
   const accept = (next: Settings) => {
+    if (!synced) endUndo();
     synced = true;
     stored = JSON.stringify(next);
     setSettings(reconcile(next));

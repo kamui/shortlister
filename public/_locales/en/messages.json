@@ -18,11 +18,11 @@
     "message": "Grant access to Amazon"
   },
   "popup_thresholds": {
-    "message": "Thresholds"
+    "message": "Minimums"
   },
-  "popup_range": {
-    "message": "$1 – $2",
-    "description": "A slider readout: the lowest value, then the highest."
+  "popup_cutoffs": {
+    "message": "At least $1, aims for $2",
+    "description": "A slider readout: $1 is the lowest cutoff Sifter relaxes to, $2 is the cutoff it starts at."
   },
   "popup_stars": {
     "message": "Star rating"
@@ -36,10 +36,10 @@
     "description": "A star rating read out by screen readers."
   },
   "popup_stars_min": {
-    "message": "Lowest star rating"
+    "message": "Stars: at least"
   },
   "popup_stars_max": {
-    "message": "Highest star rating"
+    "message": "Stars: aim for"
   },
   "popup_ratings": {
     "message": "Number of ratings"
@@ -49,13 +49,13 @@
     "description": "A number of ratings read out by screen readers."
   },
   "popup_ratings_min": {
-    "message": "Lowest number of ratings"
+    "message": "Ratings: at least"
   },
   "popup_ratings_max": {
-    "message": "Highest number of ratings"
+    "message": "Ratings: aim for"
   },
   "popup_thresholds_note": {
-    "message": "Each search gets thresholds within these ranges."
+    "message": "Sifter starts at the aim and relaxes toward \"At least\" when a search has few strong results."
   },
   "popup_results": {
     "message": "Results"

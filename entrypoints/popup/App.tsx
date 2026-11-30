@@ -232,7 +232,7 @@ export function App() {
           <RangeSlider
             label={t('popup_stars')}
             endLabels={{ min: t('popup_stars_min'), max: t('popup_stars_max') }}
-            readout={t('popup_range', stars(settings.stars.min), stars(settings.stars.max))}
+            readout={t('popup_cutoffs', stars(settings.stars.min), stars(settings.stars.max))}
             range={settings.stars}
             ladder={STARS_LADDER}
             valueText={(value) => t('popup_stars_valuetext', starFormat.format(value))}
@@ -242,7 +242,7 @@ export function App() {
             label={t('popup_ratings')}
             endLabels={{ min: t('popup_ratings_min'), max: t('popup_ratings_max') }}
             readout={t(
-              'popup_range',
+              'popup_cutoffs',
               countFormat.format(settings.ratings.min),
               countFormat.format(settings.ratings.max),
             )}

@@ -206,10 +206,9 @@ export async function changeSettingInPopup(
   await popup.goto(`chrome-extension://${session.extensionId}/popup.html`);
   const control = await popup.waitForFunction(
     (name) =>
-      [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((input) => {
-        const labelledBy = document.getElementById(input.getAttribute('aria-labelledby') ?? '');
-        return (labelledBy ?? input.closest('label'))?.textContent?.trim() === name;
-      }) ?? null,
+      [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(
+        (input) => (input.getAttribute('aria-label') ?? input.closest('label')?.textContent)?.trim() === name,
+      ) ?? null,
     { timeout: WAIT_MS, polling: 50 },
     switchName,
   );

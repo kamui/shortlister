@@ -130,7 +130,10 @@ describe('first apply', () => {
     expect(document.querySelector('[data-component-type="s-impression-logger"]')!.getAttribute('data-sifter-state')).toBe(
       'hidden',
     );
-    expect(document.querySelector('[data-sifter-label]')).toBeNull();
+    const labelled = [...document.querySelectorAll('[data-sifter-label]')].map((label) =>
+      label.closest('[data-asin]')!.getAttribute('data-asin'),
+    );
+    expect(labelled).toEqual(['G']);
     expect(barText()).toBe('Showing 4 of 8');
     expect(barLines()).toContain('Sponsored hidden: 2');
     expect(barButton('Show hidden').textContent).toBe('Show hidden (5)');
@@ -172,11 +175,29 @@ describe('first apply', () => {
   test('tops up a thin page with Best available badges', async () => {
     await saveSettings({ minResults: 5 });
     await load('/s?k=cable', PAGE_ONE);
-    const badged = [...document.querySelectorAll('[data-sifter-label="badge"]')].map((label) =>
-      label.closest('[data-asin]')!.getAttribute('data-asin'),
+    const badges = Object.fromEntries(
+      [...document.querySelectorAll('[data-sifter-label="badge"]')].map((label) => [
+        label.closest('[data-asin]')!.getAttribute('data-asin'),
+        label.textContent,
+      ]),
     );
-    expect(badged).toEqual(['E', 'H']);
-    expect(badged.map((asin) => state(asin!))).toEqual(['fallback', 'fallback']);
+    expect(badges).toEqual({ E: 'Best available', G: 'No ratings yet', H: 'Best available' });
+    expect(['E', 'H'].map(state)).toEqual(['fallback', 'fallback']);
+  });
+
+  test('badges a shown unrated result No ratings yet', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    expect(state('G')).toBe('unrated');
+    expect(cardEl('G').querySelector('[data-sifter-label="badge"]')?.textContent).toBe('No ratings yet');
+  });
+
+  test('a hidden unrated result has no badge', async () => {
+    await saveSettings({ showUnrated: false });
+    await load('/s?k=cable', PAGE_ONE);
+    expect(state('G')).toBe('hidden');
+    expect(cardEl('G').querySelector('[data-sifter-label]')).toBeNull();
+    barButton('Show hidden').click();
+    expect(cardEl('G').querySelector('[data-sifter-label="reason"]')?.textContent).toBe('No ratings yet');
   });
 
   test('re-attaches a label the page removed', async () => {
@@ -568,7 +589,7 @@ describe('breakdowns', () => {
     expect(options).toEqual({ rootMargin: '300px' });
     expect(['A', 'B', 'C'].map(state)).toEqual(['pending', 'pending', 'pending']);
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
-    expect(barLines()).toContain('Checking star breakdowns: 3');
+    expect(barLines()).toContain('Checking rating breakdowns: 3');
     intersect!([cardEl('A'), cardEl('B'), cardEl('C')], false);
     await flush();
     expect(fetch).not.toHaveBeenCalled();
@@ -591,7 +612,7 @@ describe('breakdowns', () => {
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
   });
 
-  test('a breakdown that cannot be fetched marks its card Not checked', async () => {
+  test('a breakdown that cannot be fetched marks its card Breakdown not checked', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -603,8 +624,8 @@ describe('breakdowns', () => {
     intersect!([cardEl('A')]);
     await vi.advanceTimersByTimeAsync(1000);
     expect(state('A')).toBe('pass');
-    expect(cardEl('A').querySelector('[data-sifter-label="unchecked"]')?.textContent).toBe('Not checked');
-    expect(barLines()).toContain('Breakdowns not checked: 1');
+    expect(cardEl('A').querySelector('[data-sifter-label="unchecked"]')?.textContent).toBe('Breakdown not checked');
+    expect(barLines()).toContain('Rating breakdowns not checked: 1');
   });
 
   test('a 503 popover response shows the rate-limit notice', async () => {
@@ -613,7 +634,7 @@ describe('breakdowns', () => {
     await load('/s?k=cable', PAGE_ONE);
     intersect!([cardEl('A')]);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(barLines()).toContain('Amazon is limiting requests, so breakdown checks are on hold');
+    expect(barLines()).toContain('Amazon is limiting requests, so rating breakdown checks are on hold');
   });
 
   test('invalidation unsubscribes, drops pageshow, disconnects both observers and removes the bar', async () => {

@@ -144,6 +144,9 @@ export const SCENARIOS: Scenario[] = [
         assert.deepEqual([widget.state, widget.displayed], ['hidden', false], widget.type);
       const plain = widgets.find((w) => w.type === 's-searchgrid-carousel')!;
       assert.deepEqual([plain.state, plain.displayed], [null, true], 'plain widget untouched');
+      for (const card of (await readCards(page)).filter((c) => c.state === 'unrated')) {
+        assert.deepEqual(card.label, { kind: 'badge', text: 'No ratings yet' }, `${card.asin} badge`);
+      }
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 19 of 48');
       assert.ok(bar.lines.includes('Sponsored hidden: 7'), 'bar counts 4 sponsored cards and 3 widgets');
@@ -163,7 +166,7 @@ export const SCENARIOS: Scenario[] = [
       }
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 3 of 8');
-      assert.ok(bar.lines.includes('Added to reach minimum: 2'));
+      assert.ok(bar.lines.includes('Best available added: 2'));
       Object.assign(details, { bar });
     },
   },
@@ -344,7 +347,7 @@ export const SCENARIOS: Scenario[] = [
       for (const spec of fixture.cards.filter((c) => passing.has(c.asin))) {
         const card = cards.get(spec.asin)!;
         if (!requested.includes(spec.asin)) {
-          assert.deepEqual([card.state, card.label], ['pass', { kind: 'unchecked', text: 'Not checked' }], spec.asin);
+          assert.deepEqual([card.state, card.label], ['pass', { kind: 'unchecked', text: 'Breakdown not checked' }], spec.asin);
         } else if (spec.fiveStarPct! < 70) {
           assert.equal(card.state, 'hidden', `${spec.asin} fails the 5★ filter`);
         } else {
@@ -375,7 +378,7 @@ export const SCENARIOS: Scenario[] = [
     async run({ browser, session, details }) {
       const { page } = session;
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
-      const via = await changeSettingInPopup(session, browser, 'Sifter', { enabled: false }, page);
+      const via = await changeSettingInPopup(session, browser, 'Filter Amazon searches', { enabled: false }, page);
       await waitFor(page, 'the bar to go', () => document.querySelector('sifter-status-bar') === null);
       assert.deepEqual(await pageMatchesOriginal(page), { slot: true, inlineOrders: 0, sifterAttributes: [] });
       Object.assign(details, { via });

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { App, MAX_RETRY_MS, WRITE_INTERVAL_MS } from '../entrypoints/popup/App';
+import { App, MAX_RETRY_MS, UNDO_MS, WRITE_INTERVAL_MS } from '../entrypoints/popup/App';
 import { HOLD_DELAY_MS, HOLD_REPEAT_MS, TYPING_DEBOUNCE_MS } from '../entrypoints/popup/controls';
 import { hostPermissions } from '../lib/amazon-domains';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
@@ -39,7 +39,7 @@ async function renderPopup(stored?: Settings) {
   if (stored) await fakeBrowser.storage.sync.set({ settings: stored });
   const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
   render(() => <App />);
-  await screen.findByRole('switch', { name: 'Sifter' });
+  await screen.findByRole('switch', { name: 'Filter Amazon searches' });
   return set;
 }
 
@@ -580,14 +580,96 @@ test('an off-ladder rating shows exactly and stays until its own handle moves', 
 
 test('reset writes DEFAULT_SETTINGS', async () => {
   const set = await renderPopup({ ...DEFAULT_SETTINGS, enabled: false, targetResults: 40 });
-  expect(toggle('Sifter').checked).toBe(false);
+  expect(toggle('Filter Amazon searches').checked).toBe(false);
   expect(field('Target results').value).toBe('40');
 
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
 
   expect(set).toHaveBeenCalledExactlyOnceWith(saved(DEFAULT_SETTINGS));
-  expect(toggle('Sifter').checked).toBe(true);
+  expect(toggle('Filter Amazon searches').checked).toBe(true);
   expect(field('Target results').value).toBe('10');
+});
+
+test('the rating breakdown note says what turning a filter on does', async () => {
+  await renderPopup();
+
+  expect(
+    screen.getByText("Turning one on loads Amazon's rating breakdown for up to 20 results per page, as you scroll near them."),
+  ).toBeTruthy();
+});
+
+const button = (name: string) => screen.queryByRole('button', { name });
+const resetStatus = () => screen.getByRole('status').textContent;
+
+test('undo after a reset restores and saves the previous settings', async () => {
+  const previous = { ...DEFAULT_SETTINGS, enabled: false, targetResults: 40, stars: { min: 4, max: 4.8 } };
+  const set = await renderPopup(previous);
+  vi.useFakeTimers();
+
+  fireEvent.click(button('Reset to defaults')!);
+  expect(resetStatus()).toBe('Settings reset.');
+  expect(button('Reset to defaults')).toBeNull();
+
+  fireEvent.click(button('Undo')!);
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(set).toHaveBeenLastCalledWith(saved(previous));
+  expect(toggle('Filter Amazon searches').checked).toBe(false);
+  expect(field('Target results').value).toBe('40');
+  expect(resetStatus()).toBe('');
+  expect(button('Reset to defaults')).toBeTruthy();
+});
+
+test('the undo offer ends after its timeout and the reset stays', async () => {
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  vi.useFakeTimers();
+
+  fireEvent.click(button('Reset to defaults')!);
+  vi.advanceTimersByTime(UNDO_MS - 1);
+  expect(button('Undo')).toBeTruthy();
+
+  vi.advanceTimersByTime(1);
+  expect(button('Undo')).toBeNull();
+  expect(resetStatus()).toBe('');
+  expect(button('Reset to defaults')).toBeTruthy();
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved(DEFAULT_SETTINGS));
+});
+
+test('another edit ends the undo offer', async () => {
+  await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+
+  fireEvent.click(button('Reset to defaults')!);
+  fireEvent.click(toggle('Sort by score'));
+
+  expect(button('Undo')).toBeNull();
+  expect(button('Reset to defaults')).toBeTruthy();
+});
+
+test('typing ends the undo offer', async () => {
+  await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+
+  fireEvent.click(button('Reset to defaults')!);
+  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
+
+  expect(button('Undo')).toBeNull();
+});
+
+test('closing the popup while undo is offered keeps the reset', async () => {
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  vi.useFakeTimers();
+
+  fireEvent.click(toggle('Sort by score'));
+  fireEvent.click(button('Reset to defaults')!);
+  expect(set).toHaveBeenCalledOnce();
+
+  window.dispatchEvent(new Event('pagehide'));
+  cleanup();
+  await vi.advanceTimersByTimeAsync(UNDO_MS);
+
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(set).toHaveBeenLastCalledWith(saved(DEFAULT_SETTINGS));
+  expect(await storedSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
 test('an outside watchSettings change updates the controls', async () => {
@@ -629,7 +711,7 @@ test('a failed load still renders the defaults', async () => {
 
   render(() => <App />);
 
-  expect(await screen.findByRole('switch', { name: 'Sifter' })).toBeTruthy();
+  expect(await screen.findByRole('switch', { name: 'Filter Amazon searches' })).toBeTruthy();
   expect(field('Target results').value).toBe('10');
 });
 
@@ -656,6 +738,29 @@ test('a failed load retries the read with backoff, and edits made before it succ
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 40, sortByScore: true }));
+});
+
+test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
+  vi.spyOn(fakeBrowser.storage.sync, 'get')
+    .mockRejectedValueOnce(new Error('storage unavailable'))
+    .mockRejectedValueOnce(new Error('storage unavailable'));
+  const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
+  vi.useFakeTimers();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(field('Target results').value).toBe('10');
+
+  fireEvent.click(button('Reset to defaults')!);
+  expect(button('Undo')).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
+  expect(field('Target results').value).toBe('40');
+  expect(button('Undo')).toBeNull();
+  expect(resetStatus()).toBe('');
+
+  await vi.advanceTimersByTimeAsync(UNDO_MS);
+  expect(set).not.toHaveBeenCalled();
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 40 });
 });
 
 test('the access banner shows when host access is missing and requests it on click', async () => {

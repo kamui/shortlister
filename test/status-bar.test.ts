@@ -27,10 +27,10 @@ const EVERYTHING_TEXT = [
   'Showing 12 of 48',
   '≥4.5★ · 180+ ratings',
   'Sponsored hidden: 7',
-  'Added to reach minimum: 2',
-  'Checking star breakdowns: 4',
-  'Breakdowns not checked: 1',
-  'Amazon is limiting requests, so breakdown checks are on hold',
+  'Best available added: 2',
+  'Checking rating breakdowns: 4',
+  'Rating breakdowns not checked: 1',
+  'Amazon is limiting requests, so rating breakdown checks are on hold',
   'Show hidden (36)',
   'Pause',
 ];
@@ -134,8 +134,8 @@ describe('normal mode', () => {
 
   test.each([
     [0, 0, []],
-    [4, 0, ['Checking star breakdowns: 4']],
-    [0, 1, ['Breakdowns not checked: 1']],
+    [4, 0, ['Checking rating breakdowns: 4']],
+    [0, 1, ['Rating breakdowns not checked: 1']],
   ])('shows only non-zero breakdown counts (checking %i, unavailable %i)', (checking, unavailable, lines) => {
     const { bar, visible } = setup();
     bar.update(everything);
@@ -296,9 +296,9 @@ test("formats numbers in the browser's locale, whatever the page's language", ()
     'Showing 1.234 of 5.678',
     '≥4,5★ · 100.000+ ratings',
     'Sponsored hidden: 1.001',
-    'Added to reach minimum: 1.002',
-    'Checking star breakdowns: 1.003',
-    'Breakdowns not checked: 1.004',
+    'Best available added: 1.002',
+    'Checking rating breakdowns: 1.003',
+    'Rating breakdowns not checked: 1.004',
     'Show hidden (4.444)',
     'Pause',
   ]);

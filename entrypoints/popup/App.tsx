@@ -5,11 +5,12 @@ import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
-import { NumberField, RangeSlider, Switch } from './controls';
+import { NumberField, RangeSlider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
-export const TYPING_DEBOUNCE_MS = 400;
 /** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
 export const WRITE_INTERVAL_MS = 1000;
+export const MAX_RETRY_MS = 60_000;
+const STARS_LADDER = [1, 2, 3, 3.5, 4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
 const RATINGS_LADDER = [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 
 function createSettings() {
@@ -20,6 +21,8 @@ function createSettings() {
   let dirty = false;
   let writing = 0;
   let missedOutside = false;
+  let synced = false;
+  let failures = 0;
   let lastWrite = Number.NEGATIVE_INFINITY;
   let stored = '';
   let sent = '';
@@ -31,6 +34,7 @@ function createSettings() {
   };
 
   const accept = (next: Settings) => {
+    synced = true;
     stored = JSON.stringify(next);
     setSettings(reconcile(next));
   };
@@ -44,17 +48,22 @@ function createSettings() {
     const next = normalize();
     const json = JSON.stringify(next);
     dirty = false;
-    if (json === stored) {
+    if (synced && json === stored) {
       if (!writing) catchUp();
       return;
     }
     writing++;
     sent = json;
     lastWrite = Date.now();
-    saveSettings(next)
+    // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
+    const request = synced ? saveSettings(next).then(() => (stored = json)) : loadSettings().then(accept);
+    request
       .then(
-        () => (stored = json),
-        () => (dirty = true),
+        () => (failures = 0),
+        () => {
+          failures++;
+          dirty = true;
+        },
       )
       .finally(settle);
   };
@@ -76,7 +85,7 @@ function createSettings() {
 
   const schedule = () => {
     if (writing || trailing !== undefined || typing !== undefined) return;
-    const wait = lastWrite + WRITE_INTERVAL_MS - Date.now();
+    const wait = lastWrite + Math.min(WRITE_INTERVAL_MS * 2 ** failures, MAX_RETRY_MS) - Date.now();
     if (wait > 0) trailing = setTimeout(write, wait);
     else write();
   };
@@ -136,18 +145,11 @@ function pushBound(range: Range, end: keyof Range, value: number): Range {
   return end === 'min' ? { min: value, max: Math.max(range.max, value) } : { min: Math.min(range.min, value), max: value };
 }
 
-function nearestRung(value: number): number {
-  let best = 0;
-  RATINGS_LADDER.forEach((rung, index) => {
-    if (Math.abs(rung - value) < Math.abs(RATINGS_LADDER[best]! - value)) best = index;
-  });
-  return best;
-}
-
-const SLOT = '';
+const SLOT = '\uE000';
 
 /** A switch that gates a percentage; the message decides where the field and the % sign sit in the sentence. */
 function PercentRule(props: {
+  id: string;
   message: string;
   switchLabel: string;
   fieldLabel: string;
@@ -159,8 +161,10 @@ function PercentRule(props: {
   const parts = () => t(props.message, SLOT).split(SLOT);
   return (
     <div class="row">
-      <Switch label={props.switchLabel} checked={props.enabled} onChange={props.onToggle} />
-      <span class="label">{parts()[0]}</span>
+      <Switch id={props.id} label={props.switchLabel} checked={props.enabled} onChange={props.onToggle} />
+      <label class="label" for={props.id}>
+        {parts()[0]}
+      </label>
       <NumberField
         label={props.fieldLabel}
         value={props.value}
@@ -226,9 +230,7 @@ export function App() {
             endLabels={{ min: t('popup_stars_min'), max: t('popup_stars_max') }}
             readout={t('popup_range', stars(settings.stars.min), stars(settings.stars.max))}
             range={settings.stars}
-            positions={LIMITS.stars}
-            toPosition={(value) => value}
-            fromPosition={(position) => position}
+            ladder={STARS_LADDER}
             valueText={(value) => t('popup_stars_valuetext', starFormat.format(value))}
             onValue={editRange('stars')}
           />
@@ -241,9 +243,7 @@ export function App() {
               countFormat.format(settings.ratings.max),
             )}
             range={settings.ratings}
-            positions={{ min: 0, max: RATINGS_LADDER.length - 1, step: 1 }}
-            toPosition={nearestRung}
-            fromPosition={(position) => RATINGS_LADDER[position]!}
+            ladder={RATINGS_LADDER}
             valueText={(value) => t('popup_ratings_valuetext', countFormat.format(value))}
             onValue={editRange('ratings')}
           />
@@ -279,6 +279,7 @@ export function App() {
         <h2>{t('popup_breakdown')}</h2>
         <div class="card">
           <PercentRule
+            id="fiveStar"
             message="popup_fiveStar_rule"
             switchLabel={t('popup_fiveStar')}
             fieldLabel={t('popup_fiveStar_pct')}
@@ -288,6 +289,7 @@ export function App() {
             onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
           />
           <PercentRule
+            id="oneStar"
             message="popup_oneStar_rule"
             switchLabel={t('popup_oneStar')}
             fieldLabel={t('popup_oneStar_pct')}

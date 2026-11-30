@@ -3,7 +3,7 @@ import type { Range } from '../../lib/settings-model';
 
 export const HOLD_DELAY_MS = 400;
 export const HOLD_REPEAT_MS = 60;
-/** Matches `--thumb` in style.css. */
+export const TYPING_DEBOUNCE_MS = 400;
 const THUMB_PX = 16;
 
 type End = 'min' | 'max';
@@ -21,8 +21,10 @@ export function NumberField(props: {
   let input!: HTMLInputElement;
   let committed = props.value;
   let repeat: ReturnType<typeof setTimeout> | undefined;
+  let typed: ReturnType<typeof setTimeout> | undefined;
 
   const commit = (value: number) => {
+    clearTimeout(typed);
     props.onValue(value, true);
     committed = props.value;
   };
@@ -47,7 +49,10 @@ export function NumberField(props: {
     };
     tick(HOLD_DELAY_MS);
   };
-  onCleanup(stop);
+  onCleanup(() => {
+    stop();
+    clearTimeout(typed);
+  });
 
   const stepper = (delta: number, atBound: () => boolean) => (
     <button
@@ -87,8 +92,11 @@ export function NumberField(props: {
         onBlur={stop}
         onInput={() => {
           const value = parse(input.value);
-          if (Number.isFinite(value)) props.onValue(value, false);
-          else props.onValue(committed, true);
+          if (!Number.isFinite(value)) return commit(committed);
+          props.onValue(value, false);
+          clearTimeout(typed);
+          // The writer commits a typed value after the same delay, so it becomes what a cleared field restores.
+          typed = setTimeout(() => (committed = props.value), TYPING_DEBOUNCE_MS);
         }}
         onChange={() => {
           const value = parse(input.value);
@@ -124,24 +132,28 @@ export function Switch(props: {
   );
 }
 
-/** Two overlaid native ranges. Positions are slider steps; values are what the settings store. */
+function nearestRung(ladder: readonly number[], value: number): number {
+  let best = 0;
+  ladder.forEach((rung, index) => {
+    if (Math.abs(rung - value) < Math.abs(ladder[best]! - value)) best = index;
+  });
+  return best;
+}
+
+/** Two overlaid native ranges that step through `ladder`. A value off the ladder sits on its nearest rung. */
 export function RangeSlider(props: {
   label: string;
   endLabels: Record<End, string>;
   readout: string;
   range: Range;
-  positions: Range & { step: number };
-  toPosition(value: number): number;
-  fromPosition(position: number): number;
+  ladder: readonly number[];
   valueText(value: number): string;
   onValue(end: End, value: number, commit: boolean): void;
 }) {
-  const fraction = (end: End) => {
-    const { min, max } = props.positions;
-    return (props.toPosition(props.range[end]) - min) / (max - min);
-  };
-  const lo = createMemo(() => fraction('min'));
-  const hi = createMemo(() => fraction('max'));
+  const last = () => props.ladder.length - 1;
+  const position = (end: End) => nearestRung(props.ladder, props.range[end]);
+  const lo = createMemo(() => position('min') / last());
+  const hi = createMemo(() => position('max') / last());
   const [hovered, setHovered] = createSignal<End>('max');
   // Equal handles at either end can only separate one way, so that handle must be the one on top.
   const top = (): End => {
@@ -157,7 +169,7 @@ export function RangeSlider(props: {
     setHovered(event.clientX < (centre(lo()) + centre(hi())) / 2 ? 'min' : 'max');
   };
   const read = (end: End, commit: boolean) => (event: Event & { currentTarget: HTMLInputElement }) =>
-    props.onValue(end, props.fromPosition(Number(event.currentTarget.value)), commit);
+    props.onValue(end, props.ladder[Number(event.currentTarget.value)]!, commit);
 
   return (
     <div class="row range">
@@ -165,7 +177,7 @@ export function RangeSlider(props: {
         {props.label}
         <span class="readout">{props.readout}</span>
       </div>
-      <div class="slider" style={{ '--lo': lo(), '--hi': hi() }} onPointerMove={hover}>
+      <div class="slider" style={{ '--lo': lo(), '--hi': hi(), '--thumb': `${THUMB_PX}px` }} onPointerMove={hover}>
         <For each={['min', 'max'] as const}>
           {(end) => (
             <input
@@ -173,10 +185,9 @@ export function RangeSlider(props: {
               classList={{ top: top() === end }}
               aria-label={props.endLabels[end]}
               aria-valuetext={props.valueText(props.range[end])}
-              min={props.positions.min}
-              max={props.positions.max}
-              step={props.positions.step}
-              value={props.toPosition(props.range[end])}
+              min={0}
+              max={last()}
+              value={position(end)}
               onInput={read(end, false)}
               onChange={read(end, true)}
             />

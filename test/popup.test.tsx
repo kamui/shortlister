@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { App, TYPING_DEBOUNCE_MS, WRITE_INTERVAL_MS } from '../entrypoints/popup/App';
-import { HOLD_DELAY_MS, HOLD_REPEAT_MS } from '../entrypoints/popup/controls';
+import { App, MAX_RETRY_MS, WRITE_INTERVAL_MS } from '../entrypoints/popup/App';
+import { HOLD_DELAY_MS, HOLD_REPEAT_MS, TYPING_DEBOUNCE_MS } from '../entrypoints/popup/controls';
 import { hostPermissions } from '../lib/amazon-domains';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 
@@ -25,10 +25,12 @@ afterEach(() => {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -46,8 +48,10 @@ const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { 
 const toggle = (name: string) => screen.getByRole<HTMLInputElement>('switch', { name });
 const stepper = (name: string, direction: 'up' | 'down') =>
   field(name).parentElement!.querySelector<HTMLButtonElement>(`.${direction}`)!;
+const onTop = (name: string) => slider(name).classList.contains('top');
 const saved = (settings: Settings) => ({ settings });
 const storedSettings = async () => (await fakeBrowser.storage.sync.get('settings')).settings;
+const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
 
 test('a switch persists immediately', async () => {
   const set = await renderPopup();
@@ -91,6 +95,39 @@ test('pagehide flushes a pending write', async () => {
   expect(set).toHaveBeenCalledOnce();
 });
 
+test('pagehide flushes a commit that is waiting out the write interval', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2);
+  fireEvent.click(toggle('Hide sponsored results'));
+  expect(set).toHaveBeenCalledOnce();
+
+  window.dispatchEvent(new Event('pagehide'));
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false }));
+});
+
+test('a trailing write waits while a field is being typed in', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2);
+  fireEvent.click(toggle('Hide sponsored results'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2 - 100);
+  fireEvent.input(field('Target results'), { target: { value: '2' } });
+  await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS - 1);
+  expect(set).toHaveBeenCalledOnce();
+
+  await vi.advanceTimersByTimeAsync(1);
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(set).toHaveBeenLastCalledWith(
+    saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false, targetResults: 2 }),
+  );
+});
+
 test('an empty input is not persisted and reverts on change', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
@@ -120,22 +157,23 @@ test('a typed then deleted keystroke is not persisted', async () => {
   expect(field('Target results').value).toBe('10');
 });
 
-test('clearing a field after its typed value was saved restores the value it had on focus', async () => {
+test('clearing a field after its typed value was saved restores the saved value', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
   field('Target results').focus();
 
   fireEvent.input(field('Target results'), { target: { value: '2' } });
+  fireEvent.input(field('Target results'), { target: { value: '25' } });
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, targetResults: 2 }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 25 }));
 
   fireEvent.input(field('Target results'), { target: { value: '' } });
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   fireEvent.change(field('Target results'), { target: { value: '' } });
 
-  expect(set).toHaveBeenCalledTimes(2);
-  expect(await storedSettings()).toEqual(DEFAULT_SETTINGS);
-  expect(field('Target results').value).toBe('10');
+  expect(set).toHaveBeenCalledOnce();
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 25 });
+  expect(field('Target results').value).toBe('25');
 });
 
 test('commits within the write interval coalesce into one trailing write', async () => {
@@ -156,18 +194,41 @@ test('commits within the write interval coalesce into one trailing write', async
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, targetResults: 60 }));
 });
 
-test('a rejected write is caught and retried after the write interval', async () => {
+test('rejected writes are retried after a delay that doubles up to a cap and resets on success', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
-  set.mockRejectedValueOnce(new Error('MAX_WRITE_OPERATIONS_PER_MINUTE'));
+  const delays = [2, 4, 8, 16, 32].map((n) => n * WRITE_INTERVAL_MS).concat(MAX_RETRY_MS, MAX_RETRY_MS);
+  for (const _ of delays) set.mockRejectedValueOnce(new Error('MAX_WRITE_OPERATIONS_PER_MINUTE'));
 
   fireEvent.click(toggle('Sort by score'));
-  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS - 1);
+  for (const [index, delay] of delays.entries()) {
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    expect(set).toHaveBeenCalledTimes(index + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(set).toHaveBeenCalledTimes(index + 2);
+  }
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: true });
+
+  fireEvent.click(toggle('Show unrated results'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: true, showUnrated: false });
+});
+
+test('a commit while a write is in flight waits for it to settle', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  const write = deferred<void>();
+  set.mockImplementationOnce(() => write.promise);
+
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
+  fireEvent.click(toggle('Hide sponsored results'));
   expect(set).toHaveBeenCalledOnce();
 
-  await vi.advanceTimersByTimeAsync(1);
+  write.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledTimes(2);
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: true });
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false }));
 });
 
 test('an outside change during a write waits for it, then is read back; later ones apply at once', async () => {
@@ -186,6 +247,84 @@ test('an outside change during a write waits for it, then is read back; later on
 
   await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 9 }));
   expect(field('Minimum results').value).toBe('9');
+});
+
+/** Leaves the popup re-reading storage after an outside change it missed during a write. */
+async function readBackInFlight(set: Awaited<ReturnType<typeof renderPopup>>) {
+  vi.useFakeTimers();
+  const write = deferred<void>();
+  set.mockImplementationOnce(() => write.promise);
+  fireEvent.click(toggle('Sort by score'));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  const snapshot = await fakeBrowser.storage.sync.get('settings');
+  const read = deferred<typeof snapshot>();
+  const get = vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => read.promise);
+
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  write.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(get).toHaveBeenCalledOnce();
+  return {
+    resolve: () => read.resolve(snapshot),
+    reject: () => read.reject(new Error('storage unavailable')),
+  };
+}
+
+test('a read-back that lands after a new edit leaves the edit alone', async () => {
+  const read = await readBackInFlight(await renderPopup());
+
+  fireEvent.input(field('Target results'), { target: { value: '25' } });
+  read.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(field('Target results').value).toBe('25');
+  expect(field('Minimum results').value).toBe('3');
+});
+
+test('a read-back that lands during a new write leaves the written value alone', async () => {
+  const set = await renderPopup();
+  const read = await readBackInFlight(set);
+  set.mockImplementationOnce(() => deferred<void>().promise);
+
+  fireEvent.click(toggle('Hide sponsored results'));
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false }));
+  read.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(toggle('Hide sponsored results').checked).toBe(false);
+});
+
+test('a failed read-back is caught', async () => {
+  const read = await readBackInFlight(await renderPopup());
+
+  read.reject();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(field('Minimum results').value).toBe('3');
+});
+
+test("a write's own echo is not read back, and a missed change is read back only once", async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  const get = vi.spyOn(fakeBrowser.storage.sync, 'get');
+
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(get).not.toHaveBeenCalled();
+
+  const write = deferred<void>();
+  set.mockImplementationOnce(() => write.promise);
+  fireEvent.click(toggle('Hide sponsored results'));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  write.resolve();
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(get).toHaveBeenCalledOnce();
+  expect(field('Minimum results').value).toBe('7');
+
+  fireEvent.click(toggle('Show unrated results'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, minResults: 7, showUnrated: false }));
+  expect(get).toHaveBeenCalledOnce();
 });
 
 test('an outside change missed during an edit that ends unchanged is read back', async () => {
@@ -222,6 +361,45 @@ test('a stepper press steps by one, holding repeats, and writes stay one per int
   expect(field('Target results').value).toBe('15');
   expect(set).toHaveBeenCalledTimes(2);
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, targetResults: 15 }));
+});
+
+test.each(['pointerUp', 'pointerLeave', 'pointerCancel'] as const)('%s stops a held stepper', async (end) => {
+  await renderPopup();
+  vi.useFakeTimers();
+  const up = stepper('Target results', 'up');
+
+  fireEvent.pointerDown(up, { button: 0 });
+  fireEvent[end](up);
+  await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS * 2);
+
+  expect(field('Target results').value).toBe('11');
+});
+
+test('only the primary button presses a stepper', async () => {
+  const set = await renderPopup();
+
+  fireEvent.pointerDown(stepper('Target results', 'up'), { button: 2 });
+
+  expect(field('Target results').value).toBe('10');
+  expect(set).not.toHaveBeenCalled();
+});
+
+test('closing the popup stops a held stepper', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+
+  fireEvent.pointerDown(stepper('Target results', 'up'), { button: 0 });
+  cleanup();
+  await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS + WRITE_INTERVAL_MS * 2);
+
+  expect(set).toHaveBeenCalledOnce();
+});
+
+test('the up stepper is disabled at the maximum', async () => {
+  await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 60 });
+
+  expect(stepper('Target results', 'up').disabled).toBe(true);
+  expect(stepper('Target results', 'down').disabled).toBe(false);
 });
 
 test('holding a stepper stops at the bound and disables that stepper', async () => {
@@ -266,8 +444,9 @@ test('a % input and its steppers are disabled while its switch is off', async ()
   expect(stepper('Minimum 5★ percentage', 'down').disabled).toBe(true);
   expect(toggle('5★ reviews at least').compareDocumentPosition(pct()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-  fireEvent.click(toggle('5★ reviews at least'));
+  fireEvent.click(screen.getByText('5★ reviews at least'));
 
+  expect(toggle('5★ reviews at least').checked).toBe(true);
   expect(pct().disabled).toBe(false);
   expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(false);
   expect(field('Maximum 1★ percentage').disabled).toBe(true);
@@ -277,13 +456,13 @@ test('the star sliders show their values and write on release', async () => {
   const set = await renderPopup();
 
   expect(screen.getByText('4.4★ – 4.6★')).toBeTruthy();
-  expect(slider('Lowest star rating').value).toBe('4.4');
+  expect(slider('Lowest star rating').value).toBe('8');
   expect(slider('Highest star rating').getAttribute('aria-valuetext')).toBe('4.6 stars');
 
-  fireEvent.input(slider('Lowest star rating'), { target: { value: '4.3' } });
-  fireEvent.input(slider('Lowest star rating'), { target: { value: '4.2' } });
+  fireEvent.input(slider('Lowest star rating'), { target: { value: '7' } });
+  fireEvent.input(slider('Lowest star rating'), { target: { value: '6' } });
   expect(set).not.toHaveBeenCalled();
-  fireEvent.change(slider('Lowest star rating'), { target: { value: '4.2' } });
+  fireEvent.change(slider('Lowest star rating'), { target: { value: '6' } });
 
   expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 4.2, max: 4.6 } }));
   expect(screen.getByText('4.2★ – 4.6★')).toBeTruthy();
@@ -293,13 +472,69 @@ test('moving one end past the other pushes it instead of swapping', async () => 
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.change(slider('Lowest star rating'), { target: { value: '4.9' } });
+  fireEvent.change(slider('Lowest star rating'), { target: { value: '13' } });
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 4.9, max: 4.9 } }));
-  expect(slider('Highest star rating').value).toBe('4.9');
+  expect(slider('Highest star rating').value).toBe('13');
 
-  fireEvent.change(slider('Highest star rating'), { target: { value: '3' } });
+  fireEvent.change(slider('Highest star rating'), { target: { value: '2' } });
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 3, max: 3 } }));
+});
+
+test('the star sliders snap to 1, 2, 3, 3.5, then 4.0–5.0 in tenths', async () => {
+  await renderPopup();
+  const highest = slider('Highest star rating');
+
+  const rungs = Array.from({ length: Number(highest.max) + 1 }, (_, position) => {
+    fireEvent.input(highest, { target: { value: String(position) } });
+    return highest.getAttribute('aria-valuetext');
+  });
+
+  expect(rungs).toEqual(
+    ['1.0', '2.0', '3.0', '3.5', '4.0', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '5.0'].map(
+      (stars) => `${stars} stars`,
+    ),
+  );
+});
+
+test('an off-ladder star rating shows exactly and stays until its own handle moves', async () => {
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, stars: { min: 2.7, max: 4.6 } });
+
+  expect(slider('Lowest star rating').value).toBe('2');
+  expect(slider('Lowest star rating').getAttribute('aria-valuetext')).toBe('2.7 stars');
+  expect(screen.getByText('2.7★ – 4.6★')).toBeTruthy();
+
+  fireEvent.change(slider('Highest star rating'), { target: { value: '11' } });
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 2.7, max: 4.7 } }));
+});
+
+test('equal handles at either end of the track put the one that can move on top', async () => {
+  await renderPopup({ ...DEFAULT_SETTINGS, stars: { min: 5, max: 5 }, ratings: { min: 0, max: 0 } });
+  const track = slider('Lowest number of ratings').parentElement!;
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 20));
+
+  fireEvent.pointerMove(track, { clientX: 0 });
+
+  expect(onTop('Lowest star rating')).toBe(true);
+  expect(onTop('Highest star rating')).toBe(false);
+  expect(onTop('Highest number of ratings')).toBe(true);
+  expect(onTop('Lowest number of ratings')).toBe(false);
+});
+
+test('apart handles put the one nearer the pointer on top, but not mid-drag', async () => {
+  await renderPopup();
+  const track = slider('Lowest star rating').parentElement!;
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 20));
+
+  fireEvent.pointerMove(track, { clientX: 0 });
+  expect(onTop('Lowest star rating')).toBe(true);
+  expect(onTop('Highest star rating')).toBe(false);
+
+  fireEvent.pointerMove(track, { clientX: 200 });
+  expect(onTop('Highest star rating')).toBe(true);
+
+  fireEvent.pointerMove(track, { clientX: 0, buttons: 1 });
+  expect(onTop('Highest star rating')).toBe(true);
 });
 
 test('the ratings sliders snap to the ladder', async () => {
@@ -382,6 +617,25 @@ test('a failed load still renders the defaults', async () => {
   expect(field('Target results').value).toBe('10');
 });
 
+test('after a failed load, edits wait for a successful read instead of overwriting storage', async () => {
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
+  vi.spyOn(fakeBrowser.storage.sync, 'get')
+    .mockRejectedValueOnce(new Error('storage unavailable'))
+    .mockRejectedValueOnce(new Error('storage unavailable'));
+  const set = await renderPopup();
+  vi.useFakeTimers();
+
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
+  expect(field('Target results').value).toBe('40');
+  expect(toggle('Sort by score').checked).toBe(false);
+  expect(set).not.toHaveBeenCalled();
+
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 40, sortByScore: true }));
+});
+
 test('the access banner shows when host access is missing and requests it on click', async () => {
   contains.mockResolvedValue(false);
   await renderPopup();
@@ -404,7 +658,28 @@ test('the access banner stays when the request is denied', async () => {
   await settle();
 
   expect(request).toHaveBeenCalledOnce();
-  expect(screen.getByRole('button', { name: 'Grant access to Amazon' })).toBeTruthy();
+  expect(banner()).toBeTruthy();
+});
+
+test('a failed access request is caught and keeps the banner', async () => {
+  contains.mockResolvedValue(false);
+  request.mockRejectedValue(new Error('The popup closed'));
+  await renderPopup();
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Grant access to Amazon' }));
+  await settle();
+
+  expect(request).toHaveBeenCalledOnce();
+  expect(banner()).toBeTruthy();
+});
+
+test('a failed access check is caught and shows no banner', async () => {
+  contains.mockRejectedValue(new Error('permissions unavailable'));
+  await renderPopup();
+  await settle();
+
+  expect(contains).toHaveBeenCalled();
+  expect(banner()).toBeNull();
 });
 
 test('the access banner stays hidden while access is being checked', async () => {

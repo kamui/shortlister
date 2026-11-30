@@ -176,6 +176,22 @@ test('clearing a field after its typed value was saved restores the saved value'
   expect(field('Target results').value).toBe('25');
 });
 
+test('clearing a field restores a value synced in while it had focus', async () => {
+  const set = await renderPopup();
+  field('Target results').focus();
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 20 }));
+  expect(field('Target results').value).toBe('20');
+  set.mockClear();
+
+  fireEvent.input(field('Target results'), { target: { value: '' } });
+  fireEvent.change(field('Target results'), { target: { value: '' } });
+  await settle();
+
+  expect(set).not.toHaveBeenCalled();
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 20 });
+  expect(field('Target results').value).toBe('20');
+});
+
 test('commits within the write interval coalesce into one trailing write', async () => {
   const writes: number[] = [];
   const set = await renderPopup();
@@ -617,16 +633,22 @@ test('a failed load still renders the defaults', async () => {
   expect(field('Target results').value).toBe('10');
 });
 
-test('after a failed load, edits wait for a successful read instead of overwriting storage', async () => {
+test('a failed load retries the read with backoff, and edits made before it succeeds are dropped', async () => {
   await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
-  vi.spyOn(fakeBrowser.storage.sync, 'get')
+  const get = vi
+    .spyOn(fakeBrowser.storage.sync, 'get')
     .mockRejectedValueOnce(new Error('storage unavailable'))
     .mockRejectedValueOnce(new Error('storage unavailable'));
-  const set = await renderPopup();
+  const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
   vi.useFakeTimers();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(field('Target results').value).toBe('10');
 
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
+  expect(get).toHaveBeenCalledTimes(3);
   expect(field('Target results').value).toBe('40');
   expect(toggle('Sort by score').checked).toBe(false);
   expect(set).not.toHaveBeenCalled();

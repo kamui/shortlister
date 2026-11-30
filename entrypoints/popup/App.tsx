@@ -125,6 +125,10 @@ function createSettings() {
   onMount(async () => {
     const next = await loadSettings().catch(() => undefined);
     if (next) accept(next);
+    else {
+      dirty = true;
+      schedule();
+    }
     setLoaded(true);
   });
 

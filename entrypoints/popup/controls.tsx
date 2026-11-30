@@ -25,6 +25,7 @@ export function NumberField(props: {
 
   const commit = (value: number) => {
     clearTimeout(typed);
+    typed = undefined;
     props.onValue(value, true);
     committed = props.value;
   };
@@ -77,7 +78,7 @@ export function NumberField(props: {
           createRenderEffect(() => {
             const value = props.value;
             const editing = el === document.activeElement;
-            if (!editing) committed = value;
+            if (!editing || typed === undefined) committed = value;
             if (!editing || Number.isFinite(parse(el.value))) el.value = String(value);
           });
         }}
@@ -88,15 +89,17 @@ export function NumberField(props: {
         max={props.limits.max}
         step={1}
         disabled={props.disabled}
-        onFocus={() => (committed = props.value)}
         onBlur={stop}
         onInput={() => {
           const value = parse(input.value);
           if (!Number.isFinite(value)) return commit(committed);
-          props.onValue(value, false);
           clearTimeout(typed);
           // The writer commits a typed value after the same delay, so it becomes what a cleared field restores.
-          typed = setTimeout(() => (committed = props.value), TYPING_DEBOUNCE_MS);
+          typed = setTimeout(() => {
+            typed = undefined;
+            committed = props.value;
+          }, TYPING_DEBOUNCE_MS);
+          props.onValue(value, false);
         }}
         onChange={() => {
           const value = parse(input.value);

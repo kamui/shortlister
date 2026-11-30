@@ -1,10 +1,15 @@
 import { defineConfig } from 'wxt';
 import { hostPermissions } from './lib/amazon-domains';
 
+// End-to-end builds compile in test-only hooks, so they get their own output directory.
+const e2e = process.env.SIFTER_E2E === '1';
+
 export default defineConfig({
   imports: false,
   modules: ['@wxt-dev/module-solid'],
   manifestVersion: 3,
+  ...(e2e && { outDir: '.e2e/output' }),
+  vite: () => ({ define: { __SIFTER_E2E__: JSON.stringify(e2e) } }),
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',

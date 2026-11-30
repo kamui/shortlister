@@ -26,7 +26,39 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: bun run build:firefox
+      - name: Normal builds contain no e2e hooks
+        run: "! grep -rE 'sifter:e2e|__SIFTER_E2E__' .output"
       - run: bun run lint:firefox
       - run: bun run zip
       - run: bun run zip:firefox
       - run: bun run size
+
+  e2e:
+    name: e2e (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, edge, firefox]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      # Edge installs the Chrome build, as the Edge Add-ons store does.
+      - run: bun run build:e2e ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
+      - run: bun run test:e2e --browser ${{ matrix.browser }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ matrix.browser }}
+          path: |
+            .e2e/report-*.json
+            .e2e/screenshots/
+          retention-days: 7

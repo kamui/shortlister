@@ -4,5 +4,5 @@
     "jsx": "preserve",
     "jsxImportSource": "solid-js"
   },
-  "exclude": ["**/node_modules", ".output", "scripts"]
+  "exclude": ["**/node_modules", ".output", "scripts", "test/e2e"]
 }

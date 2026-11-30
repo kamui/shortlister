@@ -1,0 +1,35 @@
+html[data-sifter-loading] [data-component-type='s-search-result'] {
+  visibility: hidden !important;
+}
+html:not([data-sifter-reveal]) [data-sifter-state='hidden'] {
+  display: none !important;
+}
+[data-sifter-state='hidden'],
+[data-sifter-state='pending'] {
+  opacity: 0.5;
+}
+[data-sifter-label] {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 1px 8px;
+  border: 1px solid #c9c9cf;
+  border-radius: 6px;
+  background: #f7f7f8;
+  color: #1d1d20;
+  font: 600 12px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+[data-sifter-label='badge'] {
+  border-color: #ffd15c;
+  background: #fff3dc;
+  color: #5c3b00;
+}
+[data-sifter-label='reason'] {
+  border-color: #e7b1b5;
+  background: #fdf0f1;
+  color: #7a1f27;
+}
+@media (forced-colors: active) {
+  [data-sifter-label] {
+    border-color: CanvasText;
+  }
+}

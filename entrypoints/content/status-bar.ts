@@ -45,6 +45,8 @@ button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
 }
 `;
 
+export const STATUS_BAR_TAG = 'sifter-status-bar';
+
 function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   element.dir = 'auto';
@@ -70,7 +72,7 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   // The messages follow the browser's locale, not the page's, so the numbers do too.
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const host = document.createElement('sifter-status-bar');
+  const host = document.createElement(STATUS_BAR_TAG);
   const root = host.attachShadow({ mode: 'open' });
   root.appendChild(document.createElement('style')).textContent = CSS;
   const bar = root.appendChild(document.createElement('div'));

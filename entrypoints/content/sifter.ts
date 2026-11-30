@@ -1,0 +1,440 @@
+import { findResultCards, findSponsoredWidgets, readCard, type CardData } from '../../lib/amazon';
+import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
+import { t } from '../../lib/i18n';
+import { loadSettings, watchSettings } from '../../lib/settings';
+import type { Settings } from '../../lib/settings-model';
+import { sift, type HiddenReason, type Product, type SiftResult } from '../../lib/sift';
+import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
+import { createStatusBar, STATUS_BAR_TAG, type StatusBarState } from './status-bar';
+
+const SLOT = '.s-main-slot';
+const LOADING = 'data-sifter-loading';
+const REVEAL = 'data-sifter-reveal';
+const STATE = 'data-sifter-state';
+const ID = 'data-sifter-id';
+const LABEL = 'data-sifter-label';
+const FAILSAFE_MS = 1500;
+const MUTATION_DEBOUNCE_MS = 150;
+const BAR_INTERVAL_MS = 500;
+const ORDER_BEFORE_RESULTS = -2000000;
+const ORDER_SHOWN = -1000000;
+const ORDER_REVEALED = -500000;
+
+type LabelKind = 'badge' | 'unchecked' | 'reason';
+
+interface Mark {
+  id: string | null;
+  state: string | null;
+  order: string;
+  label: { kind: LabelKind; text: string } | null;
+}
+
+interface Written extends Mark {
+  labelElement: HTMLElement | null;
+}
+
+type Mode = 'off' | 'paused' | 'noslot' | 'active';
+
+const UNMARKED: Mark = { id: null, state: null, order: '', label: null };
+
+export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void {
+  const html = document.documentElement;
+  const count = new Intl.NumberFormat();
+  const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const written = new WeakMap<Element, Written>();
+  const ids = new WeakMap<Element, number>();
+  const cardData = new WeakMap<Element, { data: CardData; content: Element | null }>();
+  const breakdowns = new Map<string, BreakdownResult>();
+  const requested = new Set<string>();
+  const watched = new Set<Element>();
+  const reasonTexts = new Map<string, string>();
+  let nextId = 1;
+  let settings: Settings | undefined;
+  let started = false;
+  let invalidated = false;
+  let revealed = false;
+  let mode: Mode = 'off';
+  let lastSlot: Element | null = null;
+  let lastKey = '';
+  let observing = false;
+  let mutationTimer: ReturnType<typeof setTimeout> | undefined;
+  let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
+  let loader: ReturnType<typeof createBreakdownLoader> | undefined;
+  let intersections: IntersectionObserver | undefined;
+  let bar: ReturnType<typeof createStatusBar> | undefined;
+  let barRendered = '';
+  let barQueued: StatusBarState | undefined;
+  let barTimer: ReturnType<typeof setTimeout> | undefined;
+  let barAt = -Infinity;
+  let firstApplyFrom: number | undefined;
+
+  if (!isPaused(queryKey(location))) html.setAttribute(LOADING, '');
+  const failsafe = setTimeout(finishLoading, FAILSAFE_MS);
+
+  const mutations = new MutationObserver(() => {
+    mutationTimer ??= setTimeout(() => {
+      mutationTimer = undefined;
+      if (needsRun()) run();
+    }, MUTATION_DEBOUNCE_MS);
+  });
+
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) run();
+  };
+  addEventListener('pageshow', onPageShow);
+
+  const unwatch = watchSettings((next) => {
+    settings = next;
+    run();
+  });
+
+  const domReady =
+    document.readyState === 'loading'
+      ? new Promise<void>((resolve) => document.addEventListener('DOMContentLoaded', () => resolve(), { once: true }))
+      : Promise.resolve();
+  const loaded = loadSettings().then((value) => {
+    settings ??= value;
+    if (!settings.enabled) finishLoading();
+  });
+
+  void Promise.all([loaded, domReady]).then(() => {
+    if (invalidated) return;
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    started = true;
+    run();
+  });
+
+  ctx.onInvalidated(() => {
+    invalidated = true;
+    unwatch();
+    removeEventListener('pageshow', onPageShow);
+    setObserving(false);
+    stopBreakdowns();
+    clearTimeout(breakdownTimer);
+    clearTimeout(barTimer);
+    restore(document.querySelector(SLOT));
+    bar?.destroy();
+    finishLoading();
+  });
+
+  function finishLoading() {
+    clearTimeout(failsafe);
+    html.removeAttribute(LOADING);
+  }
+
+  function setObserving(on: boolean) {
+    if (on === observing) return;
+    observing = on;
+    if (on) {
+      mutations.observe(html, { childList: true, subtree: true });
+    } else {
+      mutations.disconnect();
+      clearTimeout(mutationTimer);
+      mutationTimer = undefined;
+    }
+  }
+
+  function needsRun(): boolean {
+    const slot = document.querySelector(SLOT);
+    if (slot !== lastSlot || queryKey(location) !== lastKey) return true;
+    if (!slot || mode === 'noslot') return false;
+    if (!barMounted(slot)) return true;
+    return mode === 'active' && findResultCards(document).some((card) => !card.hasAttribute(ID));
+  }
+
+  function barMounted(slot: Element) {
+    return slot.previousElementSibling?.localName === STATUS_BAR_TAG;
+  }
+
+  function run(throttleBar = false) {
+    if (!started || invalidated || !settings) return;
+    const begin = performance.now();
+    const current = settings;
+    const slot = document.querySelector<HTMLElement>(SLOT);
+    const key = queryKey(location);
+    lastSlot = slot;
+    lastKey = key;
+    setObserving(current.enabled);
+
+    const paused = isPaused(key);
+    if (!current.enabled || paused || !slot) {
+      mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
+      stopBreakdowns();
+      restore(slot);
+      if (mode === 'paused' && slot) showBar(slot, { mode: 'paused' }, false);
+      else hideBar();
+      firstApplyFrom = undefined;
+      finishLoading();
+      return;
+    }
+    mode = 'active';
+
+    const display = getComputedStyle(slot).display;
+    const reorder = display === 'grid' || display === 'flex';
+    const children = Array.from(slot.children);
+    const cards = findResultCards(document);
+    const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
+    const products: Product[] = cards.map((card) => {
+      const data = parse(card);
+      let id = ids.get(card);
+      if (id === undefined) ids.set(card, (id = nextId++));
+      return {
+        id,
+        asin: data.asin,
+        rating: data.rating,
+        ratingsCount: data.ratingsCount,
+        sponsored: data.sponsored,
+        breakdown: breakdowns.get(data.asin),
+      };
+    });
+
+    const filtering = current.fiveStar.enabled || current.oneStar.enabled;
+    if (filtering) loader ??= createBreakdownLoader({ origin: location.origin });
+    const locked = readLock(key, current);
+    const result = sift(products, current, locked);
+    if (!locked && result.thresholds && products.length > 0) writeLock(key, current, result.thresholds);
+
+    const marks = new Map<Element, Mark>();
+    const indexOf = new Map(products.map((product, index) => [product.id, index]));
+    result.shown.forEach(({ id, placement, unchecked }, position) => {
+      const index = indexOf.get(id)!;
+      let label: Mark['label'] = null;
+      if (placement === 'fallback') label = { kind: 'badge', text: t('card_best_available') };
+      else if (unchecked) label = { kind: 'unchecked', text: t('card_not_checked') };
+      marks.set(cards[index]!, {
+        id: String(id),
+        state: placement,
+        order: reorder ? String(ORDER_SHOWN + position) : '',
+        label,
+      });
+    });
+    for (const { id, reasons } of result.hidden) {
+      const index = indexOf.get(id)!;
+      marks.set(cards[index]!, {
+        id: String(id),
+        state: 'hidden',
+        order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
+        label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
+      });
+    }
+    const hiddenWidgets = result.pageUnreadable ? [] : widgets;
+    for (const widget of hiddenWidgets) marks.set(widget, { ...UNMARKED, state: 'hidden' });
+    const firstCard = cards[0] ? children.indexOf(cards[0]) : -1;
+    if (reorder) {
+      for (let index = 0; index < firstCard; index++) {
+        const child = children[index]!;
+        marks.set(child, { ...(marks.get(child) ?? UNMARKED), order: String(ORDER_BEFORE_RESULTS + index) });
+      }
+    }
+
+    for (const child of children) write(child as HTMLElement, marks.get(child) ?? UNMARKED);
+    finishLoading();
+    showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
+    trackBreakdowns(cards, products, result.awaitingBreakdown);
+
+    performance.measure('sifter:run', { start: begin });
+    if (firstApplyFrom !== undefined) {
+      performance.measure('sifter:first-apply', { start: firstApplyFrom });
+      firstApplyFrom = undefined;
+    }
+  }
+
+  function parse(card: HTMLElement): CardData {
+    const cached = cardData.get(card);
+    // Sifter only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
+    const content = card.lastElementChild;
+    if (cached?.content === content && cached.data.asin === (card.getAttribute('data-asin') ?? '')) return cached.data;
+    const data = readCard(card, location.href);
+    cardData.set(card, { data, content });
+    return data;
+  }
+
+  function barState(result: SiftResult, total: number, widgetsHidden: number, filtering: boolean): StatusBarState {
+    if (result.pageUnreadable || !result.thresholds) return { mode: 'unreadable' };
+    return {
+      mode: 'normal',
+      shown: result.shown.length,
+      total,
+      thresholds: result.thresholds,
+      sponsoredHidden: result.sponsoredHidden + widgetsHidden,
+      fallbackAdded: result.fallbackAdded,
+      hiddenCount: result.hidden.length + widgetsHidden,
+      revealed,
+      breakdown: filtering
+        ? {
+            checking: result.awaitingBreakdown.length,
+            unavailable: result.breakdownUnavailable,
+            rateLimited: loader?.isRateLimited() ?? false,
+          }
+        : null,
+    };
+  }
+
+  // Hidden cards mostly share a few reasons, and each fresh string costs i18n and Intl calls.
+  function reasonText(reasons: HiddenReason[]): string {
+    const key = JSON.stringify(reasons);
+    let text = reasonTexts.get(key);
+    if (text === undefined) reasonTexts.set(key, (text = formatReasons(reasons)));
+    return text;
+  }
+
+  function formatReasons(reasons: HiddenReason[]): string {
+    return reasons
+      .map((reason) => {
+        switch (reason.kind) {
+          case 'stars':
+            return t('card_hidden_stars', stars.format(reason.value), stars.format(reason.threshold));
+          case 'ratings':
+            return t('card_hidden_ratings', count.format(reason.value), count.format(reason.threshold));
+          case 'fiveStar':
+            return t('card_hidden_five_star', count.format(reason.value), count.format(reason.threshold));
+          case 'oneStar':
+            return t('card_hidden_one_star', count.format(reason.value), count.format(reason.threshold));
+          default:
+            return t(`card_hidden_${reason.kind}`);
+        }
+      })
+      .join(' · ');
+  }
+
+  function write(element: HTMLElement, mark: Mark) {
+    const before = written.get(element);
+    if (!before && mark === UNMARKED) return;
+    const prev = before ?? { ...UNMARKED, labelElement: null };
+    if (prev.id !== mark.id) setAttribute(element, ID, mark.id);
+    if (prev.state !== mark.state) setAttribute(element, STATE, mark.state);
+    if (prev.order !== mark.order) {
+      if (mark.order) {
+        element.style.setProperty('order', mark.order);
+      } else {
+        element.style.removeProperty('order');
+        if (element.getAttribute('style') === '') element.removeAttribute('style');
+      }
+    }
+
+    let labelElement = prev.labelElement;
+    if (!mark.label) {
+      labelElement?.remove();
+      labelElement = null;
+    } else {
+      if (!labelElement) {
+        labelElement = document.createElement('span');
+        labelElement.dir = 'auto';
+      }
+      if (prev.label?.kind !== mark.label.kind || !labelElement.hasAttribute(LABEL)) {
+        labelElement.setAttribute(LABEL, mark.label.kind);
+      }
+      if (labelElement.textContent !== mark.label.text) labelElement.textContent = mark.label.text;
+      if (!labelElement.isConnected) (element.querySelector(':scope > .sg-col-inner') ?? element).prepend(labelElement);
+    }
+
+    if (mark === UNMARKED) written.delete(element);
+    else written.set(element, { ...mark, labelElement });
+  }
+
+  function restore(slot: Element | null) {
+    if (slot) for (const child of slot.children) write(child as HTMLElement, UNMARKED);
+    html.removeAttribute(REVEAL);
+    revealed = false;
+  }
+
+  function showBar(slot: Element, state: StatusBarState, throttle: boolean) {
+    bar ??= createStatusBar({ onToggleReveal: toggleReveal, onTogglePause: togglePause });
+    if (!barMounted(slot)) bar.mount(slot);
+    const json = JSON.stringify(state);
+    if (json === barRendered) {
+      clearTimeout(barTimer);
+      barTimer = undefined;
+      barQueued = undefined;
+      return;
+    }
+    const wait = barAt + BAR_INTERVAL_MS - performance.now();
+    if (throttle && wait > 0) {
+      barQueued = state;
+      barTimer ??= setTimeout(() => {
+        barTimer = undefined;
+        if (barQueued) renderBar(barQueued);
+      }, wait);
+      return;
+    }
+    renderBar(state);
+  }
+
+  function renderBar(state: StatusBarState) {
+    clearTimeout(barTimer);
+    barTimer = undefined;
+    barQueued = undefined;
+    bar?.update(state);
+    barRendered = JSON.stringify(state);
+    barAt = performance.now();
+  }
+
+  function hideBar() {
+    clearTimeout(barTimer);
+    barTimer = undefined;
+    barQueued = undefined;
+    barRendered = '';
+    bar?.destroy();
+  }
+
+  function toggleReveal() {
+    revealed = !revealed;
+    setAttribute(html, REVEAL, revealed ? '' : null);
+    run();
+  }
+
+  function togglePause() {
+    setPaused(lastKey, !isPaused(lastKey));
+    run();
+  }
+
+  function trackBreakdowns(cards: HTMLElement[], products: Product[], awaiting: number[]) {
+    const awaitingIds = new Set(awaiting);
+    const targets = new Set<Element>(cards.filter((card, index) => awaitingIds.has(products[index]!.id)));
+    for (const card of targets) if (requested.has(cardData.get(card)!.data.asin)) targets.delete(card);
+    if (targets.size === 0) return stopBreakdowns();
+    intersections ??= new IntersectionObserver(onIntersect, { rootMargin: '300px' });
+    for (const card of watched) {
+      if (!targets.has(card)) {
+        intersections.unobserve(card);
+        watched.delete(card);
+      }
+    }
+    for (const card of targets) {
+      if (!watched.has(card)) {
+        intersections.observe(card);
+        watched.add(card);
+      }
+    }
+  }
+
+  function onIntersect(entries: IntersectionObserverEntry[]) {
+    for (const { isIntersecting, target } of entries) {
+      const data = cardData.get(target)?.data;
+      if (!isIntersecting || !data || !loader) continue;
+      intersections?.unobserve(target);
+      watched.delete(target);
+      if (requested.has(data.asin)) continue;
+      requested.add(data.asin);
+      void loader.request(data.asin, data.popoverUrl).then((breakdown) => {
+        breakdowns.set(data.asin, breakdown);
+        breakdownTimer ??= setTimeout(() => {
+          breakdownTimer = undefined;
+          run(true);
+        }, 0);
+      });
+    }
+  }
+
+  function stopBreakdowns() {
+    intersections?.disconnect();
+    intersections = undefined;
+    watched.clear();
+  }
+}
+
+function setAttribute(element: Element, name: string, value: string | null) {
+  if (value === null) element.removeAttribute(name);
+  else element.setAttribute(name, value);
+}

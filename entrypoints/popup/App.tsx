@@ -10,12 +10,15 @@ import { NumberField, RangeSlider, Switch, TYPING_DEBOUNCE_MS } from './controls
 /** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
 export const WRITE_INTERVAL_MS = 1000;
 export const MAX_RETRY_MS = 60_000;
+export const UNDO_MS = 8000;
 const STARS_LADDER = [1, 2, 3, 3.5, 4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
 const RATINGS_LADDER = [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 
 function createSettings() {
   const [settings, setSettings] = createStore<Settings>(structuredClone(DEFAULT_SETTINGS));
   const [loaded, setLoaded] = createSignal(false);
+  const [beforeReset, setBeforeReset] = createSignal<Settings>();
+  let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let typing: ReturnType<typeof setTimeout> | undefined;
   let trailing: ReturnType<typeof setTimeout> | undefined;
   let dirty = false;
@@ -104,9 +107,33 @@ function createSettings() {
     typing = setTimeout(commit, TYPING_DEBOUNCE_MS);
   };
 
-  const reset = () => {
-    setSettings(reconcile(structuredClone(DEFAULT_SETTINGS)));
+  const replace = (next: Settings) => {
+    setSettings(reconcile(structuredClone(next)));
     commit();
+  };
+
+  const endUndo = () => {
+    clearTimeout(undoTimer);
+    setBeforeReset(undefined);
+  };
+
+  const reset = () => {
+    const previous = structuredClone(unwrap(settings));
+    replace(DEFAULT_SETTINGS);
+    clearTimeout(undoTimer);
+    setBeforeReset(previous);
+    undoTimer = setTimeout(endUndo, UNDO_MS);
+  };
+
+  const undo = () => {
+    const previous = beforeReset();
+    endUndo();
+    if (previous) replace(previous);
+  };
+
+  const edited = (change: () => void) => () => {
+    endUndo();
+    change();
   };
 
   const unwatch = watchSettings((next) => {
@@ -120,6 +147,7 @@ function createSettings() {
     window.removeEventListener('pagehide', flush);
     clearTimeout(typing);
     clearTimeout(trailing);
+    clearTimeout(undoTimer);
   });
 
   onMount(async () => {
@@ -132,7 +160,16 @@ function createSettings() {
     setLoaded(true);
   });
 
-  return { settings, setSettings, loaded, commit, type, reset };
+  return {
+    settings,
+    setSettings,
+    loaded,
+    commit: edited(commit),
+    type: edited(type),
+    reset,
+    undo,
+    undoable: () => beforeReset() !== undefined,
+  };
 }
 
 function createHostAccess() {
@@ -182,7 +219,7 @@ function PercentRule(props: {
 }
 
 export function App() {
-  const { settings, setSettings, loaded, commit, type, reset } = createSettings();
+  const { settings, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
@@ -205,12 +242,12 @@ export function App() {
       <header class="header">
         <img src="/icon/48.png" width="32" height="32" alt="" />
         <div>
-          <h1 id="title">{t('popup_title')}</h1>
+          <h1>{t('popup_title')}</h1>
           <p>{t('popup_tagline')}</p>
         </div>
         <Show when={loaded()}>
           <Switch
-            labelledBy="title"
+            label={t('popup_enabled')}
             checked={settings.enabled}
             onChange={toggle((checked) => setSettings('enabled', checked))}
           />
@@ -324,9 +361,12 @@ export function App() {
           </label>
         </div>
 
-        <button type="button" class="reset" onClick={reset}>
-          {t('popup_reset')}
-        </button>
+        <div class="reset">
+          <p role="status">{undoable() ? t('popup_reset_done') : ''}</p>
+          <button type="button" onClick={() => (undoable() ? undo() : reset())}>
+            {undoable() ? t('popup_undo') : t('popup_reset')}
+          </button>
+        </div>
       </Show>
     </>
   );

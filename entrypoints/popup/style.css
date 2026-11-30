@@ -420,15 +420,30 @@ button {
 }
 
 .reset {
-  width: 100%;
+  display: flex;
+  align-items: center;
   margin-top: 8px;
+}
+
+.reset p:not(:empty) {
+  flex: 1;
+  padding-left: 4px;
+}
+
+.reset button {
+  flex: 1;
   padding: 5px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);
 }
 
-.reset:hover {
+.reset p:not(:empty) + button {
+  flex: none;
+  padding-inline: 16px;
+}
+
+.reset button:hover {
   border-color: var(--accent);
   color: var(--accent);
 }

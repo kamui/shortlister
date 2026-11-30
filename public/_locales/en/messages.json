@@ -8,6 +8,9 @@
   "popup_title": {
     "message": "Sifter"
   },
+  "popup_enabled": {
+    "message": "Filter Amazon searches"
+  },
   "popup_tagline": {
     "message": "Smarter Amazon product filtering"
   },
@@ -90,7 +93,7 @@
     "message": "Maximum 1★ percentage"
   },
   "popup_breakdown_note": {
-    "message": "Checks Amazon's rating popup for a few results."
+    "message": "Turning one on loads Amazon's rating breakdown for up to 20 results per page, as you scroll near them."
   },
   "popup_display": {
     "message": "Display"
@@ -107,6 +110,12 @@
   "popup_reset": {
     "message": "Reset to defaults"
   },
+  "popup_reset_done": {
+    "message": "Settings reset."
+  },
+  "popup_undo": {
+    "message": "Undo"
+  },
   "bar_brand": {
     "message": "Sifter"
   },
@@ -122,16 +131,16 @@
     "message": "Sponsored hidden: $1"
   },
   "bar_fallback": {
-    "message": "Added to reach minimum: $1"
+    "message": "Best available added: $1"
   },
   "bar_checking": {
-    "message": "Checking star breakdowns: $1"
+    "message": "Checking rating breakdowns: $1"
   },
   "bar_unchecked": {
-    "message": "Breakdowns not checked: $1"
+    "message": "Rating breakdowns not checked: $1"
   },
   "bar_rate_limited": {
-    "message": "Amazon is limiting requests, so breakdown checks are on hold"
+    "message": "Amazon is limiting requests, so rating breakdown checks are on hold"
   },
   "bar_show_hidden": {
     "message": "Show hidden ($1)"
@@ -156,7 +165,7 @@
     "description": "Badge on a result added to reach the minimum number of results."
   },
   "card_not_checked": {
-    "message": "Not checked",
+    "message": "Breakdown not checked",
     "description": "Marker on a result whose 5★/1★ breakdown couldn't be checked."
   },
   "card_hidden_stars": {

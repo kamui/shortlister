@@ -33,7 +33,7 @@ WHAT'S DIFFERENT
 
 • A guaranteed minimum. If fewer than 3 results pass, Sifter adds the best of the rest and marks them "Best available". You choose the minimum. It holds whenever the page has that many rated results to pick from; hidden sponsored results don't count.
 
-• Optional 5★ and 1★ filters. Ask for a minimum share of 5-star reviews, or limit the share of 1-star reviews. Both are off until you turn them on. A result Sifter can't check stays, marked "Not checked".
+• Optional 5★ and 1★ filters. Ask for a minimum share of 5-star reviews, or limit the share of 1-star reviews. Both are off until you turn them on. A result Sifter can't check stays, marked "Breakdown not checked".
 
 • Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
 

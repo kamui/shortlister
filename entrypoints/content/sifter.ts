@@ -202,6 +202,7 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
       const index = indexOf.get(id)!;
       let label: Mark['label'] = null;
       if (placement === 'fallback') label = { kind: 'badge', text: t('card_best_available') };
+      else if (placement === 'unrated') label = { kind: 'badge', text: t('card_hidden_unrated') };
       else if (unchecked) label = { kind: 'unchecked', text: t('card_not_checked') };
       marks.set(cards[index]!, {
         id: String(id),

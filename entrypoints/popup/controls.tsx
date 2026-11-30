@@ -118,7 +118,6 @@ export function NumberField(props: {
 export function Switch(props: {
   id?: string;
   label?: string;
-  labelledBy?: string;
   checked: boolean;
   onChange(checked: boolean): void;
 }) {
@@ -128,7 +127,6 @@ export function Switch(props: {
       type="checkbox"
       role="switch"
       aria-label={props.label}
-      aria-labelledby={props.labelledBy}
       checked={props.checked}
       onChange={(event) => props.onChange(event.currentTarget.checked)}
     />

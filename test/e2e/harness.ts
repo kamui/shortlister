@@ -50,6 +50,7 @@ export async function launch(
     enableExtensions: true,
     defaultViewport: VIEWPORT,
     protocolTimeout: 30_000,
+    dumpio: process.env.DUMPIO === '1',
   };
   const options: LaunchOptions =
     name === 'firefox'

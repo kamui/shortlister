@@ -28,12 +28,13 @@ export const SCOPES: Record<Target, Scope> = {
   },
 };
 
-/** A row of `gh run list --json databaseId,status,conclusion,displayTitle`. */
+/** A row of `gh run list --json databaseId,status,conclusion,displayTitle,headBranch`. */
 export interface PastRun {
   databaseId: number;
   status: string;
   conclusion: string;
   displayTitle: string;
+  headBranch: string;
 }
 
 export interface OpenIssue {
@@ -87,6 +88,7 @@ export function blockedStreak(
         run.databaseId < runId &&
         run.status === 'completed' &&
         run.conclusion !== 'cancelled' &&
+        run.headBranch === 'main' &&
         run.displayTitle === scope.runName,
     )
     .sort((a, b) => b.databaseId - a.databaseId)
@@ -135,9 +137,18 @@ export function decide(s: Situation): Decision {
 
   const streak = blockedStreak(s.runId, s.history, scope, s.wasConclusive);
   if (streak >= BLOCKED_STREAK) {
-    const body = `[Run](${s.runUrl}) makes ${streak} inconclusive runs in a row: Amazon blocked too many pages to reach a verdict.${drillNote}`;
+    const count = (outcome: PageResult['outcome']) => s.pages.filter((page) => page.outcome === outcome).length;
+    const blockedPages = count('blocked');
+    const errors = count('error');
+    const checked =
+      s.pages.length === 0
+        ? 'no browser job left a report'
+        : `${count('pass')} passed, ${blockedPages} blocked by Amazon, ${errors} hit harness errors`;
+    const body = `[Run](${s.runUrl}) makes ${streak} inconclusive runs in a row. Too few pages were checked to reach a verdict: ${checked}.${drillNote}`;
     const advice =
-      '\n\nThe canary needs at least one amazon.com page and 3 of its 5 searches checked. Consider a self-hosted runner, or run `bun run canary` locally on a schedule (see the README).';
+      blockedPages > 0 && blockedPages >= errors
+        ? '\n\nThe canary needs at least one amazon.com page and 3 of its 5 searches checked. Consider a self-hosted runner, or run `bun run canary` locally on a schedule (see the README).'
+        : '\n\nMost pages were not blocked by Amazon, so the canary itself looks broken. Check the job logs.';
     writes.push(
       blocked
         ? { action: 'comment', issue: blocked, body }

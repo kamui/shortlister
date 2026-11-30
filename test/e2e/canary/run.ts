@@ -37,6 +37,7 @@ import {
   type PageResult,
   type Report,
   type Target,
+  isBlockStatus,
 } from './verdict';
 
 const ROOT = join(import.meta.dir, '..', '..', '..');
@@ -228,7 +229,7 @@ async function settle(page: Page, first: number | null): Promise<Pick<Attempt, '
     const deadline = Date.now() + SETTLE_MS;
     for (;;) {
       const kind =
-        status === 503
+        isBlockStatus(status)
           ? 'blocked'
           : await page.evaluate(() => (globalThis as unknown as Api).sifterCanary.classify()).catch(() => null);
       if (kind === 'results' || kind === 'blocked' || Date.now() > deadline) return { status, kind: kind ?? 'other' };

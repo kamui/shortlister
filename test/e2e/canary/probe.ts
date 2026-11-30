@@ -1,4 +1,5 @@
 import { findResultCards, findSponsoredWidgets, isCaptchaPage, parseBreakdown, readCard } from '../../../lib/amazon';
+import { isBlockStatus } from './verdict';
 
 // Bundled and evaluated in the live page, so every count comes from the parser the extension ships.
 
@@ -74,7 +75,7 @@ const api = {
   async breakdown(url: string): Promise<BreakdownProbe> {
     const response = await fetch(url, { credentials: 'include' });
     const html = await response.text();
-    const blocked = response.status === 503 || isCaptchaPage(html);
+    const blocked = isBlockStatus(response.status) || isCaptchaPage(html);
     return { status: response.status, blocked, breakdown: response.ok && !blocked ? parseBreakdown(html) : null };
   },
 

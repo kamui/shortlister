@@ -108,7 +108,7 @@ function pastRuns(): PastRun[] {
       '--limit',
       '30',
       '--json',
-      'databaseId,status,conclusion,displayTitle',
+      'databaseId,status,conclusion,displayTitle,headBranch',
     ),
   );
 }

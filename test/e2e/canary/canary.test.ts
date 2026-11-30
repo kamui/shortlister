@@ -4,6 +4,7 @@ import { CAPTCHA_FORM_PAGE, CHECKPOINT_PAGE } from '../../fixtures/amazon';
 import { decide, SCOPES, type OpenIssue, type PastRun, type Situation } from './decide';
 import { classify } from './probe';
 import {
+  isBlockStatus,
   judgePage,
   runWarnings,
   type Attempt,
@@ -43,6 +44,13 @@ const error = (detail: string): Attempt => ({
 });
 
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+describe('isBlockStatus', () => {
+  test('Amazon error and rate-limit statuses are blocks, not markup changes', () => {
+    expect([429, 500, 502, 503, 504].map(isBlockStatus)).toEqual([true, true, true, true, true]);
+    expect([200, 301, 404, null].map(isBlockStatus)).toEqual([false, false, false, false]);
+  });
+});
 
 describe('classify', () => {
   test("Amazon's checkpoint page is a block", () => {
@@ -154,11 +162,12 @@ const issue = (number: number, target: Target, kind: 'markup' | 'blocked'): Open
   title: SCOPES[target][kind].title,
   labels: [SCOPES[target][kind].label],
 });
-const run = (databaseId: number, target: Target | string, conclusion = 'success'): PastRun => ({
+const run = (databaseId: number, target: Target | string, conclusion = 'success', headBranch = 'main'): PastRun => ({
   databaseId,
   status: 'completed',
   conclusion,
   displayTitle: target in SCOPES ? SCOPES[target as Target].runName : target,
+  headBranch,
 });
 
 function situation(overrides: Partial<Situation> = {}): Situation {
@@ -250,6 +259,26 @@ describe('decide', () => {
       run(97, 'ci(canary): canary drill 6 (fixtures, blocked)'),
     ];
     expect(decide(situation({ pages: UNCHECKED, history })).streak).toBe(1);
+  });
+
+  test('runs from branches other than main do not count toward the streak', () => {
+    const history = [run(99, 'live', 'success', 'feat/canary'), run(98, 'live', 'success', 'feat/canary')];
+    expect(decide(situation({ pages: UNCHECKED, history })).streak).toBe(1);
+  });
+
+  test('the blocked issue counts what happened and blames Amazon only when blocks dominate', () => {
+    const history = [run(99, 'live'), run(98, 'live')];
+    const blockedBody = decide(situation({ pages: [page('blocked', 'com-grid'), page('blocked', 'de'), page('error', 'com-list')], history })).writes[0];
+    expect(blockedBody).toMatchObject({ action: 'create' });
+    expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('0 passed, 2 blocked by Amazon, 1 hit harness errors');
+    expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('self-hosted runner');
+
+    const brokenBody = decide(situation({ pages: [page('error', 'com-grid'), page('error', 'de'), page('blocked', 'com-list')], history })).writes[0];
+    expect(brokenBody && 'body' in brokenBody && brokenBody.body).toContain('the canary itself looks broken');
+    expect(brokenBody && 'body' in brokenBody && brokenBody.body).not.toContain('self-hosted runner');
+
+    const empty = decide(situation({ pages: [], history })).writes[0];
+    expect(empty && 'body' in empty && empty.body).toContain('no browser job left a report');
   });
 
   test('live runs do not count toward the drill streak', () => {

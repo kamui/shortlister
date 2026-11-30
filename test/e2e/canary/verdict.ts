@@ -3,6 +3,9 @@ import type { Simulation } from '../server';
 import { MIN_SEARCHES_CHECKED, SEARCHES, type Store } from './searches';
 
 export type Target = 'live' | 'fixtures';
+
+/** Amazon error and rate-limit responses say nothing about its markup; a renamed results container still answers 200. */
+export const isBlockStatus = (status: number | null): boolean => status !== null && (status === 429 || status >= 500);
 export type Outcome = 'pass' | 'fail' | 'blocked' | 'error';
 export type Verdict = 'pass' | 'fail' | 'inconclusive';
 /** The report job's verdict: `cancelled` when the browser jobs were cancelled and checked nothing. */

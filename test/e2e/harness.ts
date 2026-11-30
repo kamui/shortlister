@@ -29,6 +29,8 @@ export interface Session {
   browser: Browser;
   extensionId: string;
   page: Page;
+  /** The first page's console messages and errors, for failure reports. */
+  log: string[];
 }
 
 /** Closes the browser, killing it if a wedged protocol connection keeps it from closing. */
@@ -82,7 +84,10 @@ export async function launch(
   try {
     const extensionId = await browser.installExtension(extensionDir);
     const page = (await browser.pages())[0] ?? (await browser.newPage());
-    return { browser, extensionId, page };
+    const log: string[] = [];
+    page.on('console', (message) => log.push(`console.${message.type()}: ${message.text()}`));
+    page.on('pageerror', (error) => log.push(`pageerror: ${error instanceof Error ? error.message : String(error)}`));
+    return { browser, extensionId, page, log };
   } catch (error) {
     await browser.close();
     throw error;
@@ -95,14 +100,19 @@ export const searchUrl = (host: string, query: string, params = '') =>
 /** Every scenario starts here, so a content script that never ran fails loudly instead of passing vacuously. */
 export async function openSearch(page: Page, url: string): Promise<void> {
   await page.goto(url, { waitUntil: 'load' });
-  await waitForBar(page, url);
-}
-
-export async function waitForBar(page: Page, url = page.url()): Promise<void> {
   try {
     await page.waitForSelector('sifter-status-bar', { timeout: WAIT_MS });
   } catch {
-    throw new Error(`content script did not run on ${url}`);
+    const state = await page
+      .evaluate(() => ({
+        url: location.href,
+        readyState: document.readyState,
+        loading: document.documentElement.hasAttribute('data-sifter-loading'),
+        cards: document.querySelectorAll('[data-component-type="s-search-result"]').length,
+        sifted: document.querySelectorAll('[data-sifter-state]').length,
+      }))
+      .catch((error: unknown) => String(error));
+    throw new Error(`content script did not run on ${url}: ${JSON.stringify(state)}`);
   }
 }
 

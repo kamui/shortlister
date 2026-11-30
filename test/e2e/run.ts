@@ -40,6 +40,7 @@ interface Result {
   ms: number;
   details?: Record<string, unknown>;
   error?: string;
+  log?: string[];
 }
 
 mkdirSync(join(OUT, 'screenshots'), { recursive: true });
@@ -82,7 +83,8 @@ for (const scenario of SCENARIOS) {
   } catch (error) {
     const message =
       error instanceof Error ? `${error.message}${error.cause ? `\n${String(error.cause)}` : ''}` : String(error);
-    results.push({ ...base, status: 'failed', ms: performance.now() - started, details, error: message });
+    const log = sessions.flatMap((session) => session.log).slice(-20);
+    results.push({ ...base, status: 'failed', ms: performance.now() - started, details, error: message, log });
     await screenshots(sessions, scenario.id);
   } finally {
     clearTimeout(timer);
@@ -90,7 +92,7 @@ for (const scenario of SCENARIOS) {
   }
   const last = results.at(-1)!;
   console.log(`${last.status === 'passed' ? '✓' : '✗'} ${scenario.id}. ${scenario.name} (${Math.round(last.ms)} ms)`);
-  if (last.error) console.log(indent(last.error));
+  if (last.error) console.log(indent([last.error, ...(last.log ?? [])].join('\n')));
 }
 server.stop();
 

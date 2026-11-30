@@ -67,4 +67,5 @@ jobs:
           path: |
             .e2e/report-*.json
             .e2e/screenshots/
+          include-hidden-files: true
           retention-days: 7

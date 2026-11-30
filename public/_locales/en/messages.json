@@ -115,14 +115,14 @@
     "description": "Results shown, then all result cards on the page."
   },
   "bar_thresholds": {
-    "message": "≥$1★ · ratings ≥$2",
+    "message": "≥$1★ · $2+ ratings",
     "description": "The lowest star rating, then the lowest number of ratings."
   },
   "bar_sponsored": {
     "message": "Sponsored hidden: $1"
   },
   "bar_fallback": {
-    "message": "Best available added: $1"
+    "message": "Added to reach minimum: $1"
   },
   "bar_checking": {
     "message": "Checking star breakdowns: $1"
@@ -131,7 +131,7 @@
     "message": "Breakdowns not checked: $1"
   },
   "bar_rate_limited": {
-    "message": "Amazon is rate-limiting; breakdown filters paused"
+    "message": "Amazon is limiting requests, so breakdown checks are on hold"
   },
   "bar_show_hidden": {
     "message": "Show hidden ($1)"
@@ -146,9 +146,9 @@
     "message": "Resume"
   },
   "bar_paused": {
-    "message": "Sifter is paused for this search"
+    "message": "Paused for this search"
   },
   "bar_unreadable": {
-    "message": "Sifter couldn't read this page's ratings, so nothing is filtered"
+    "message": "Couldn't read this page's ratings, so nothing is filtered"
   }
 }

@@ -20,11 +20,12 @@ export type StatusBarState =
 const CSS = `
 :host { all: initial !important; display: block !important; }
 .bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
-  margin-bottom: 8px; padding: 6px 8px 6px 12px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  margin-bottom: 8px; padding: 6px 8px; padding-inline-start: 12px;
   border: 1px solid #e1e1e5; border-radius: 10px; background: #f7f7f8; color: #1d1d20;
   font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
+.text { display: flex; flex: 1 1 20em; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 strong { color: #b8404a; }
 [role='status'] { font-weight: 600; }
 .warning { padding: 1px 8px; border: 1px solid #ffd15c; border-radius: 6px; background: #fff3dc; color: #5c3b00; }
@@ -33,6 +34,7 @@ button {
   padding: 3px 10px; border: 1px solid #8a8a93; border-radius: 8px; background: #fff;
   color: inherit; font: inherit; cursor: pointer;
 }
+.reveal { min-width: 11em; }
 button:hover { border-color: #b8404a; color: #b8404a; }
 button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
 [hidden] { display: none !important; }
@@ -43,16 +45,7 @@ button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
 }
 `;
 
-function pageNumberFormat(): Intl.NumberFormat {
-  try {
-    return new Intl.NumberFormat(document.documentElement.lang || undefined);
-  } catch {
-    // A malformed `lang` such as "en_US" is a RangeError.
-    return new Intl.NumberFormat();
-  }
-}
-
-function appendText<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K): HTMLElementTagNameMap[K] {
+function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   element.dir = 'auto';
   parent.appendChild(element);
@@ -74,20 +67,24 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   update(state: StatusBarState): void;
   destroy(): void;
 } {
-  const format = pageNumberFormat();
+  // The messages follow the browser's locale, not the page's, so the numbers do too.
+  const count = new Intl.NumberFormat();
+  const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const host = document.createElement('sifter-status-bar');
   const root = host.attachShadow({ mode: 'open' });
   root.appendChild(document.createElement('style')).textContent = CSS;
   const bar = root.appendChild(document.createElement('div'));
   bar.className = 'bar';
 
+  const text = bar.appendChild(document.createElement('div'));
+  text.className = 'text';
   const line = () => {
-    const element = appendText(bar, 'span');
+    const element = appendElement(text, 'span');
     element.hidden = true;
     return element;
   };
-  appendText(bar, 'strong').textContent = t('bar_brand');
-  const summary = appendText(bar, 'span');
+  appendElement(text, 'strong').textContent = t('bar_brand');
+  const summary = appendElement(text, 'span');
   summary.setAttribute('role', 'status');
   const thresholds = line();
   const sponsored = line();
@@ -101,12 +98,13 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   actions.className = 'actions';
   actions.hidden = true;
   const button = (onClick: () => void) => {
-    const element = appendText(actions, 'button');
+    const element = appendElement(actions, 'button');
     element.type = 'button';
     element.addEventListener('click', onClick);
     return element;
   };
   const reveal = button(() => opts.onToggleReveal());
+  reveal.className = 'reveal';
   const pause = button(() => opts.onTogglePause());
 
   return {
@@ -120,28 +118,24 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
       setText(
         summary,
         state.mode === 'normal'
-          ? t('bar_showing', format.format(state.shown), format.format(state.total))
+          ? t('bar_showing', count.format(state.shown), count.format(state.total))
           : t(state.mode === 'paused' ? 'bar_paused' : 'bar_unreadable'),
       );
       setLine(
         thresholds,
-        normal &&
-          t('bar_thresholds', format.format(normal.thresholds.stars), format.format(normal.thresholds.ratings)),
+        normal && t('bar_thresholds', stars.format(normal.thresholds.stars), count.format(normal.thresholds.ratings)),
       );
-      setLine(
-        sponsored,
-        normal?.sponsoredHidden ? t('bar_sponsored', format.format(normal.sponsoredHidden)) : null,
-      );
-      setLine(fallback, normal?.fallbackAdded ? t('bar_fallback', format.format(normal.fallbackAdded)) : null);
-      setLine(checking, breakdown ? t('bar_checking', format.format(breakdown.checking)) : null);
-      setLine(unchecked, breakdown ? t('bar_unchecked', format.format(breakdown.unavailable)) : null);
+      setLine(sponsored, normal?.sponsoredHidden ? t('bar_sponsored', count.format(normal.sponsoredHidden)) : null);
+      setLine(fallback, normal?.fallbackAdded ? t('bar_fallback', count.format(normal.fallbackAdded)) : null);
+      setLine(checking, breakdown?.checking ? t('bar_checking', count.format(breakdown.checking)) : null);
+      setLine(unchecked, breakdown?.unavailable ? t('bar_unchecked', count.format(breakdown.unavailable)) : null);
       setLine(rateLimited, breakdown?.rateLimited ? t('bar_rate_limited') : null);
 
       actions.hidden = state.mode === 'unreadable';
-      setLine(
-        reveal,
-        normal && (normal.revealed ? t('bar_hide') : t('bar_show_hidden', format.format(normal.hiddenCount))),
-      );
+      let revealLabel: string | null = null;
+      if (normal?.revealed) revealLabel = t('bar_hide');
+      else if (normal?.hiddenCount) revealLabel = t('bar_show_hidden', count.format(normal.hiddenCount));
+      setLine(reveal, revealLabel);
       setText(pause, t(state.mode === 'paused' ? 'bar_resume' : 'bar_pause'));
     },
     destroy() {

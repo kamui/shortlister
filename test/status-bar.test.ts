@@ -25,23 +25,32 @@ const everything = normal({
 const EVERYTHING_TEXT = [
   'Sifter',
   'Showing 12 of 48',
-  '≥4.5★ · ratings ≥180',
+  '≥4.5★ · 180+ ratings',
   'Sponsored hidden: 7',
-  'Best available added: 2',
+  'Added to reach minimum: 2',
   'Checking star breakdowns: 4',
   'Breakdowns not checked: 1',
-  'Amazon is rate-limiting; breakdown filters paused',
+  'Amazon is limiting requests, so breakdown checks are on hold',
   'Show hidden (36)',
   'Pause',
 ];
-const MINIMAL_TEXT = ['Sifter', 'Showing 12 of 48', '≥4.5★ · ratings ≥180', 'Show hidden (36)', 'Pause'];
-const PAUSED_TEXT = ['Sifter', 'Sifter is paused for this search', 'Resume'];
-const UNREADABLE_TEXT = ['Sifter', "Sifter couldn't read this page's ratings, so nothing is filtered"];
+const MINIMAL_TEXT = ['Sifter', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Show hidden (36)', 'Pause'];
+const PAUSED_TEXT = ['Sifter', 'Paused for this search', 'Resume'];
+const UNREADABLE_TEXT = ['Sifter', "Couldn't read this page's ratings, so nothing is filtered"];
 
 let slot: HTMLElement;
 
+const NumberFormat = Intl.NumberFormat;
+
+/** Stands in for the browser's locale, which is what `Intl` uses when it is given none. */
+function setBrowserLocale(locale: string) {
+  vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (locales, options) {
+    return new NumberFormat(locales ?? locale, options);
+  });
+}
+
 beforeEach(() => {
-  document.documentElement.lang = 'en-us';
+  setBrowserLocale('en-US');
   document.body.innerHTML = '<div id="column"><h1>Results</h1><div class="s-main-slot"></div></div>';
   slot = document.querySelector<HTMLElement>('.s-main-slot')!;
 });
@@ -72,6 +81,17 @@ test('mount inserts the host immediately before the result slot', () => {
   expect([...document.querySelector('#column')!.children]).toEqual([document.querySelector('h1'), host, slot]);
 });
 
+test('shows only the brand before the first update', () => {
+  const { visible } = setup();
+  expect(visible()).toEqual(['Sifter', '']);
+});
+
+test('each text element and button takes its direction from its own text', () => {
+  const { root } = setup();
+  const directions = [...root.querySelectorAll<HTMLElement>('strong, span, button')].map((element) => element.dir);
+  expect(directions).toEqual(Array(10).fill('auto'));
+});
+
 test('keeps its styles and content inside the shadow root', () => {
   const { bar, host, root } = setup();
   bar.update(everything);
@@ -93,24 +113,36 @@ describe('normal mode', () => {
     expect(visible()).toEqual(MINIMAL_TEXT);
   });
 
-  test('shows breakdown progress at zero, without the rate-limit warning', () => {
+  test.each([
+    [0, 0, []],
+    [4, 0, ['Checking star breakdowns: 4']],
+    [0, 1, ['Breakdowns not checked: 1']],
+  ])('shows only non-zero breakdown counts (checking %i, unavailable %i)', (checking, unavailable, lines) => {
     const { bar, visible } = setup();
-    bar.update(normal({ breakdown: { checking: 0, unavailable: 0, rateLimited: false } }));
-    expect(visible()).toEqual([
-      'Sifter',
-      'Showing 12 of 48',
-      '≥4.5★ · ratings ≥180',
-      'Checking star breakdowns: 0',
-      'Breakdowns not checked: 0',
-      'Show hidden (36)',
-      'Pause',
-    ]);
+    bar.update(everything);
+    bar.update(normal({ breakdown: { checking, unavailable, rateLimited: false } }));
+    expect(visible()).toEqual([...MINIMAL_TEXT.slice(0, 3), ...lines, ...MINIMAL_TEXT.slice(3)]);
   });
 
-  test('offers to hide again while results are revealed', () => {
+  test('offers nothing to reveal when nothing is hidden', () => {
     const { bar, visible } = setup();
-    bar.update(normal({ revealed: true }));
-    expect(visible()).toEqual(['Sifter', 'Showing 12 of 48', '≥4.5★ · ratings ≥180', 'Hide again', 'Pause']);
+    bar.update(normal({ hiddenCount: 0 }));
+    expect(visible()).toEqual(['Sifter', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Pause']);
+  });
+
+  test.each([36, 0])('offers to hide again while results are revealed (%i hidden)', (hiddenCount) => {
+    const { bar, visible } = setup();
+    bar.update(normal({ revealed: true, hiddenCount }));
+    expect(visible()).toEqual(['Sifter', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Hide again', 'Pause']);
+  });
+
+  test.each([
+    [4, '4.0'],
+    [4.25, '4.3'],
+  ])('shows a star threshold of %d with one decimal', (stars, shown) => {
+    const { bar, visible } = setup();
+    bar.update(normal({ thresholds: { stars, ratings: 1 } }));
+    expect(visible()[2]).toBe(`≥${shown}★ · 1+ ratings`);
   });
 });
 
@@ -201,8 +233,8 @@ test('only the summary text is a live region', () => {
   const { bar, root } = setup();
   const states: [StatusBarState, string][] = [
     [everything, 'Showing 12 of 48'],
-    [{ mode: 'paused' }, 'Sifter is paused for this search'],
-    [{ mode: 'unreadable' }, "Sifter couldn't read this page's ratings, so nothing is filtered"],
+    [{ mode: 'paused' }, 'Paused for this search'],
+    [{ mode: 'unreadable' }, "Couldn't read this page's ratings, so nothing is filtered"],
   ];
   for (const [state, summary] of states) {
     bar.update(state);
@@ -225,39 +257,30 @@ test('destroy removes the bar and leaves the page as it was', () => {
   expect(document.body.innerHTML).toBe(before);
 });
 
-describe('number formatting', () => {
-  const large = normal({
-    shown: 1234,
-    total: 5678,
-    thresholds: { stars: 4.5, ratings: 100000 },
-    sponsoredHidden: 1001,
-    fallbackAdded: 1002,
-    hiddenCount: 4444,
-    breakdown: { checking: 1003, unavailable: 1004, rateLimited: false },
-  });
-
-  test("follows the page's language", () => {
-    document.documentElement.lang = 'de';
-    const { bar, visible } = setup();
-    bar.update(large);
-    expect(visible()).toEqual([
-      'Sifter',
-      'Showing 1.234 of 5.678',
-      '≥4,5★ · ratings ≥100.000',
-      'Sponsored hidden: 1.001',
-      'Best available added: 1.002',
-      'Checking star breakdowns: 1.003',
-      'Breakdowns not checked: 1.004',
-      'Show hidden (4.444)',
-      'Pause',
-    ]);
-  });
-
-  test.each(['', 'en_US'])('falls back to the browser locale for the page language "%s"', (lang) => {
-    document.documentElement.lang = lang;
-    const { bar, visible } = setup();
-    bar.update(large);
-    const expected = new Intl.NumberFormat().format(1234);
-    expect(visible()[1]).toContain(`Showing ${expected} of`);
-  });
+test("formats numbers in the browser's locale, whatever the page's language", () => {
+  setBrowserLocale('de');
+  document.documentElement.lang = 'ar-SA';
+  const { bar, visible } = setup();
+  bar.update(
+    normal({
+      shown: 1234,
+      total: 5678,
+      thresholds: { stars: 4.5, ratings: 100000 },
+      sponsoredHidden: 1001,
+      fallbackAdded: 1002,
+      hiddenCount: 4444,
+      breakdown: { checking: 1003, unavailable: 1004, rateLimited: false },
+    }),
+  );
+  expect(visible()).toEqual([
+    'Sifter',
+    'Showing 1.234 of 5.678',
+    '≥4,5★ · 100.000+ ratings',
+    'Sponsored hidden: 1.001',
+    'Added to reach minimum: 1.002',
+    'Checking star breakdowns: 1.003',
+    'Breakdowns not checked: 1.004',
+    'Show hidden (4.444)',
+    'Pause',
+  ]);
 });

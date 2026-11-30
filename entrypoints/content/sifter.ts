@@ -149,6 +149,7 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
 
   function run(throttleBar = false) {
     if (!started || invalidated || !settings) return;
+    if (__SIFTER_E2E__ && document.querySelector('meta[name="sifter:e2e-throw"]')) throw new Error('sifter:e2e-throw');
     const begin = performance.now();
     const current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);

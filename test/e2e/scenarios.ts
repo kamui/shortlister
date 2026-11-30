@@ -21,7 +21,8 @@ import type { FixtureServer } from './server';
 
 export interface Context {
   browser: BrowserName;
-  server: FixtureServer;
+  /** Its mutations throw once the scenario is abandoned, so a timed-out scenario can't change a later one's server. */
+  server: Omit<FixtureServer, 'stop'>;
   session: Session;
   /** A fresh browser and profile, for steps that must not share storage with earlier ones. */
   newSession(): Promise<Session>;
@@ -88,10 +89,43 @@ async function nextFrames(page: Page): Promise<void> {
 
 const passingAsins = (fixture: Fixture) => new Set(fixture.cards.filter((c) => c.expect === 'pass').map((c) => c.asin));
 
-function assertCookies(server: FixtureServer): void {
+function assertSameOrigin(server: Pick<FixtureServer, 'popovers'>, page: Page): void {
+  const { hostname } = new URL(page.url());
+  const elsewhere = server.popovers.filter((request) => request.host !== hostname).map((request) => request.host);
+  assert.deepEqual(elsewhere, [], `popover requests to hosts other than ${hostname}`);
   const missing = server.popovers.filter((request) => !request.cookie).map((request) => request.asin);
   assert.deepEqual(missing, [], 'popover requests without the page session cookie');
 }
+
+/**
+ * Rich's passing and sponsored cards by the Bayesian average `sortByScore` ranks on, then the unrated cards in page order.
+ * Equal scores keep page order. Written out rather than computed, so a broken sort can't also break the expectation.
+ */
+const SORTED_BY_SCORE = [
+  'RICH-P03',
+  'RICH-P01',
+  'RICH-P02',
+  'RICH-P10',
+  'RICH-P13',
+  'RICH-A03',
+  'RICH-A04',
+  'RICH-A01',
+  'RICH-A02',
+  'RICH-P09',
+  'RICH-P08',
+  'RICH-P11',
+  'RICH-P15',
+  'RICH-P14',
+  'RICH-P04',
+  'RICH-P07',
+  'RICH-P12',
+  'RICH-P16',
+  'RICH-P06',
+  'RICH-P05',
+  'RICH-U01',
+  'RICH-U02',
+  'RICH-U03',
+];
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -135,15 +169,20 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 3,
-    name: 'List layout (16 cards)',
+    name: 'List layout (17 cards)',
     async run({ session: { page }, details }) {
       const fixture = FIXTURES.list;
       await openSearch(page, urlOf(fixture, 'list'));
       await assertSifted(page, fixture);
       const shown = (await readCards(page)).filter((c) => c.displayed);
+      assert.notDeepEqual(
+        shown.map((c) => c.asin),
+        expectedOrder(fixture),
+        'the fixture shows cards out of page order, so the visual order check needs reordering',
+      );
       assert.equal(new Set(shown.map((c) => c.left)).size, 1, 'one column');
       const bar = (await readBar(page))!;
-      assert.equal(bar.summary, 'Showing 8 of 16', 'k is capped at 8, half the 16 unique cards');
+      assert.equal(bar.summary, 'Showing 9 of 17', 'k is capped at 8, half the 16 unique rated cards');
       Object.assign(details, { bar });
     },
   },
@@ -238,7 +277,23 @@ export const SCENARIOS: Scenario[] = [
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 23 of 48');
       assert.ok(!bar.lines.some((line) => line.startsWith('Sponsored hidden')));
-      Object.assign(details, { via, bar });
+
+      const sortVia = await changeSettingInPopup(
+        session,
+        browser,
+        'Sort by score',
+        { hideSponsored: false, sortByScore: true },
+        page,
+      );
+      await waitFor(page, 'the cards to be reordered', () => {
+        const first = [...document.querySelectorAll<HTMLElement>('[data-sifter-state="pass"]')].sort(
+          (a, b) => Number(a.style.order) - Number(b.style.order),
+        )[0];
+        return first !== undefined && first.dataset.asin !== 'RICH-P01';
+      });
+      assert.equal(await page.evaluate(() => 'sifterE2eDocument' in window), true, 'no reload');
+      assert.deepEqual(visualOrder(await readCards(page)), SORTED_BY_SCORE, 'visual order sorted by score');
+      Object.assign(details, { via, sortVia, bar });
     },
   },
   {
@@ -253,6 +308,8 @@ export const SCENARIOS: Scenario[] = [
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
       await nextFrames(page);
       await nextFrames(page);
+      // A slow runner can start a request after the frames; this bounds that wait instead of passing early.
+      await Bun.sleep(300);
       assert.equal(server.popovers.length, 0, 'no popover requests with both filters off');
 
       await presetSettings(page, { fiveStar: { enabled: true, minPct: 70 } });
@@ -282,6 +339,7 @@ export const SCENARIOS: Scenario[] = [
       assert.equal(requested.length, 20, 'requests stop at the 20-request cap');
       assert.equal(new Set(requested).size, 20, 'no ASIN is requested twice');
       for (const asin of requested) assert.ok(passing.has(asin), `${asin} passes the thresholds`);
+      assertSameOrigin(server, page);
       const cards = new Map((await readCards(page)).map((card) => [card.asin, card]));
       for (const spec of fixture.cards.filter((c) => passing.has(c.asin))) {
         const card = cards.get(spec.asin)!;
@@ -293,7 +351,6 @@ export const SCENARIOS: Scenario[] = [
           assert.equal(card.state, 'pass', spec.asin);
         }
       }
-      assertCookies(server);
       const capped = { nearViewport: nearViewport.length, total: requested.length };
 
       await page.goto('about:blank');
@@ -308,7 +365,7 @@ export const SCENARIOS: Scenario[] = [
       });
       const limited = server.popovers.length;
       assert.ok(limited >= 1 && limited <= 3, `backoff stops new requests after the in-flight ones (${limited})`);
-      assertCookies(server);
+      assertSameOrigin(server, fresh.page);
       Object.assign(details, { capped, rateLimited: { requests: limited } });
     },
   },
@@ -444,7 +501,7 @@ export const SCENARIOS: Scenario[] = [
         runMedianBudgetScale: MEDIAN_BUDGET_SCALE,
       };
       Object.assign(details, stats);
-      const medianBudget = 5 * MEDIAN_BUDGET_SCALE;
+      const medianBudget = MEDIAN_BUDGET_MS * MEDIAN_BUDGET_SCALE;
       assert.ok(
         stats.runMedianMs <= medianBudget,
         `parse + sift + apply median ${stats.runMedianMs} ms > ${medianBudget} ms`,
@@ -458,6 +515,9 @@ export const SCENARIOS: Scenario[] = [
     },
   },
 ];
+
+/** #1's median run budget for parse + sift + apply. A scaled median over it fails; run.ts warns on a raw median over it. */
+export const MEDIAN_BUDGET_MS = 5;
 
 /**
  * #1's 5 ms median run budget holds on a developer machine (about 3 ms), but shared CI runners measure about 1.7× slower

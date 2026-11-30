@@ -234,17 +234,21 @@ const thin: Fixture = {
   shownOrder: ['THIN-1', 'THIN-3', 'THIN-2'],
 };
 
-// 16 unique cards cap k at 8. The eight 4.8–4.9★ cards then set 4.6★ / 500; an uncapped k of 10 would reach the 4.5★ cards.
+// 16 unique rated cards cap k at 8. The eight 4.8–4.9★ cards then set 4.6★ / 500; an uncapped k of 10 would reach the 4.5★ cards.
+// The unrated card comes first on the page but is shown last, so only reordering puts it there.
 const list: Fixture = {
   host: 'www.amazon.com',
   locale: 'en',
   layout: 'list',
   cardHeight: 90,
-  cards: Array.from({ length: 16 }, (_, i) =>
-    i % 2 === 0
-      ? pass(`LIST-L${i / 2 + 1}`, i % 4 === 0 ? 4.9 : 4.8, 1000 + i * 137)
-      : hidden(`LIST-M${(i + 1) / 2}`, 4.5, 1100 + i * 211, under(4.5)),
-  ),
+  cards: [
+    { asin: 'LIST-U1', expect: 'unrated' },
+    ...Array.from({ length: 16 }, (_, i) =>
+      i % 2 === 0
+        ? pass(`LIST-L${i / 2 + 1}`, i % 4 === 0 ? 4.9 : 4.8, 1000 + i * 137)
+        : hidden(`LIST-M${(i + 1) / 2}`, 4.5, 1100 + i * 211, under(4.5)),
+    ),
+  ],
   thresholds: '≥4.6★ · 500+ ratings',
 };
 

@@ -286,6 +286,6 @@ export function pageMatchesOriginal(
   });
 }
 
-export function popoverAsins(server: FixtureServer): string[] {
+export function popoverAsins(server: Pick<FixtureServer, 'popovers'>): string[] {
   return server.popovers.map((request) => request.asin);
 }

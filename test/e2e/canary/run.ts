@@ -45,7 +45,8 @@ const NAVIGATION_TIMEOUT_MS = 45_000;
 const WAIT_MS = 10_000;
 const SETTLE_MS = 20_000;
 /** Bounds a wedged browser; a full load with its popover checks takes well under a minute. */
-const ATTEMPT_TIMEOUT_MS = 150_000;
+const ATTEMPT_TIMEOUT_MS = 180_000;
+const LAUNCH_TRIES = 2;
 
 const { values } = parseArgs({
   options: {
@@ -187,10 +188,23 @@ async function attempt(
   const stem = `${name}-${search.id}-${n}`;
   await sleepUntil(notBefore);
   let session: Session | undefined;
+  let page: Page | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // Chrome sometimes fails to start or hands over a half-ready first tab; no request has reached Amazon yet, so relaunch.
+  const open = async (): Promise<Page> => {
+    for (let tries = 1; ; tries++) {
+      try {
+        session = await launch(name, executable, extensionDir, server, { headless: !values.headed, lang: search.lang });
+        return await session.browser.newPage();
+      } catch (error) {
+        if (session) await close(session);
+        session = undefined;
+        if (tries === LAUNCH_TRIES) throw error;
+      }
+    }
+  };
   const visit = async (): Promise<Attempt> => {
-    session = await launch(name, executable, extensionDir, server, { headless: !values.headed, lang: search.lang });
-    const { page } = session;
+    page = await open();
     // Before the first document, so a challenge page that reloads itself still gets the probe.
     await page.evaluateOnNewDocument(probeSource);
     await spaced();
@@ -215,7 +229,7 @@ async function attempt(
     ]);
   } catch (error) {
     const detail = error instanceof Error ? error.message.split('\n')[0]! : String(error);
-    if (session) await screenshot((session as Session).page, stem);
+    if (page) await screenshot(page, stem);
     return { status: null, kind: 'error', checks: [{ name: 'page', ok: false, detail }], metrics: null, warnings: [] };
   } finally {
     clearTimeout(timer);

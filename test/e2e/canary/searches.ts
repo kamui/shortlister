@@ -73,9 +73,9 @@ export const SEARCHES: Search[] = [
 export const MIN_SEARCHES_CHECKED = 3;
 
 export const MIN_CARDS = 10;
-/** 10 points under the lowest rate in three local live runs; see the canary PR for the runs. */
-export const MIN_RATED_PCT = 0;
-export const MIN_POPOVER_PCT = 0;
+/** 10 points under the lowest rate in three local live runs on 2026-11-30 (100% for both); the canary PR lists them. */
+export const MIN_RATED_PCT = 90;
+export const MIN_POPOVER_PCT = 90;
 export const POPOVER_SAMPLES = 3;
 /** Sifter's default `minResults`. */
 export const MIN_RESULTS = 3;

@@ -299,12 +299,13 @@ const breakdown: Fixture = {
   ),
 };
 
+// Unrated, so turning a breakdown filter on here never sends popover requests that a later step would count.
 const setup: Fixture = {
   host: 'www.amazon.com',
   locale: 'en',
   layout: 'grid',
   cardHeight: 120,
-  cards: [pass('SETUP-1', 4.8, 1000), pass('SETUP-2', 4.7, 900)],
+  cards: [{ asin: 'SETUP-1', expect: 'unrated' }],
 };
 
 export const FIXTURES = {

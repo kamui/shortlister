@@ -296,6 +296,7 @@ export const SCENARIOS: Scenario[] = [
       assertCookies(server);
       const capped = { nearViewport: nearViewport.length, total: requested.length };
 
+      await page.goto('about:blank');
       server.reset();
       server.popoverStatus = 503;
       const fresh = await newSession();

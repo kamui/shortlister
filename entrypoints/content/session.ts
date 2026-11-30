@@ -12,13 +12,14 @@ const VOLATILE_PARAMS = new Set([
   'dib_tag',
   '_encoding',
   'content-id',
+  'ds',
 ]);
 
 export function queryKey({ pathname, search }: { pathname: string; search: string }): string {
   const params = [...new URLSearchParams(search)]
     .filter(([name]) => !VOLATILE_PARAMS.has(name) && !/^p[df]_rd_/.test(name))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `${pathname}?${new URLSearchParams(params)}`;
+  return `${pathname.replace(/^\/-\/[^/]+(?=\/)/, '')}?${new URLSearchParams(params)}`;
 }
 
 const pausedKey = (query: string) => `sifter:paused:${query}`;

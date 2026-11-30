@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createStatusBar } from '../entrypoints/content/status-bar';
+import { queryKey } from '../entrypoints/content/session';
 import { startSifter } from '../entrypoints/content/sifter';
+import { readCard } from '../lib/amazon';
 import { createBreakdownLoader } from '../lib/breakdown';
 import { watchSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
@@ -11,6 +13,10 @@ import { card, PLAIN_WIDGET, popover, searchPage, SPONSORED_CAROUSEL_WIDGET } fr
 vi.mock('../lib/sift', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/sift')>();
   return { ...actual, sift: vi.fn(actual.sift) };
+});
+vi.mock('../lib/amazon', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/amazon')>();
+  return { ...actual, readCard: vi.fn(actual.readCard) };
 });
 vi.mock('../lib/breakdown', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/breakdown')>();
@@ -57,6 +63,19 @@ const barLines = () =>
 const barButton = (name: string) =>
   [...(barRoot()?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.startsWith(name))!;
 const flush = () => vi.advanceTimersByTimeAsync(200);
+const reasons = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll('[data-sifter-label="reason"]')].map((label) => [
+      label.closest('[data-asin]')!.getAttribute('data-asin'),
+      label.textContent,
+    ]),
+  );
+const pageShow = (persisted: boolean) => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+const cardContent = (html: string) => {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content.firstElementChild!.innerHTML;
+};
 
 async function saveSettings(overrides: Partial<Settings>) {
   await fakeBrowser.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...overrides } });
@@ -92,10 +111,11 @@ afterEach(() => {
   invalidate = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('first apply', () => {
-  test('marks every card, hides sponsored results and labels hidden ones', async () => {
+  test('marks every card and hides sponsored results', async () => {
     await load('/s?k=cable', PAGE_ONE);
     expect(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(state)).toEqual([
       'pass',
@@ -110,12 +130,24 @@ describe('first apply', () => {
     expect(document.querySelector('[data-component-type="s-impression-logger"]')!.getAttribute('data-sifter-state')).toBe(
       'hidden',
     );
-    const reason = (asin: string) => cardEl(asin).querySelector('[data-sifter-label="reason"]')?.textContent;
-    expect(reason('D')).toBe('4.2★, under 4.6★');
-    expect(reason('E')).toBe('10 ratings, under 500');
-    expect(reason('F')).toBe('Sponsored');
-    expect(cardEl('A').querySelector('[data-sifter-label]')).toBeNull();
+    expect(document.querySelector('[data-sifter-label]')).toBeNull();
     expect(barText()).toBe('Showing 4 of 8');
+    expect(barLines()).toContain('Sponsored hidden: 2');
+    expect(barButton('Show hidden').textContent).toBe('Show hidden (5)');
+  });
+
+  test('reason labels exist only while hidden cards are revealed', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    expect(reasons()).toEqual({});
+    barButton('Show hidden').click();
+    expect(reasons()).toEqual({
+      D: '4.2★, under 4.6★',
+      E: '10 ratings, under 500',
+      F: 'Sponsored',
+      H: '4.5★, under 4.6★',
+    });
+    barButton('Hide again').click();
+    expect(reasons()).toEqual({});
   });
 
   test('orders shown cards first and keeps leading non-result children on top', async () => {
@@ -147,6 +179,15 @@ describe('first apply', () => {
     expect(badged.map((asin) => state(asin!))).toEqual(['fallback', 'fallback']);
   });
 
+  test('re-attaches a label the page removed', async () => {
+    await saveSettings({ minResults: 5 });
+    await load('/s?k=cable', PAGE_ONE);
+    cardEl('E').querySelector('[data-sifter-label]')!.remove();
+    pageShow(true);
+    await flush();
+    expect(cardEl('E').querySelector('[data-sifter-label="badge"]')?.textContent).toBe('Best available');
+  });
+
   test('does not reorder a slot that is neither grid nor flex', async () => {
     await load('/s?k=cable', PAGE_ONE, '');
     expect(state('A')).toBe('pass');
@@ -163,6 +204,12 @@ describe('first apply', () => {
     await load('/s?k=cable', unreadable);
     expect(barText()).toBe("Couldn't read this page's ratings, so nothing is filtered");
     expect(document.querySelectorAll('[data-sifter-state="hidden"]')).toHaveLength(0);
+    expect(sessionStorage.getItem('sifter:thresholds:/s?k=cable')).toBeNull();
+  });
+
+  test('a page with no cards writes no lock', async () => {
+    await load('/s?k=cable', searchPage());
+    expect(barText()).toBe('Showing 0 of 0');
     expect(sessionStorage.getItem('sifter:thresholds:/s?k=cable')).toBeNull();
   });
 });
@@ -202,6 +249,28 @@ describe('restore', () => {
     barButton('Resume').click();
     expect(sessionStorage.getItem('sifter:paused:/s?k=cable')).toBeNull();
     expect(state('A')).toBe('pass');
+  });
+
+  test('a paused page does not run for new cards', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    barButton('Pause').click();
+    const getItem = vi.spyOn(sessionStorage, 'getItem');
+    slot().insertAdjacentHTML('beforeend', rated('N', 4.9, 9000));
+    await flush();
+    expect(getItem).not.toHaveBeenCalled();
+    expect(state('N')).toBeNull();
+  });
+
+  test('does not observe the page while disabled', async () => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    await saveSettings({ enabled: false });
+    await load('/s?k=cable', PAGE_ONE);
+    expect(observe).not.toHaveBeenCalled();
+    await saveSettings({ enabled: true });
+    expect(observe).toHaveBeenCalledTimes(1);
+    await saveSettings({ enabled: false });
+    expect(disconnect).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -254,15 +323,47 @@ describe('re-runs', () => {
     expect(barText()).toBe('Showing 4 of 8');
   });
 
-  test('a re-run with an unchanged result writes nothing', async () => {
+  test('re-runs on a back-forward cache restore, not on a normal pageshow', async () => {
     await load('/s?k=cable', PAGE_ONE);
+    pageShow(false);
+    await flush();
+    expect(sift).toHaveBeenCalledTimes(1);
+    pageShow(true);
+    await flush();
+    expect(sift).toHaveBeenCalledTimes(2);
+  });
+
+  test('re-reads a card only when its ASIN or its content changes', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    expect(readCard).toHaveBeenCalledTimes(8);
+    pageShow(true);
+    await flush();
+    expect(readCard).toHaveBeenCalledTimes(8);
+
+    cardEl('D').innerHTML = cardContent(rated('D', 4.9, 9000));
+    pageShow(true);
+    await flush();
+    expect(readCard).toHaveBeenCalledTimes(9);
+    expect(state('D')).toBe('pass');
+
+    cardEl('H').setAttribute('data-asin', 'Z');
+    pageShow(true);
+    await flush();
+    expect(readCard).toHaveBeenCalledTimes(10);
+    expect(vi.mocked(sift).mock.calls.at(-1)![0].map((product) => product.asin)).toContain('Z');
+  });
+
+  test('a re-run with an unchanged result writes nothing', async () => {
+    await saveSettings({ minResults: 5 });
+    await load('/s?k=cable', PAGE_ONE);
+    barButton('Show hidden').click();
     const records: MutationRecord[] = [];
     const observer = new MutationObserver((batch) => records.push(...batch));
     observer.observe(document, { attributes: true, childList: true, subtree: true, characterData: true });
-    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    pageShow(true);
     await flush();
     observer.disconnect();
-    expect(sift).toHaveBeenCalledTimes(2);
+    expect(sift).toHaveBeenCalledTimes(3);
     expect(records).toHaveLength(0);
   });
 
@@ -307,6 +408,17 @@ describe('pause and locked thresholds across pages', () => {
     expect(state('P')).not.toBeNull();
   });
 
+  test.each([
+    { stars: { min: 4, max: 4.6 } },
+    { ratings: { min: 25, max: 400 } },
+    { targetResults: 4 },
+    { hideSponsored: false },
+  ])('changing %o discards the lock', async (change) => {
+    await load('/s?k=cable', PAGE_ONE);
+    await saveSettings(change);
+    expect(lockArg()).toBeUndefined();
+  });
+
   test('changing a setting in the lock key discards the lock', async () => {
     await load('/s?k=cable', PAGE_ONE);
     await saveSettings({ targetResults: 4 });
@@ -315,6 +427,33 @@ describe('pause and locked thresholds across pages', () => {
     expect(lockArg()).not.toBeUndefined();
     await saveSettings({ targetResults: 4, minResults: 1 });
     expect(lockArg()).toEqual(vi.mocked(sift).mock.calls.at(-2)![2]);
+  });
+
+  const SAME_QUERY = [
+    [
+      'a refinement signature that page 2 drops',
+      '/s?k=cable&rh=n%3A172282&ds=v1%3AxR2dA',
+      '/s?rh=n%3A172282&k=cable&page=2&ref=sr_pg_2',
+    ],
+    ['the /-/en path that co.jp uses for page 2', '/s?k=cable', '/-/en/s?k=cable&page=2&ref=sr_pg_2'],
+  ] as const;
+
+  test.each(SAME_QUERY)('page 1 and page 2 share a key across %s', (_, one, two) => {
+    expect(queryKey(new URL(two, 'https://www.amazon.co.jp'))).toBe(queryKey(new URL(one, 'https://www.amazon.co.jp')));
+  });
+
+  test.each(SAME_QUERY)('page 2 keeps the pause across %s', async (_, one, two) => {
+    await load(one, PAGE_ONE);
+    barButton('Pause').click();
+    await load(two, PAGE_TWO);
+    expect(barText()).toBe('Paused for this search');
+    expect(state('P')).toBeNull();
+  });
+
+  test.each(SAME_QUERY)('page 2 keeps the lock across %s', async (_, one, two) => {
+    await load(one, PAGE_ONE);
+    await load(two, PAGE_TWO);
+    expect(lockArg()).toEqual({ stars: 4.6, ratings: 500 });
   });
 });
 
@@ -347,6 +486,16 @@ describe('anti-flicker', () => {
     expect(barRoot()).toBeNull();
   });
 
+  test('invalidation before the first apply applies nothing', async () => {
+    open('/s?k=cable', PAGE_ONE);
+    start();
+    invalidate!();
+    invalidate = undefined;
+    await flush();
+    expect(sift).not.toHaveBeenCalled();
+    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+  });
+
   test('the failsafe clears it after 1500 ms when main throws', async () => {
     vi.mocked(watchSettings).mockImplementationOnce(() => {
       throw new Error('boom');
@@ -363,9 +512,12 @@ describe('anti-flicker', () => {
 describe('breakdowns', () => {
   const observed: Element[] = [];
   let intersect: ((targets: Element[], isIntersecting?: boolean) => void) | undefined;
+  let options: IntersectionObserverInit | undefined;
+  let disconnected = 0;
 
   class FakeIntersectionObserver {
-    constructor(callback: IntersectionObserverCallback, readonly options?: IntersectionObserverInit) {
+    constructor(callback: IntersectionObserverCallback, init?: IntersectionObserverInit) {
+      options = init;
       intersect = (targets, isIntersecting = true) =>
         callback(
           targets.map((target) => ({ target, isIntersecting }) as IntersectionObserverEntry),
@@ -380,12 +532,17 @@ describe('breakdowns', () => {
     }
     disconnect() {
       observed.length = 0;
+      disconnected++;
     }
   }
+
+  const FIVE_STAR = { fiveStar: { enabled: true, minPct: 70 }, minResults: 0 } satisfies Partial<Settings>;
 
   beforeEach(() => {
     observed.length = 0;
     intersect = undefined;
+    options = undefined;
+    disconnected = 0;
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   });
 
@@ -408,6 +565,7 @@ describe('breakdowns', () => {
     await load('/s?k=cable', PAGE_ONE);
 
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
+    expect(options).toEqual({ rootMargin: '300px' });
     expect(['A', 'B', 'C'].map(state)).toEqual(['pending', 'pending', 'pending']);
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
     expect(barLines()).toContain('Checking star breakdowns: 3');
@@ -419,7 +577,8 @@ describe('breakdowns', () => {
     await flush();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(state('A')).toBe('hidden');
-    expect(cardEl('A').querySelector('[data-sifter-label="reason"]')!.textContent).toBe('50% 5★, under 70%');
+    barButton('Show hidden').click();
+    expect(reasons()).toMatchObject({ A: '50% 5★, under 70%' });
     expect(state('B')).toBe('pass');
     expect(state('C')).toBe('pending');
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['C']);
@@ -428,7 +587,54 @@ describe('breakdowns', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(state('C')).toBe('pass');
     expect(observed).toHaveLength(0);
+    expect(disconnected).toBe(1);
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
+  });
+
+  test('a breakdown that cannot be fetched marks its card Not checked', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', PAGE_ONE);
+    intersect!([cardEl('A')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(state('A')).toBe('pass');
+    expect(cardEl('A').querySelector('[data-sifter-label="unchecked"]')?.textContent).toBe('Not checked');
+    expect(barLines()).toContain('Breakdowns not checked: 1');
+  });
+
+  test('a 503 popover response shows the rate-limit notice', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', PAGE_ONE);
+    intersect!([cardEl('A')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(barLines()).toContain('Amazon is limiting requests, so breakdown checks are on hold');
+  });
+
+  test('invalidation unsubscribes, drops pageshow, disconnects both observers and removes the bar', async () => {
+    const unwatch = vi.fn();
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    vi.mocked(watchSettings).mockReturnValueOnce(unwatch);
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', PAGE_ONE);
+    expect(observed).toHaveLength(3);
+    const onPageShow = added.mock.calls.find(([type]) => type === 'pageshow')![1];
+
+    invalidate!();
+    invalidate = undefined;
+    expect(unwatch).toHaveBeenCalledOnce();
+    expect(removed).toHaveBeenCalledWith('pageshow', onPageShow);
+    expect(disconnected).toBe(1);
+    expect(observed).toHaveLength(0);
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(barRoot()).toBeNull();
   });
 
   test('coalesces status bar updates while breakdowns load', async () => {

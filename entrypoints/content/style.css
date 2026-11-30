@@ -28,9 +28,6 @@ html:not([data-sifter-reveal]) [data-sifter-state='hidden'] {
   background: #fdf0f1;
   color: #7a1f27;
 }
-html:not([data-sifter-reveal]) [data-sifter-label='reason'] {
-  display: none;
-}
 @media (forced-colors: active) {
   [data-sifter-label] {
     border-color: CanvasText;

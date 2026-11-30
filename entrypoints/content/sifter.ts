@@ -43,7 +43,7 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const written = new WeakMap<Element, Written>();
   const ids = new WeakMap<Element, number>();
-  const cardData = new WeakMap<Element, CardData>();
+  const cardData = new WeakMap<Element, { data: CardData; content: Element | null }>();
   const breakdowns = new Map<string, BreakdownResult>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
@@ -164,7 +164,6 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
       restore(slot);
       if (mode === 'paused' && slot) showBar(slot, { mode: 'paused' }, false);
       else hideBar();
-      mutations.takeRecords();
       firstApplyFrom = undefined;
       finishLoading();
       return;
@@ -177,8 +176,7 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
     const products: Product[] = cards.map((card) => {
-      const data = readCard(card, location.href);
-      cardData.set(card, data);
+      const data = parse(card);
       let id = ids.get(card);
       if (id === undefined) ids.set(card, (id = nextId++));
       return {
@@ -217,7 +215,7 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
         id: String(id),
         state: 'hidden',
         order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
-        label: { kind: 'reason', text: reasonText(reasons) },
+        label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
       });
     }
     const hiddenWidgets = result.pageUnreadable ? [] : widgets;
@@ -231,17 +229,25 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
     }
 
     for (const child of children) write(child as HTMLElement, marks.get(child) ?? UNMARKED);
+    finishLoading();
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, products, result.awaitingBreakdown);
-    // Sifter's own writes must never schedule a run.
-    mutations.takeRecords();
 
     performance.measure('sifter:run', { start: begin });
     if (firstApplyFrom !== undefined) {
       performance.measure('sifter:first-apply', { start: firstApplyFrom });
       firstApplyFrom = undefined;
     }
-    finishLoading();
+  }
+
+  function parse(card: HTMLElement): CardData {
+    const cached = cardData.get(card);
+    // Sifter only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
+    const content = card.lastElementChild;
+    if (cached?.content === content && cached.data.asin === (card.getAttribute('data-asin') ?? '')) return cached.data;
+    const data = readCard(card, location.href);
+    cardData.set(card, { data, content });
+    return data;
   }
 
   function barState(result: SiftResult, total: number, widgetsHidden: number, filtering: boolean): StatusBarState {
@@ -384,9 +390,9 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
   }
 
   function trackBreakdowns(cards: HTMLElement[], products: Product[], awaiting: number[]) {
-    const ids = new Set(awaiting);
-    const targets = new Set<Element>(cards.filter((card, index) => ids.has(products[index]!.id)));
-    for (const card of targets) if (requested.has(cardData.get(card)!.asin)) targets.delete(card);
+    const awaitingIds = new Set(awaiting);
+    const targets = new Set<Element>(cards.filter((card, index) => awaitingIds.has(products[index]!.id)));
+    for (const card of targets) if (requested.has(cardData.get(card)!.data.asin)) targets.delete(card);
     if (targets.size === 0) return stopBreakdowns();
     intersections ??= new IntersectionObserver(onIntersect, { rootMargin: '300px' });
     for (const card of watched) {
@@ -405,7 +411,7 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
 
   function onIntersect(entries: IntersectionObserverEntry[]) {
     for (const { isIntersecting, target } of entries) {
-      const data = cardData.get(target);
+      const data = cardData.get(target)?.data;
       if (!isIntersecting || !data || !loader) continue;
       intersections?.unobserve(target);
       watched.delete(target);

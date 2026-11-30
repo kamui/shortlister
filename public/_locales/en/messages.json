@@ -106,5 +106,49 @@
   },
   "popup_reset": {
     "message": "Reset to defaults"
+  },
+  "bar_brand": {
+    "message": "Sifter"
+  },
+  "bar_showing": {
+    "message": "Showing $1 of $2",
+    "description": "Results shown, then all result cards on the page."
+  },
+  "bar_thresholds": {
+    "message": "≥$1★ · $2+ ratings",
+    "description": "The lowest star rating, then the lowest number of ratings."
+  },
+  "bar_sponsored": {
+    "message": "Sponsored hidden: $1"
+  },
+  "bar_fallback": {
+    "message": "Added to reach minimum: $1"
+  },
+  "bar_checking": {
+    "message": "Checking star breakdowns: $1"
+  },
+  "bar_unchecked": {
+    "message": "Breakdowns not checked: $1"
+  },
+  "bar_rate_limited": {
+    "message": "Amazon is limiting requests, so breakdown checks are on hold"
+  },
+  "bar_show_hidden": {
+    "message": "Show hidden ($1)"
+  },
+  "bar_hide": {
+    "message": "Hide again"
+  },
+  "bar_pause": {
+    "message": "Pause"
+  },
+  "bar_resume": {
+    "message": "Resume"
+  },
+  "bar_paused": {
+    "message": "Paused for this search"
+  },
+  "bar_unreadable": {
+    "message": "Couldn't read this page's ratings, so nothing is filtered"
   }
 }

@@ -51,6 +51,9 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
+      # The runner image installs Edge's sandbox helper without its setuid bit, so Edge refuses to start.
+      - if: matrix.browser == 'edge'
+        run: sudo chown root:root /opt/microsoft/msedge/msedge-sandbox && sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
       # Edge installs the Chrome build, as the Edge Add-ons store does.
       - run: bun run build:e2e ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
       - run: bun run test:e2e --browser ${{ matrix.browser }}

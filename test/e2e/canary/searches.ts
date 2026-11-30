@@ -10,7 +10,6 @@ export interface Search {
   query: string;
   /** Extra URL parameters, each starting with `&`. */
   params: string;
-  layout: 'grid' | 'list';
   /** Sets the profile's Accept-Language and the URL's `language` parameter. */
   lang: string;
   browsers: BrowserName[];
@@ -23,7 +22,6 @@ export const SEARCHES: Search[] = [
     host: 'www.amazon.com',
     query: 'usb c cable',
     params: '',
-    layout: 'grid',
     lang: 'en-US',
     browsers: ['chrome', 'firefox'],
   },
@@ -33,7 +31,6 @@ export const SEARCHES: Search[] = [
     host: 'www.amazon.com',
     query: 'mystery novels',
     params: '&i=stripbooks',
-    layout: 'list',
     lang: 'en-US',
     browsers: ['chrome'],
   },
@@ -43,7 +40,6 @@ export const SEARCHES: Search[] = [
     host: 'www.amazon.co.uk',
     query: 'usb c cable',
     params: '',
-    layout: 'grid',
     lang: 'en-GB',
     browsers: ['chrome'],
   },
@@ -53,7 +49,6 @@ export const SEARCHES: Search[] = [
     host: 'www.amazon.de',
     query: 'usb c kabel',
     params: '',
-    layout: 'grid',
     lang: 'de-DE',
     browsers: ['chrome'],
   },
@@ -63,7 +58,6 @@ export const SEARCHES: Search[] = [
     host: 'www.amazon.co.jp',
     query: 'usb c ケーブル',
     params: '',
-    layout: 'grid',
     lang: 'ja-JP',
     browsers: ['chrome'],
   },
@@ -73,9 +67,12 @@ export const SEARCHES: Search[] = [
 export const MIN_SEARCHES_CHECKED = 3;
 
 export const MIN_CARDS = 10;
-/** 10 points under the lowest rate in three local live runs on 2026-11-30 (100% for both); the canary PR lists them. */
-export const MIN_RATED_PCT = 90;
-export const MIN_POPOVER_PCT = 90;
+/**
+ * Live rates were 100% on 2026-11-30, and a real markup break drops them to about 0%. 80% lets a 16-card page miss
+ * three cards, where 90% would allow one.
+ */
+export const MIN_RATED_PCT = 80;
+export const MIN_POPOVER_PCT = 80;
 export const POPOVER_SAMPLES = 3;
 /** Sifter's default `minResults`. */
 export const MIN_RESULTS = 3;

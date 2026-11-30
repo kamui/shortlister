@@ -42,11 +42,14 @@ function layoutOf(cards: Element[]): ParseProbe['layout'] {
   return lefts.size === 0 ? 'unknown' : lefts.size === 1 ? 'list' : 'grid';
 }
 
+/** Amazon's checkpoint interstitial has no captcha markers, so its path is what marks it as a block, not a markup change. */
+export function classify(doc: Document, pathname: string): 'results' | 'blocked' | 'other' {
+  if (pathname.startsWith('/checkpoint/') || isCaptchaPage(doc.documentElement.outerHTML)) return 'blocked';
+  return doc.querySelector('.s-main-slot') ? 'results' : 'other';
+}
+
 const api = {
-  classify(): 'results' | 'blocked' | 'other' {
-    if (isCaptchaPage(document.documentElement.outerHTML)) return 'blocked';
-    return document.querySelector('.s-main-slot') ? 'results' : 'other';
-  },
+  classify: () => classify(document, location.pathname),
 
   parse(): ParseProbe {
     const cards = findResultCards(document);
@@ -75,11 +78,10 @@ const api = {
     return { status: response.status, blocked, breakdown: response.ok && !blocked ? parseBreakdown(html) : null };
   },
 
-  sifted(): { bar: boolean; cards: number; unmarked: number; shown: number } {
+  sifted(): { cards: number; unmarked: number; shown: number } {
     const cards = findResultCards(document);
     const states = cards.map((card) => card.getAttribute('data-sifter-state'));
     return {
-      bar: document.querySelector('sifter-status-bar') !== null,
       cards: cards.length,
       unmarked: states.filter((state) => state === null).length,
       shown: states.filter((state) => state !== null && state !== 'hidden').length,

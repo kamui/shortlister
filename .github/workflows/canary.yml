@@ -1,4 +1,6 @@
 name: Canary
+# The report job matches past runs to the live or drill scope by this name; test/e2e/canary/decide.ts SCOPES holds it.
+run-name: Canary (${{ inputs.target || 'live' }})
 
 on:
   schedule:
@@ -13,7 +15,7 @@ on:
       simulate:
         description: A drill the fixture server serves; needs target fixtures
         type: choice
-        options: [none, fail, blocked]
+        options: [none, fail, blocked, checkpoint]
         default: none
       stores:
         description: Comma-separated stores
@@ -118,4 +120,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: echo "Verdict ${{ needs.report.outputs.verdict }}"
+      - run: echo "Verdict $VERDICT"
+        env:
+          VERDICT: ${{ needs.report.outputs.verdict }}

@@ -2,7 +2,7 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CAPTCHA_FORM_PAGE } from '../fixtures/amazon';
+import { CAPTCHA_FORM_PAGE, CHECKPOINT_PAGE } from '../fixtures/amazon';
 import { canaryFixtureFor } from './fixtures/canary';
 import { fixtureFor, HOSTS, popoverHtml, renderFixture } from './fixtures/pages';
 
@@ -26,8 +26,11 @@ export interface FixtureServer {
 
 const SESSION_COOKIE = 'session-id';
 
-/** The canary's drills: `fail` serves results whose ratings and popovers no longer parse, `blocked` serves Amazon's bot page. */
-export const SIMULATIONS = ['none', 'fail', 'blocked'] as const;
+/**
+ * The canary's drills: `fail` serves results whose ratings and popovers no longer parse, `blocked` serves Amazon's bot
+ * page, and `checkpoint` redirects searches to Amazon's "Continue shopping" interstitial.
+ */
+export const SIMULATIONS = ['none', 'fail', 'blocked', 'checkpoint'] as const;
 export type Simulation = (typeof SIMULATIONS)[number];
 
 /** Amazon's hosts are HSTS-preloaded, so the server needs TLS; the certificate lives only for this run. */
@@ -86,6 +89,11 @@ export function startFixtureServer({ simulate = 'none' }: { simulate?: Simulatio
         return html(popoverHtml(asin));
       }
       if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
+      if (url.pathname === '/checkpoint/continue') return html(CHECKPOINT_PAGE);
+      if (url.pathname === '/s' && simulate === 'checkpoint') {
+        const location = `/checkpoint/continue?openid.return_to=${encodeURIComponent(url.pathname + url.search)}`;
+        return new Response(null, { status: 302, headers: { location } });
+      }
       if (url.pathname === '/s' && simulate === 'blocked') {
         return new Response(CAPTCHA_FORM_PAGE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
       }

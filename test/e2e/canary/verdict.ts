@@ -3,8 +3,10 @@ import type { Simulation } from '../server';
 import { MIN_SEARCHES_CHECKED, SEARCHES, type Store } from './searches';
 
 export type Target = 'live' | 'fixtures';
-export type Outcome = 'pass' | 'fail' | 'blocked';
+export type Outcome = 'pass' | 'fail' | 'blocked' | 'error';
 export type Verdict = 'pass' | 'fail' | 'inconclusive';
+/** The report job's verdict: `cancelled` when the browser jobs were cancelled and checked nothing. */
+export type RunVerdict = Verdict | 'cancelled';
 
 export const CHECKS = ['page', 'cards', 'rated', 'popoverUrl', 'popover', 'bar', 'states', 'shown', 'pause'] as const;
 export type CheckName = (typeof CHECKS)[number];
@@ -30,6 +32,8 @@ export interface Attempt {
   checks: Check[];
   metrics: Metrics | null;
   warnings: string[];
+  /** Set on `error` loads: what broke in the harness. */
+  error?: string;
 }
 
 export interface PageResult {
@@ -53,7 +57,42 @@ export interface Report {
   pages: PageResult[];
 }
 
-export function decide(pages: PageResult[]): Verdict {
+export type PageJudgement = Pick<PageResult, 'outcome' | 'failed' | 'note'>;
+
+const unchecked = (attempt: Attempt) => attempt.kind === 'blocked' || attempt.kind === 'error';
+const failures = (attempt: Attempt): CheckName[] =>
+  attempt.checks.filter((check) => !check.ok).map((check) => check.name);
+const passed = (attempt: Attempt) => !unchecked(attempt) && failures(attempt).length === 0;
+
+function describe(attempt: Attempt, n: number): string {
+  if (attempt.kind === 'blocked') return `load ${n} was blocked`;
+  if (attempt.kind === 'error') return `load ${n} hit a harness error (${attempt.error ?? 'unknown'})`;
+  return `load ${n} failed ${failures(attempt).join(', ')}`;
+}
+
+/**
+ * A page fails only when the same check fails on two loads that reached a page. Blocked and harness-error loads check
+ * nothing, and the retry budget allows no third load, so a page with one of them can't fail.
+ */
+export function judgePage(first: Attempt): PageJudgement | 'retry';
+export function judgePage(first: Attempt, second: Attempt): PageJudgement;
+export function judgePage(first: Attempt, second?: Attempt): PageJudgement | 'retry' {
+  if (passed(first)) return { outcome: 'pass', failed: [] };
+  if (!second) return 'retry';
+  if (passed(second)) return { outcome: 'pass', failed: [], note: `${describe(first, 1)}; load 2 passed` };
+  const either = [first, second];
+  if (either.some(unchecked)) {
+    const outcome = either.some((attempt) => attempt.kind === 'blocked') ? 'blocked' : 'error';
+    if (first.kind === 'blocked' && second.kind === 'blocked') return { outcome, failed: [] };
+    const tail = unchecked(first) && !unchecked(second) ? "; one load can't fail a page" : '';
+    return { outcome, failed: [], note: `${describe(first, 1)}; ${describe(second, 2)}${tail}` };
+  }
+  const repeated = failures(second).filter((check) => failures(first).includes(check));
+  if (repeated.length > 0) return { outcome: 'fail', failed: repeated };
+  return { outcome: 'pass', failed: [], note: `${describe(first, 1)}; ${describe(second, 2)}; no check failed twice` };
+}
+
+export function verdictOf(pages: PageResult[]): Verdict {
   if (pages.some((page) => page.outcome === 'fail')) return 'fail';
   const checked = pages.filter((page) => page.outcome === 'pass');
   const searches = new Set(checked.map((page) => page.search));
@@ -65,12 +104,20 @@ export function decide(pages: PageResult[]): Verdict {
 export function runWarnings(pages: PageResult[]): string[] {
   const measured = pages.flatMap((page) => page.attempts.flatMap((attempt) => attempt.metrics ?? []));
   const sponsored = measured.reduce((sum, m) => sum + m.sponsoredCards + m.sponsoredWidgets, 0);
-  return measured.length > 0 && sponsored === 0
-    ? ['No sponsored cards or widgets on any page; ads may not render for automation.']
-    : [];
+  const passing = pages.filter((page) => page.outcome === 'pass');
+  const layouts = new Set(passing.flatMap((page) => page.attempts.at(-1)?.metrics?.layout ?? []));
+  const missing = ['grid', 'list'].filter((layout) => !layouts.has(layout));
+  return [
+    ...(measured.length > 0 && sponsored === 0
+      ? ['No sponsored cards or widgets on any page; ads may not render for automation.']
+      : []),
+    ...(passing.length > 0 && missing.length > 0
+      ? [`No page that passed has a ${missing.join(' or ')} layout; the canary wants at least one grid and one list.`]
+      : []),
+  ];
 }
 
-const ICON: Record<Outcome, string> = { pass: '✅ pass', fail: '❌ fail', blocked: '⛔ blocked' };
+const ICON: Record<Outcome, string> = { pass: '✅ pass', fail: '❌ fail', blocked: '⛔ blocked', error: '⚠️ error' };
 const pct = (value: number) => `${Math.round(value)}%`;
 
 /** The last load decides each cell: it is the one the page's outcome rests on. */
@@ -93,7 +140,7 @@ export function summaryTable(pages: PageResult[]): string {
       ICON[page.outcome],
       ...cells,
       m ? `${m.sponsoredCards} cards, ${m.sponsoredWidgets} widgets` : '–',
-      m ? (last!.warnings.some((w) => w.startsWith('layout')) ? `⚠️ ${m.layout}` : m.layout) : '–',
+      m ? m.layout : '–',
       page.attempts.map((attempt) => attempt.status ?? attempt.kind).join(' → '),
     ];
   });
@@ -101,7 +148,7 @@ export function summaryTable(pages: PageResult[]): string {
   return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
 }
 
-export function summary(reports: Report[], verdict: Verdict, runUrl?: string): string {
+export function summary(reports: Report[], verdict: RunVerdict, runUrl?: string): string {
   const pages = reports.flatMap((report) => report.pages);
   const first = reports[0];
   const notes = pages.flatMap((page) => [

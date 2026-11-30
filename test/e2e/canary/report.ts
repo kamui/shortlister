@@ -1,13 +1,14 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserName } from '../harness';
-import { decide, failureReport, runWarnings, summary, type PageResult, type Report, type Verdict } from './verdict';
+import { decide, SCOPES, type OpenIssue, type PastRun } from './decide';
+import { runWarnings, summary, type Report, type Target } from './verdict';
 
-// The canary workflow's report job: merges the browser jobs' reports, decides the verdict and makes every issue write.
-
-const MARKUP = { title: 'Canary: Amazon markup change detected', label: 'canary' };
-const BLOCKED = { title: 'Canary: blocked on GitHub runners', label: 'canary-blocked' };
-const BLOCKED_STREAK = 3;
+const LABELS: Record<string, { color: string; description: string }> = {
+  canary: { color: 'b60205', description: 'Weekly live Amazon canary' },
+  'canary-blocked': { color: 'fbca04', description: 'Canary blocked on GitHub runners' },
+  'canary-drill': { color: 'c5def5', description: 'Canary drill against the e2e fixture server' },
+};
 
 const dir = process.argv[2] ?? '.canary';
 const env = (name: string) => {
@@ -17,81 +18,67 @@ const env = (name: string) => {
 };
 const runId = Number(env('GITHUB_RUN_ID'));
 const runUrl = `${env('GITHUB_SERVER_URL')}/${env('GITHUB_REPOSITORY')}/actions/runs/${runId}`;
-/** The browser matrix's combined result, for a browser that left no report. */
-const jobResult = env('CANARY_BROWSER_JOBS');
+const browserJobs = env('CANARY_BROWSER_JOBS');
+const target = env('CANARY_TARGET') as Target;
+if (!(target in SCOPES)) throw new Error(`unknown target ${target}`);
 
-const reports = (['chrome', 'firefox'] satisfies BrowserName[]).map((browser): Report => {
+const missing: string[] = [];
+const reports = (['chrome', 'firefox'] satisfies BrowserName[]).flatMap((browser): Report[] => {
   const path = join(dir, `report-${browser}.json`);
-  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'));
-  // A cancelled or skipped job checked nothing; one that ran and left no report broke the harness, which needs a look.
-  const pages: PageResult[] =
-    jobResult === 'cancelled' || jobResult === 'skipped'
-      ? []
-      : [
-          {
-            browser,
-            search: 'harness',
-            store: 'com',
-            query: '(no report)',
-            url: runUrl,
-            outcome: 'fail',
-            failed: ['page'],
-            attempts: [],
-            note: `the ${browser} job left no report (browser jobs: ${jobResult})`,
-          },
-        ];
-  return { browser, version: 'unknown', target: 'live', simulate: 'none', pages };
+  if (existsSync(path)) return [JSON.parse(readFileSync(path, 'utf8'))];
+  if (browserJobs !== 'cancelled' && browserJobs !== 'skipped') missing.push(browser);
+  return [];
 });
-const pages = reports.flatMap((report) => report.pages);
-const verdict: Verdict = decide(pages);
-const drill = reports.find((report) => report.target === 'fixtures');
-const drillNote = drill
-  ? `\n\n_Drill: target \`fixtures\`, simulate \`${drill.simulate}\`. Amazon was not contacted._`
-  : '';
-
-appendFileSync(env('GITHUB_STEP_SUMMARY'), `${summary(reports, verdict, runUrl)}\n`);
-appendFileSync(env('GITHUB_OUTPUT'), `verdict=${verdict}\n`);
-for (const warning of runWarnings(pages)) console.log(`::warning title=Canary::${warning}`);
-console.log(`Verdict: ${verdict}`);
-
-gh('label', 'create', MARKUP.label, '--force', '--color', 'b60205', '--description', 'Weekly live Amazon canary');
-gh('label', 'create', BLOCKED.label, '--force', '--color', 'fbca04', '--description', 'Canary blocked on GitHub runners');
-
-const markupIssue = findOpen(MARKUP);
-const blockedIssue = findOpen(BLOCKED);
-if (verdict === 'fail') {
-  const body = `${failureReport(pages, runUrl)}${drillNote}`;
-  if (markupIssue) {
-    gh('issue', 'comment', String(markupIssue), '--body', body);
-    console.log(`Commented on #${markupIssue}`);
-  } else {
-    const intro =
-      'The weekly canary found Amazon search pages that Sifter no longer reads correctly. Later failing runs comment here, and the next passing run closes this issue.\n\n';
-    console.log(gh('issue', 'create', '--title', MARKUP.title, '--label', MARKUP.label, '--body', intro + body));
-  }
-} else if (verdict === 'pass' && markupIssue) {
-  gh('issue', 'close', String(markupIssue), '--comment', `[Run](${runUrl}) passed.${drillNote}`);
-  console.log(`Closed #${markupIssue}`);
+// Fixture pages must never reach the live issues, so a report from another target stops the run before any write.
+const strays = reports.filter((report) => report.target !== target);
+if (strays.length > 0) {
+  throw new Error(`${strays.map((r) => r.browser).join(', ')} report target differs from CANARY_TARGET=${target}`);
+}
+for (const browser of missing) {
+  console.log(
+    `::error title=Canary::The ${browser} job left no report (browser jobs: ${browserJobs}); its pages count as unchecked.`,
+  );
 }
 
-if (verdict === 'inconclusive') {
+const pages = reports.flatMap((report) => report.pages);
+const cancelled = browserJobs === 'cancelled';
+const decision = decide({
+  runId,
+  runUrl,
+  target,
+  simulate: env('CANARY_SIMULATE'),
+  browserJobs,
+  pages,
+  open: cancelled ? [] : openIssues(),
+  history: cancelled ? [] : pastRuns(),
+  wasConclusive,
+});
+
+const extra = [
+  ...missing.map((browser) => `- The ${browser} job left no report; see the job log.`),
+  ...(cancelled ? ['- The browser jobs were cancelled, so no issue was touched.'] : []),
+];
+appendFileSync(env('GITHUB_STEP_SUMMARY'), `${summary(reports, decision.verdict, runUrl)}${extra.join('\n')}\n`);
+appendFileSync(env('GITHUB_OUTPUT'), `verdict=${decision.verdict}\n`);
+for (const warning of runWarnings(pages)) console.log(`::warning title=Canary::${warning}`);
+console.log(`Verdict: ${decision.verdict} (${target})`);
+if (decision.verdict === 'inconclusive') {
   console.log(`::warning title=Canary inconclusive::Too few pages were checked; see ${runUrl}`);
-  const streak = inconclusiveStreak();
-  console.log(`Inconclusive streak: ${streak}`);
-  if (streak >= BLOCKED_STREAK) {
-    const body = `[Run](${runUrl}) makes ${streak} inconclusive runs in a row: Amazon blocked too many pages to reach a verdict.${drillNote}`;
-    if (blockedIssue) {
-      gh('issue', 'comment', String(blockedIssue), '--body', body);
-      console.log(`Commented on #${blockedIssue}`);
-    } else {
-      const advice =
-        '\n\nThe canary needs at least one amazon.com page and 3 of its 5 searches checked. Consider a self-hosted runner, or run `bun run canary` locally on a schedule (see the README).';
-      console.log(gh('issue', 'create', '--title', BLOCKED.title, '--label', BLOCKED.label, '--body', body + advice));
-    }
+  console.log(`Inconclusive streak: ${decision.streak}`);
+}
+
+for (const write of decision.writes) {
+  if (write.action === 'create') {
+    const label = LABELS[write.label]!;
+    gh('label', 'create', write.label, '--force', '--color', label.color, '--description', label.description);
+    console.log(gh('issue', 'create', '--title', write.title, '--label', write.label, '--body', write.body));
+  } else if (write.action === 'comment') {
+    gh('issue', 'comment', String(write.issue), '--body', write.body);
+    console.log(`Commented on #${write.issue}`);
+  } else {
+    gh('issue', 'close', String(write.issue), '--comment', write.comment);
+    console.log(`Closed #${write.issue}`);
   }
-} else if (blockedIssue) {
-  gh('issue', 'close', String(blockedIssue), '--comment', `[Run](${runUrl}) reached a verdict (${verdict}).${drillNote}`);
-  console.log(`Closed #${blockedIssue}`);
 }
 
 function gh(...args: string[]): string {
@@ -100,28 +87,35 @@ function gh(...args: string[]): string {
   return result.stdout.toString().trim();
 }
 
-function findOpen({ title, label }: { title: string; label: string }): number | undefined {
-  const issues: { number: number; title: string }[] = JSON.parse(
-    gh('issue', 'list', '--label', label, '--state', 'open', '--limit', '50', '--json', 'number,title'),
-  );
-  return issues.filter((issue) => issue.title === title).sort((a, b) => a.number - b.number)[0]?.number;
+function openIssues(): OpenIssue[] {
+  const byNumber = new Map<number, OpenIssue>();
+  for (const label of Object.keys(LABELS)) {
+    const issues: { number: number; title: string; labels: { name: string }[] }[] = JSON.parse(
+      gh('issue', 'list', '--label', label, '--state', 'open', '--limit', '50', '--json', 'number,title,labels'),
+    );
+    for (const issue of issues) byNumber.set(issue.number, { ...issue, labels: issue.labels.map((l) => l.name) });
+  }
+  return [...byNumber.values()];
 }
 
-/** This run plus the completed runs right before it whose `conclusive` job didn't succeed. */
-function inconclusiveStreak(): number {
-  const runs: { databaseId: number; status: string }[] = JSON.parse(
-    gh('run', 'list', '--workflow', 'canary.yml', '--limit', '10', '--json', 'databaseId,status'),
+function pastRuns(): PastRun[] {
+  return JSON.parse(
+    gh(
+      'run',
+      'list',
+      '--workflow',
+      'canary.yml',
+      '--limit',
+      '30',
+      '--json',
+      'databaseId,status,conclusion,displayTitle',
+    ),
   );
-  const previous = runs
-    .filter((run) => run.databaseId < runId && run.status === 'completed')
-    .slice(0, BLOCKED_STREAK - 1);
-  let streak = 1;
-  for (const run of previous) {
-    const { jobs }: { jobs: { name: string; conclusion: string }[] } = JSON.parse(
-      gh('run', 'view', String(run.databaseId), '--json', 'jobs'),
-    );
-    if (jobs.find((job) => job.name === 'conclusive')?.conclusion === 'success') break;
-    streak++;
-  }
-  return streak;
+}
+
+function wasConclusive(id: number): boolean {
+  const { jobs }: { jobs: { name: string; conclusion: string }[] } = JSON.parse(
+    gh('run', 'view', String(id), '--json', 'jobs'),
+  );
+  return jobs.find((job) => job.name === 'conclusive')?.conclusion === 'success';
 }

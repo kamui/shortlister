@@ -28,12 +28,12 @@ import {
   type Store,
 } from './searches';
 import {
-  decide,
   expectedSearches,
+  judgePage,
   summary,
+  verdictOf,
   type Attempt,
   type Check,
-  type CheckName,
   type PageResult,
   type Report,
   type Target,
@@ -107,14 +107,16 @@ for (const name of browsers) {
     pages.push(await checkPage(name, executable, extensionDir, search));
     writeFileSync(join(out, `report-${name}.json`), `${JSON.stringify(report, null, 2)}\n`);
     const page = pages.at(-1)!;
-    console.log(`${page.outcome === 'pass' ? '✓' : '✗'} ${name} ${search.store} "${search.query}": ${page.outcome}`);
+    console.log(
+      `${page.outcome === 'pass' ? '✓' : '✗'} ${name} ${search.store} "${search.query}": ${page.outcome}${page.note ? ` (${page.note})` : ''}`,
+    );
   }
   writeFileSync(join(out, `report-${name}.json`), `${JSON.stringify(report, null, 2)}\n`);
 }
 server?.stop();
 
 const allPages = reports.flatMap((report) => report.pages);
-const verdict = decide(allPages);
+const verdict = verdictOf(allPages);
 console.log(`\n${summary(reports, verdict)}`);
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `debug=${allPages.some((page) => page.outcome !== 'pass')}\n`);
@@ -122,45 +124,17 @@ if (process.env.GITHUB_OUTPUT) {
 // In Actions the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
 process.exit(verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true' ? 1 : 0);
 
-async function checkPage(name: BrowserName, executable: string, extensionDir: string, search: Search) {
+async function checkPage(name: BrowserName, executable: string, extensionDir: string, search: Search): Promise<PageResult> {
   const url = searchUrl(search.host, search.query, `${search.params}&language=${search.lang.replace('-', '_')}`);
   const base = { browser: name, search: search.id, store: search.store, query: search.query, url };
   const load = (n: number, notBefore: number) => attempt(name, executable, extensionDir, search, url, n, notBefore);
 
   const first = await load(1, 0);
-  const firstFailed = failures(first);
-  if (first.kind !== 'blocked' && firstFailed.length === 0) {
-    return { ...base, outcome: 'pass', failed: [], attempts: [first] } satisfies PageResult;
-  }
+  const early = judgePage(first);
+  if (early !== 'retry') return { ...base, ...early, attempts: [first] };
   // Nothing has loaded since, so the last load is this page's first.
   const second = await load(2, lastLoadAt + RETRY_DELAY_MS);
-  const attempts = [first, second];
-  const secondFailed = failures(second);
-  const listed = (names: CheckName[]) => names.join(', ');
-  if (second.kind === 'blocked') {
-    const note = first.kind === 'blocked' ? undefined : `load 1 failed ${listed(firstFailed)}; the reload was blocked`;
-    return { ...base, outcome: 'blocked', failed: [], attempts, note } satisfies PageResult;
-  }
-  if (first.kind === 'blocked') {
-    // A page fails only when the same check fails on two loads, and the retry budget allows no third.
-    return secondFailed.length === 0
-      ? ({ ...base, outcome: 'pass', failed: [], attempts } satisfies PageResult)
-      : ({
-          ...base,
-          outcome: 'blocked',
-          failed: [],
-          attempts,
-          note: `load 1 was blocked and load 2 failed ${listed(secondFailed)}; one load can't fail a page`,
-        } satisfies PageResult);
-  }
-  const repeated = secondFailed.filter((check) => firstFailed.includes(check));
-  if (repeated.length > 0) return { ...base, outcome: 'fail', failed: repeated, attempts } satisfies PageResult;
-  const note = `load 1 failed ${listed(firstFailed)}${secondFailed.length > 0 ? `, load 2 failed ${listed(secondFailed)}` : ''}; no check failed twice`;
-  return { ...base, outcome: 'pass', failed: [], attempts, note } satisfies PageResult;
-}
-
-function failures(attempt: Attempt): CheckName[] {
-  return attempt.checks.filter((check) => !check.ok).map((check) => check.name);
+  return { ...base, ...judgePage(first, second), attempts: [first, second] };
 }
 
 /** Waits until the last page load is at least LOAD_SPACING_MS old, then claims the next slot. */
@@ -214,11 +188,14 @@ async function attempt(
       await screenshot(page, stem);
       const title = await page.title().catch(() => '');
       const at = new URL(page.url()).pathname;
-      const checks: Check[] =
-        kind === 'blocked' ? [] : [{ name: 'page', ok: false, detail: `no .s-main-slot at ${at} (HTTP ${status}, "${title}")` }];
+      if (kind === 'blocked') {
+        const warnings = at === '/s' ? [] : [`blocked at ${at} (HTTP ${status}, "${title}")`];
+        return { status, kind, checks: [], metrics: null, warnings };
+      }
+      const checks: Check[] = [{ name: 'page', ok: false, detail: `no .s-main-slot at ${at} (HTTP ${status}, "${title}")` }];
       return { status, kind, checks, metrics: null, warnings: [] };
     }
-    return await checkResults(page, search, status, stem);
+    return await checkResults(page, status, stem);
   };
   try {
     return await Promise.race([
@@ -230,7 +207,7 @@ async function attempt(
   } catch (error) {
     const detail = error instanceof Error ? error.message.split('\n')[0]! : String(error);
     if (page) await screenshot(page, stem);
-    return { status: null, kind: 'error', checks: [{ name: 'page', ok: false, detail }], metrics: null, warnings: [] };
+    return { status: null, kind: 'error', checks: [], metrics: null, warnings: [], error: detail };
   } finally {
     clearTimeout(timer);
     if (session) await close(session);
@@ -262,7 +239,7 @@ async function settle(page: Page, first: number | null): Promise<Pick<Attempt, '
   }
 }
 
-async function checkResults(page: Page, search: Search, status: number | null, stem: string): Promise<Attempt> {
+async function checkResults(page: Page, status: number | null, stem: string): Promise<Attempt> {
   const checks: Check[] = [{ name: 'page', ok: true, detail: `HTTP ${status}` }];
   const warnings: string[] = [];
   const bar = await page.waitForSelector('sifter-status-bar', { timeout: WAIT_MS }).then(
@@ -307,7 +284,6 @@ async function checkResults(page: Page, search: Search, status: number | null, s
       detail: pctText(metrics.popoverPct, MIN_POPOVER_PCT),
     },
   );
-  if (parsed.layout !== search.layout) warnings.push(`layout is ${parsed.layout}, expected ${search.layout}`);
 
   const breakdowns = [];
   for (const [index, sample] of parsed.samples.entries()) {

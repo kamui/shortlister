@@ -516,8 +516,15 @@ export const SCENARIOS: Scenario[] = [
   },
 ];
 
-/** #1's median run budget for parse + sift + apply. A scaled median over it fails; run.ts warns on a raw median over it. */
+/** #1's median run budget for parse + sift + apply. A scaled median over it fails. */
 export const MEDIAN_BUDGET_MS = 5;
+
+/**
+ * Green CI runs measure 3.1–5.5 ms raw, so warning at the unscaled 5 ms fired on most of them. A 4 ms-per-run regression
+ * lands at 7.3–9.5 ms on the same runners, under the ×2 gate, so run.ts warns above this instead. #26 replaces both
+ * with a same-runner baseline.
+ */
+export const MEDIAN_WARN_MS = 7;
 
 /**
  * #1's 5 ms median run budget holds on a developer machine (about 3 ms), but shared CI runners measure about 1.7× slower

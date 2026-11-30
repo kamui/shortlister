@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BROWSERS, browserVersion, close, launch, resolveExecutable, type BrowserName, type Session } from './harness';
-import { MEDIAN_BUDGET_MS, SCENARIOS, type Context } from './scenarios';
+import { MEDIAN_BUDGET_MS, MEDIAN_WARN_MS, SCENARIOS, type Context } from './scenarios';
 import { startFixtureServer, type FixtureServer } from './server';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -166,14 +166,14 @@ if (perf) {
   const scale = d.runMedianBudgetScale as number;
   const scaled = (ms: number) => (scale === 1 ? `≤ ${ms} ms` : `≤ ${ms * scale} ms (${ms} ms × ${scale} CI scale)`);
   const median = d.runMedianMs as number;
-  const overUnscaled = median > MEDIAN_BUDGET_MS;
-  if (overUnscaled) {
+  const overWarn = median > MEDIAN_WARN_MS;
+  if (overWarn) {
     console.log(
-      `::warning title=e2e (${name}) median over ${MEDIAN_BUDGET_MS} ms::parse + sift + apply median ${median} ms exceeds #1's unscaled ${MEDIAN_BUDGET_MS} ms budget (CI gate is ${MEDIAN_BUDGET_MS * scale} ms).`,
+      `::warning title=e2e (${name}) median over ${MEDIAN_WARN_MS} ms::parse + sift + apply median ${median} ms is well over #1's ${MEDIAN_BUDGET_MS} ms budget even allowing for runner speed (CI gate is ${MEDIAN_BUDGET_MS * scale} ms).`,
     );
   }
   summary.push(
-    `| parse + sift + apply, median | ${median} ms${overUnscaled ? ` ⚠️ over the unscaled ${MEDIAN_BUDGET_MS} ms` : ''} | ${scaled(MEDIAN_BUDGET_MS)} |`,
+    `| parse + sift + apply, median | ${median} ms${overWarn ? ` ⚠️ over ${MEDIAN_WARN_MS} ms` : ''} | ${scaled(MEDIAN_BUDGET_MS)} |`,
     `| parse + sift + apply, p95 | ${d.runP95Ms} ms | ≤ 15 ms |`,
     `| parse + sift + apply, max | ${d.runMaxMs} ms | |`,
     `| first apply after DOMContentLoaded, median | ${d.firstApplyMedianMs} ms | |`,

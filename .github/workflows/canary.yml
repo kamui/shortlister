@@ -1,10 +1,6 @@
 name: Canary
 
 on:
-  # TEMPORARY: lets feat/canary exercise this workflow before it exists on main; reverted before merge.
-  push:
-    branches: [feat/canary]
-    paths: [.github/canary-push.env]
   schedule:
     - cron: '17 14 * * 1'
   workflow_dispatch:
@@ -59,10 +55,9 @@ jobs:
       - run: bun run build ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
       # Headed, because headless Chrome names itself in its user agent.
       - id: canary
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then . .github/canary-push.env; fi
-          xvfb-run -a bun run canary --browser ${{ matrix.browser }} --headed \
-            --target "$CANARY_TARGET" --simulate "$CANARY_SIMULATE" --stores "$CANARY_STORES"
+        run: >-
+          xvfb-run -a bun run canary --browser ${{ matrix.browser }} --headed
+          --target "$CANARY_TARGET" --simulate "$CANARY_SIMULATE" --stores "$CANARY_STORES"
         timeout-minutes: 17
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

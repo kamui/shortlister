@@ -60,9 +60,6 @@
   "popup_thresholds_help": {
     "message": "For each search, Sifter starts at \"Aim for\" and relaxes toward \"At least\" until about the target number of results pass."
   },
-  "popup_thresholds_note": {
-    "message": "Sifter starts at the aim and relaxes toward \"At least\" when a search has few strong results."
-  },
   "popup_results": {
     "message": "Results"
   },

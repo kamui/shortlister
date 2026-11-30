@@ -343,7 +343,6 @@ export function App() {
             onValue={editRange('ratings')}
           />
         </div>
-        <p class="note">{t('popup_thresholds_note')}</p>
 
         <h2>{t('popup_results')}</h2>
         <div class="card">

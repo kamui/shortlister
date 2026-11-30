@@ -13,8 +13,6 @@
   --banner-bg: #fff3dc;
   --banner-line: #ffd15c;
   --banner-text: #5c3b00;
-  --thumb: 16px;
-  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,9 +41,10 @@
 body {
   width: 360px;
   margin: 0;
-  padding: 12px;
+  padding: 10px 12px;
   background: var(--bg);
   color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 p {
@@ -56,7 +55,7 @@ p {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 12px 0 4px;
+  padding: 0 13px 0 4px;
 }
 
 .header div {
@@ -78,7 +77,7 @@ h1 {
 }
 
 h2 {
-  margin: 8px 4px 4px;
+  margin: 6px 4px 3px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -120,12 +119,13 @@ h2 {
 
 .range {
   gap: 12px;
-  padding-block: 4px;
+  padding-block: 2px;
 }
 
 .range .label {
-  flex: 0 0 38%;
+  flex: 0 0 40%;
   display: grid;
+  white-space: nowrap;
 }
 
 .readout {
@@ -175,6 +175,7 @@ h2 {
 }
 
 .slider input:focus-visible {
+  z-index: 3;
   outline: none;
 }
 
@@ -386,7 +387,7 @@ button {
 .reset {
   width: 100%;
   margin-top: 8px;
-  padding: 6px;
+  padding: 5px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);

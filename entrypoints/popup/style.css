@@ -73,7 +73,8 @@ h1 {
 .header p,
 .note,
 .unit,
-.readout {
+.readout,
+.help {
   color: var(--muted);
   font-size: 12px;
 }
@@ -115,6 +116,76 @@ h2 {
 
 .note {
   margin: 3px 4px 0;
+}
+
+/* "i" buttons and the explanations they show */
+
+.heading,
+.helped .label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.heading .info {
+  margin-block: -2px -5px;
+}
+
+.heading + .help {
+  margin-inline: 4px;
+}
+
+.helped {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.info {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-block: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+
+.info:hover {
+  color: var(--text);
+}
+
+.info:focus-visible {
+  outline-offset: -3px;
+}
+
+.info svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.info[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.info[aria-expanded='true'] circle {
+  fill: currentColor;
+}
+
+.info[aria-expanded='true'] path {
+  stroke: var(--surface);
+}
+
+.help {
+  flex-basis: 100%;
+  padding-bottom: 4px;
 }
 
 /* Two-handle sliders */
@@ -558,5 +629,23 @@ button {
   .steps button:disabled {
     color: GrayText;
     opacity: 1;
+  }
+
+  .info,
+  .info:hover {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+
+  .info:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .info[aria-expanded='true'] {
+    color: Highlight;
+  }
+
+  .info[aria-expanded='true'] path {
+    stroke: Canvas;
   }
 }

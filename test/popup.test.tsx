@@ -52,6 +52,10 @@ const onTop = (name: string) => slider(name).classList.contains('top');
 const saved = (settings: Settings) => ({ settings });
 const storedSettings = async () => (await fakeBrowser.storage.sync.get('settings')).settings;
 const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
+const info = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: `About ${name}` });
+const expanded = (name: string) => info(name).getAttribute('aria-expanded');
+const explanation = (name: string) => document.getElementById(info(name).getAttribute('aria-controls')!)!;
+const openExplanations = () => document.querySelectorAll('.help:not([hidden])');
 
 test('a switch persists immediately', async () => {
   const set = await renderPopup();
@@ -815,4 +819,68 @@ test('the access banner stays hidden while access is being checked', async () =>
 
   expect(contains).toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Grant access to Amazon' })).toBeNull();
+});
+
+test.each([
+  ['Cutoffs', 'For each search, Sifter starts at "Aim for"'],
+  ['Target results', "Sifter sets each search's cutoffs"],
+  ['Minimum results', 'If fewer results than this pass'],
+  ['Sort by score', 'Orders results by score'],
+])('the %s info button toggles the explanation it controls', async (name, text) => {
+  await renderPopup();
+
+  expect(info(name).getAttribute('aria-controls')).toMatch(/-help$/);
+  expect(explanation(name).textContent).toContain(text);
+  expect(expanded(name)).toBe('false');
+  expect(explanation(name).hidden).toBe(true);
+
+  fireEvent.click(info(name));
+  expect(expanded(name)).toBe('true');
+  expect(explanation(name).hidden).toBe(false);
+
+  fireEvent.click(info(name));
+  expect(expanded(name)).toBe('false');
+  expect(explanation(name).hidden).toBe(true);
+});
+
+test('opening an explanation closes the one that was open', async () => {
+  await renderPopup();
+
+  fireEvent.click(info('Cutoffs'));
+  fireEvent.click(info('Target results'));
+  expect(expanded('Cutoffs')).toBe('false');
+  expect(expanded('Target results')).toBe('true');
+  expect([...openExplanations()]).toEqual([explanation('Target results')]);
+
+  fireEvent.click(info('Sort by score'));
+  expect(expanded('Target results')).toBe('false');
+  expect(expanded('Sort by score')).toBe('true');
+  expect([...openExplanations()]).toEqual([explanation('Sort by score')]);
+});
+
+test('explanations start closed each time the popup opens', async () => {
+  await renderPopup();
+  fireEvent.click(info('Minimum results'));
+  cleanup();
+
+  await renderPopup();
+
+  expect(expanded('Minimum results')).toBe('false');
+  expect(openExplanations()).toHaveLength(0);
+});
+
+test('an info button sits between its label and control and leaves the control alone', async () => {
+  const set = await renderPopup();
+  const label = screen.getByText('Sort by score');
+  const button = info('Sort by score');
+
+  expect(label.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(button.compareDocumentPosition(toggle('Sort by score')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  fireEvent.click(button);
+  expect(toggle('Sort by score').checked).toBe(false);
+  expect(set).not.toHaveBeenCalled();
+
+  fireEvent.click(label);
+  expect(toggle('Sort by score').checked).toBe(true);
 });

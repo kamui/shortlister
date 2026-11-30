@@ -57,8 +57,8 @@
   "popup_ratings_max": {
     "message": "Ratings: aim for"
   },
-  "popup_thresholds_note": {
-    "message": "Sifter starts at the aim and relaxes toward \"At least\" when a search has few strong results."
+  "popup_thresholds_help": {
+    "message": "For each search, Sifter starts at \"Aim for\" and relaxes toward \"At least\" until about the target number of results pass."
   },
   "popup_results": {
     "message": "Results"
@@ -68,6 +68,12 @@
   },
   "popup_minResults": {
     "message": "Minimum results"
+  },
+  "popup_targetResults_help": {
+    "message": "Sifter sets each search's cutoffs so about this many results pass. It never aims for more than half the rated results on a page."
+  },
+  "popup_minResults_help": {
+    "message": "If fewer results than this pass, Sifter adds back the best of the hidden ones and marks them \"Best available\". Set it to 0 to never add any back."
   },
   "popup_breakdown": {
     "message": "Rating breakdown"
@@ -106,6 +112,13 @@
   },
   "popup_sortByScore": {
     "message": "Sort by score"
+  },
+  "popup_sortByScore_help": {
+    "message": "Orders results by score, which weights a star rating less when few people rated it. 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000."
+  },
+  "popup_help": {
+    "message": "About $1",
+    "description": "The label of a button that shows an explanation of the setting named by $1."
   },
   "popup_reset": {
     "message": "Reset to defaults"

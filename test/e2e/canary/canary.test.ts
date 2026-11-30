@@ -7,6 +7,7 @@ import {
   isBlockStatus,
   judgePage,
   runWarnings,
+  verdictOf,
   type Attempt,
   type CheckName,
   type Outcome,
@@ -156,6 +157,39 @@ function page(outcome: Outcome, search: string, store: PageResult['store'] = 'co
 const PASSING = [page('pass', 'com-grid'), page('pass', 'com-list', 'com', 'list'), page('pass', 'co.jp', 'co.jp')];
 const FAILING = [page('fail', 'com-grid'), ...PASSING.slice(1)];
 const UNCHECKED = [page('blocked', 'com-grid'), page('error', 'com-list'), page('pass', 'co.jp', 'co.jp')];
+
+describe('verdictOf', () => {
+  test('both amazon.com searches checked in different browsers pass, with every other store blocked', () => {
+    const pages = [
+      page('pass', 'com-grid'),
+      { ...page('blocked', 'com-list'), browser: 'chrome' as const },
+      { ...page('pass', 'com-list', 'com', 'list'), browser: 'firefox' as const },
+      page('blocked', 'co.uk', 'co.uk'),
+      page('blocked', 'co.jp', 'co.jp'),
+    ];
+    expect(verdictOf(pages)).toBe('pass');
+  });
+
+  test('other stores cannot stand in for an unchecked amazon.com search', () => {
+    const pages = [
+      page('pass', 'com-grid'),
+      page('blocked', 'com-list'),
+      page('pass', 'co.uk', 'co.uk'),
+      page('pass', 'de', 'de'),
+      page('pass', 'co.jp', 'co.jp'),
+    ];
+    expect(verdictOf(pages)).toBe('inconclusive');
+  });
+
+  test('a page that fails in one browser fails the run even when the other browser passed it', () => {
+    const pages = [
+      page('pass', 'com-grid'),
+      page('pass', 'com-list', 'com', 'list'),
+      { ...page('fail', 'com-grid'), browser: 'firefox' as const },
+    ];
+    expect(verdictOf(pages)).toBe('fail');
+  });
+});
 
 const issue = (number: number, target: Target, kind: 'markup' | 'blocked'): OpenIssue => ({
   number,

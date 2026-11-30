@@ -32,7 +32,7 @@ export const SEARCHES: Search[] = [
     query: 'mystery novels',
     params: '&i=stripbooks',
     lang: 'en-US',
-    browsers: ['chrome'],
+    browsers: ['chrome', 'firefox'],
   },
   {
     id: 'co.uk',
@@ -63,8 +63,8 @@ export const SEARCHES: Search[] = [
   },
 ];
 
-/** A run is conclusive only when this many distinct searches were checked. */
-export const MIN_SEARCHES_CHECKED = 3;
+/** A run is conclusive only when every amazon.com search was checked, in either browser. */
+export const REQUIRED_SEARCHES = SEARCHES.filter((search) => search.store === 'com').map((search) => search.id);
 
 export const MIN_CARDS = 10;
 /**
@@ -78,7 +78,7 @@ export const POPOVER_SAMPLES = 3;
 export const MIN_RESULTS = 3;
 
 // Load limits toward Amazon: one first load per page, at most one retry each, spaced out.
-export const MAX_FIRST_LOADS = 6;
+export const MAX_FIRST_LOADS = 7;
 export const LOAD_SPACING_MS = 10_000;
 export const RETRY_DELAY_MS = 60_000;
 export const POPOVER_SPACING_MS = 1_500;

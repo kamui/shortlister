@@ -1,6 +1,6 @@
 import type { BrowserName } from '../harness';
 import type { Simulation } from '../server';
-import { MIN_SEARCHES_CHECKED, SEARCHES, type Store } from './searches';
+import { REQUIRED_SEARCHES, SEARCHES, type Store } from './searches';
 
 export type Target = 'live' | 'fixtures';
 
@@ -97,10 +97,8 @@ export function judgePage(first: Attempt, second?: Attempt): PageJudgement | 're
 
 export function verdictOf(pages: PageResult[]): Verdict {
   if (pages.some((page) => page.outcome === 'fail')) return 'fail';
-  const checked = pages.filter((page) => page.outcome === 'pass');
-  const searches = new Set(checked.map((page) => page.search));
-  const com = checked.some((page) => page.store === 'com');
-  return com && searches.size >= MIN_SEARCHES_CHECKED ? 'pass' : 'inconclusive';
+  const checked = new Set(pages.filter((page) => page.outcome === 'pass').map((page) => page.search));
+  return REQUIRED_SEARCHES.every((search) => checked.has(search)) ? 'pass' : 'inconclusive';
 }
 
 /** Run-level warnings; page warnings are in each attempt. */

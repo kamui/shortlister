@@ -147,7 +147,7 @@ export function decide(s: Situation): Decision {
     const body = `[Run](${s.runUrl}) makes ${streak} inconclusive runs in a row. Too few pages were checked to reach a verdict: ${checked}.${drillNote}`;
     const advice =
       blockedPages > 0 && blockedPages >= errors
-        ? '\n\nThe canary needs at least one amazon.com page and 3 of its 5 searches checked. Consider a self-hosted runner, or run `bun run canary` locally on a schedule (see the README).'
+        ? '\n\nThe canary needs both amazon.com searches checked, in either browser. Consider a self-hosted runner, or run `bun run canary` locally on a schedule (see the README).'
         : '\n\nMost pages were not blocked by Amazon, so the canary itself looks broken. Check the job logs.';
     writes.push(
       blocked

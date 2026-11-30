@@ -17,8 +17,8 @@ On the search results pages of the [Amazon stores it supports](https://github.co
 ## What Sifter stores
 
 - **Your settings**, in the browser's sync storage, until you change them. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Sifter.
-- **Star breakdowns**, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ reviews, and the time checked. These are kept in local extension storage and used for 24 hours. Older entries are deleted when Sifter first checks a breakdown on a later page load, which also trims the list to about 2,000 entries.
-- **If Amazon limits requests:** the time until which breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Sifter.
+- **Rating breakdowns**, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ reviews, and the time checked. These are kept in local extension storage and used for 24 hours. Older entries are deleted when Sifter first checks a rating breakdown on a later page load, which also trims the list to about 2,000 entries.
+- **If Amazon limits requests:** the time until which rating breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Sifter.
 - **For each search in a tab:** the star and rating thresholds in use, the settings they came from, and whether you paused Sifter. These are filed under the search page's address, which includes your search words, in the tab's session storage for that Amazon site, until your browser ends the tab's session, usually when you close the tab.
 
 Session storage belongs to the Amazon site, so scripts on Amazon's pages in that tab could read those entries. They can also see the bar, labels and other changes Sifter makes to the page.

@@ -6,7 +6,7 @@ export interface CardData {
   popoverUrl: string | null;
 }
 
-const RESULT_CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
+const RESULT_CARD = '[data-component-type="s-search-result-x"][data-asin]:not([data-asin=""])';
 const DIGIT = /\p{Nd}/u;
 // Visible count text is often abbreviated ("(92.2K)", "(1.5万)"), so it's only trusted when it is a bare number.
 const PLAIN_COUNT = /^\(?[\p{Nd},.'\u0020\u00a0\u202f\u066c]+\)?$/u;

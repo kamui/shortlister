@@ -207,7 +207,7 @@ export async function changeSettingInPopup(
   const control = await popup.waitForFunction(
     (name) =>
       [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(
-        (input) => (input.getAttribute('aria-label') ?? input.closest('label')?.textContent)?.trim() === name,
+        (input) => (input.getAttribute('aria-label') ?? input.labels?.[0]?.textContent)?.trim() === name,
       ) ?? null,
     { timeout: WAIT_MS, polling: 50 },
     switchName,

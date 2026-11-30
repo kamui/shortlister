@@ -41,6 +41,7 @@ interface Result {
   details?: Record<string, unknown>;
   error?: string;
   log?: string[];
+  launchRetries?: number;
 }
 
 mkdirSync(join(OUT, 'screenshots'), { recursive: true });
@@ -87,11 +88,16 @@ for (const scenario of SCENARIOS) {
     results.push({ ...base, status: 'failed', ms: performance.now() - started, details, error: message, log });
     await screenshots(sessions, scenario.id);
   } finally {
+    const retries = sessions.reduce((total, session) => total + session.launchRetries, 0);
+    if (retries > 0) results.at(-1)!.launchRetries = retries;
     clearTimeout(timer);
     await Promise.all(sessions.map(close));
   }
   const last = results.at(-1)!;
-  console.log(`${last.status === 'passed' ? '✓' : '✗'} ${scenario.id}. ${scenario.name} (${Math.round(last.ms)} ms)`);
+  const retried = last.launchRetries ? ', browser launch retried' : '';
+  console.log(
+    `${last.status === 'passed' ? '✓' : '✗'} ${scenario.id}. ${scenario.name} (${Math.round(last.ms)} ms${retried})`,
+  );
   if (last.error) console.log(indent([last.error, ...(last.log ?? [])].join('\n')));
 }
 server.stop();
@@ -119,7 +125,10 @@ const summary = [
   '',
   '| # | Scenario | Status | Time |',
   '|---|---|---|---|',
-  ...results.map((r) => `| ${r.id} | ${r.name} | ${r.status} | ${r.ms ? `${(r.ms / 1000).toFixed(1)} s` : ''} |`),
+  ...results.map(
+    (r) =>
+      `| ${r.id} | ${r.name} | ${r.status}${r.launchRetries ? ' (browser launch retried)' : ''} | ${r.ms ? `${(r.ms / 1000).toFixed(1)} s` : ''} |`,
+  ),
   '',
 ];
 const perf = results.find((r) => r.id === 10 && r.details?.runMedianMs !== undefined);

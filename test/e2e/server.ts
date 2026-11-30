@@ -79,6 +79,7 @@ export function startFixtureServer(): FixtureServer {
         if (state.popoverStatus !== 200) return new Response('Service Unavailable', { status: state.popoverStatus });
         return html(popoverHtml(asin));
       }
+      if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
       const fixture = url.pathname === '/s' ? fixtureFor(url) : null;
       if (!fixture) return new Response('Not found', { status: 404 });
       const token = crypto.randomUUID();

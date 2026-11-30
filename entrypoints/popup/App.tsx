@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
@@ -219,12 +219,61 @@ function PercentRule(props: {
   );
 }
 
+type Explainers = { isOpen(id: string): boolean; toggle(id: string): void };
+
+/** `id` names the setting's `popup_{id}` label and `popup_{id}_help` explanation messages. */
+type Explained = { id: string; explainers: Explainers };
+
+function InfoButton(props: Explained) {
+  return (
+    <button
+      type="button"
+      class="info"
+      aria-expanded={props.explainers.isOpen(props.id)}
+      aria-controls={`${props.id}-help`}
+      aria-label={t('popup_help', t(`popup_${props.id}`))}
+      onClick={() => props.explainers.toggle(props.id)}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.75" />
+        <path d="M8 7.25v4M8 4.6v.1" />
+      </svg>
+    </button>
+  );
+}
+
+function Help(props: Explained) {
+  return (
+    <p class="help" id={`${props.id}-help`} hidden={!props.explainers.isOpen(props.id)}>
+      {t(`popup_${props.id}_help`)}
+    </p>
+  );
+}
+
+function HelpRow(props: Explained & { children: JSX.Element }) {
+  return (
+    <div class="row helped">
+      <span class="label">
+        <label for={props.id}>{t(`popup_${props.id}`)}</label>
+        <InfoButton id={props.id} explainers={props.explainers} />
+      </span>
+      {props.children}
+      <Help id={props.id} explainers={props.explainers} />
+    </div>
+  );
+}
+
 export function App() {
   const { settings, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
   const stars = (value: number) => t('popup_stars_value', starFormat.format(value));
+  const [explained, setExplained] = createSignal<string>();
+  const explainers: Explainers = {
+    isOpen: (id) => explained() === id,
+    toggle: (id) => setExplained(explained() === id ? undefined : id),
+  };
 
   const edit = (apply: (value: number) => void) => (value: number, done: boolean) => {
     apply(value);
@@ -265,7 +314,11 @@ export function App() {
       </Show>
 
       <Show when={loaded()}>
-        <h2>{t('popup_thresholds')}</h2>
+        <div class="heading">
+          <h2>{t('popup_thresholds')}</h2>
+          <InfoButton id="thresholds" explainers={explainers} />
+        </div>
+        <Help id="thresholds" explainers={explainers} />
         <div class="card">
           <RangeSlider
             label={t('popup_stars')}
@@ -294,28 +347,22 @@ export function App() {
 
         <h2>{t('popup_results')}</h2>
         <div class="card">
-          <div class="row">
-            <label class="label" for="targetResults">
-              {t('popup_targetResults')}
-            </label>
+          <HelpRow id="targetResults" explainers={explainers}>
             <NumberField
               id="targetResults"
               value={settings.targetResults}
               limits={LIMITS.targetResults}
               onValue={edit((value) => setSettings('targetResults', value))}
             />
-          </div>
-          <div class="row">
-            <label class="label" for="minResults">
-              {t('popup_minResults')}
-            </label>
+          </HelpRow>
+          <HelpRow id="minResults" explainers={explainers}>
             <NumberField
               id="minResults"
               value={settings.minResults}
               limits={LIMITS.minResults}
               onValue={edit((value) => setSettings('minResults', value))}
             />
-          </div>
+          </HelpRow>
         </div>
 
         <h2>{t('popup_breakdown')}</h2>
@@ -356,10 +403,13 @@ export function App() {
             <span class="label">{t('popup_showUnrated')}</span>
             <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
           </label>
-          <label class="row">
-            <span class="label">{t('popup_sortByScore')}</span>
-            <Switch checked={settings.sortByScore} onChange={toggle((checked) => setSettings('sortByScore', checked))} />
-          </label>
+          <HelpRow id="sortByScore" explainers={explainers}>
+            <Switch
+              id="sortByScore"
+              checked={settings.sortByScore}
+              onChange={toggle((checked) => setSettings('sortByScore', checked))}
+            />
+          </HelpRow>
         </div>
 
         <div class="reset">

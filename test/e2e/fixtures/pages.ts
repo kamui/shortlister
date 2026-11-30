@@ -30,7 +30,7 @@ interface Widget {
   sponsored: boolean;
 }
 
-type Locale = 'en' | 'ja' | 'ar';
+type Locale = 'en' | 'de' | 'ja' | 'ar';
 
 export interface Fixture {
   host: string;
@@ -45,7 +45,13 @@ export interface Fixture {
   throwFlag?: boolean;
 }
 
-export const HOSTS = ['www.amazon.com', 'www.amazon.co.jp', 'www.amazon.sa'] as const;
+export const HOSTS = [
+  'www.amazon.com',
+  'www.amazon.co.uk',
+  'www.amazon.de',
+  'www.amazon.co.jp',
+  'www.amazon.sa',
+] as const;
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const arabic = (text: string) =>
@@ -60,6 +66,12 @@ const LABELS: Record<
   { rating(stars: number): string; count(ratings: number): string; lang: string; dir: string }
 > = {
   en: { rating: (s) => `${s} out of 5 stars`, count: (n) => `${grouped(n)} ratings`, lang: 'en-us', dir: 'ltr' },
+  de: {
+    rating: (s) => `${String(s).replace('.', ',')} von 5 Sternen`,
+    count: (n) => `${n.toLocaleString('de-DE')} Sternebewertungen`,
+    lang: 'de-de',
+    dir: 'ltr',
+  },
   ja: { rating: (s) => `5つ星のうち${s}`, count: (n) => `${grouped(n)} レーティング`, lang: 'ja-jp', dir: 'ltr' },
   ar: {
     rating: (s) => `${arabic(String(s))} من ${arabic('5')} نجوم`,

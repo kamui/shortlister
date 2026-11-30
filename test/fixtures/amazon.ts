@@ -122,6 +122,13 @@ export const CAPTCHA_FORM_PAGE = `<!doctype html><html><body>
   <form method="get" action="/errors/validateCaptcha" name=""><input type="hidden" name="amzn" value="x"><input id="captchacharacters" name="field-keywords" type="text"></form>
 </body></html>`;
 
+/** Amazon's "Continue shopping" interstitial: HTTP 200, the full nav bar, and no captcha markers. */
+export const CHECKPOINT_PAGE = `<!doctype html><html><head><title>Amazon.com</title></head><body>
+  <header id="navbar-main"><div id="nav-logo"><a href="/" aria-label="Amazon">Amazon</a></div><form id="nav-search-bar-form" action="/s"><input id="twotabsearchtextbox" name="k" type="text"></form></header>
+  <div class="a-section a-text-center"><h4>Click the button below to continue shopping</h4>
+  <form method="post" action="/checkpoint/continue"><span class="a-button a-button-primary"><button type="submit" class="a-button-text">Continue shopping</button></span></form></div>
+</body></html>`;
+
 export const CAPTCHA_IMAGE_PAGE = `<!doctype html><html><body>
   <div class="a-row a-text-center"><img src="https://images-na.ssl-images-amazon.com/captcha/abcdefg/Captcha_xyz.jpg"></div>
 </body></html>`;

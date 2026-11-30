@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import puppeteer, { type Browser, type ElementHandle, type LaunchOptions, type Page } from 'puppeteer-core';
 import { DEFAULT_SETTINGS, type Settings } from '../../lib/settings-model';
 import { HOSTS } from './fixtures/pages';
@@ -40,48 +43,79 @@ export async function close({ browser }: Session): Promise<void> {
   await Promise.race([closed, timeout]);
 }
 
+export interface LaunchSettings {
+  headless?: boolean;
+  /** A BCP 47 tag; it sets the browser's UI language and Accept-Language. */
+  lang?: string;
+}
+
+/** Launches a fresh profile with the extension installed. With a fixture server, Amazon's hosts resolve to it. */
 export async function launch(
   name: BrowserName,
   executable: string,
   extensionDir: string,
-  { port, spki }: Pick<FixtureServer, 'port' | 'spki'>,
+  route: Pick<FixtureServer, 'port' | 'spki'> | null,
+  { headless = true, lang = 'en-US' }: LaunchSettings = {},
 ): Promise<Session> {
+  const acceptLanguages = lang.includes('-') ? `${lang},${lang.split('-')[0]}` : lang;
   const common: LaunchOptions = {
     executablePath: executable,
-    headless: true,
+    headless,
     enableExtensions: true,
     defaultViewport: VIEWPORT,
     // Edge's first launches on a fresh runner have taken over 30 s; the scenario timeout still bounds a real hang.
     protocolTimeout: 90_000,
   };
-  const options: LaunchOptions =
-    name === 'firefox'
-      ? {
-          ...common,
-          browser: 'firefox',
-          acceptInsecureCerts: true,
-          extraPrefsFirefox: {
-            'network.dns.localDomains': HOSTS.join(','),
-            'network.dns.disableIPv6': true,
-            'network.socket.forcePort': `443=${port}`,
-            // MV3 host permissions are opt-in in Firefox unless this grants them at install.
-            'extensions.originControls.grantByDefault': true,
-            'intl.locale.requested': 'en-US',
-          },
-        }
-      : {
-          ...common,
-          browser: 'chrome',
-          // CDP's Extensions.loadUnpacked needs the pipe transport.
-          pipe: true,
-          // Trusting only the fixture certificate's key avoids `acceptInsecureCerts`, whose per-target CDP call can hang on extension pages.
-          args: [
-            `--host-resolver-rules=${HOSTS.map((host) => `MAP ${host} 127.0.0.1:${port}`).join(',')}`,
-            `--ignore-certificate-errors-spki-list=${spki}`,
-            '--lang=en-US',
-          ],
-        };
+  let profile: string | undefined;
+  let options: LaunchOptions;
+  if (name === 'firefox') {
+    options = {
+      ...common,
+      browser: 'firefox',
+      acceptInsecureCerts: route !== null,
+      extraPrefsFirefox: {
+        ...(route && {
+          'network.dns.localDomains': HOSTS.join(','),
+          'network.dns.disableIPv6': true,
+          'network.socket.forcePort': `443=${route.port}`,
+        }),
+        // MV3 host permissions are opt-in in Firefox unless this grants them at install.
+        'extensions.originControls.grantByDefault': true,
+        'intl.locale.requested': lang,
+        'intl.accept_languages': acceptLanguages,
+      },
+    };
+  } else {
+    // Chrome takes Accept-Language from the profile, not from --lang.
+    profile = mkdtempSync(join(tmpdir(), 'sifter-profile-'));
+    mkdirSync(join(profile, 'Default'));
+    writeFileSync(
+      join(profile, 'Default', 'Preferences'),
+      JSON.stringify({ intl: { accept_languages: acceptLanguages } }),
+    );
+    options = {
+      ...common,
+      browser: 'chrome',
+      userDataDir: profile,
+      // CDP's Extensions.loadUnpacked needs the pipe transport.
+      pipe: true,
+      // Trusting only the fixture certificate's key avoids `acceptInsecureCerts`, whose per-target CDP call can hang on extension pages.
+      args: [
+        ...(route
+          ? [
+              `--host-resolver-rules=${HOSTS.map((host) => `MAP ${host} 127.0.0.1:${route.port}`).join(',')}`,
+              `--ignore-certificate-errors-spki-list=${route.spki}`,
+            ]
+          : []),
+        `--lang=${lang}`,
+      ],
+    };
+  }
   const browser = await puppeteer.launch(options);
+  if (profile) {
+    const dir = profile;
+    browser.process()?.once('exit', () => rmSync(dir, { recursive: true, force: true }));
+  }
   try {
     const extensionId = await browser.installExtension(extensionDir);
     const page = (await browser.pages())[0] ?? (await browser.newPage());

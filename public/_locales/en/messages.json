@@ -18,7 +18,7 @@
     "message": "Grant access to Amazon"
   },
   "popup_thresholds": {
-    "message": "Minimums"
+    "message": "Cutoffs"
   },
   "popup_cutoffs": {
     "message": "At least $1, aims for $2",

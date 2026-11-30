@@ -150,5 +150,38 @@
   },
   "bar_unreadable": {
     "message": "Couldn't read this page's ratings, so nothing is filtered"
+  },
+  "card_best_available": {
+    "message": "Best available",
+    "description": "Badge on a result added to reach the minimum number of results."
+  },
+  "card_not_checked": {
+    "message": "Not checked",
+    "description": "Marker on a result whose 5★/1★ breakdown couldn't be checked."
+  },
+  "card_hidden_stars": {
+    "message": "$1★, under $2★",
+    "description": "Why a result is hidden: its star rating, then the threshold."
+  },
+  "card_hidden_ratings": {
+    "message": "$1 ratings, under $2",
+    "description": "Why a result is hidden: its number of ratings, then the threshold."
+  },
+  "card_hidden_five_star": {
+    "message": "$1% 5★, under $2%",
+    "description": "Why a result is hidden: its share of 5★ reviews, then the threshold."
+  },
+  "card_hidden_one_star": {
+    "message": "$1% 1★, over $2%",
+    "description": "Why a result is hidden: its share of 1★ reviews, then the threshold."
+  },
+  "card_hidden_sponsored": {
+    "message": "Sponsored"
+  },
+  "card_hidden_unrated": {
+    "message": "No ratings yet"
+  },
+  "card_hidden_unreadable": {
+    "message": "Couldn't read rating"
   }
 }

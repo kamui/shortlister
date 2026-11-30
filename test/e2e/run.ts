@@ -124,8 +124,10 @@ const perf = results.find((r) => r.id === 10 && r.details?.runMedianMs !== undef
 if (perf) {
   summary.push('**Performance** (60 cards, 20 loads)', '', '| Metric | Value | Budget |', '|---|---|---|');
   const d = perf.details as Record<string, number | number[]>;
+  const scale = d.runMedianBudgetScale as number;
+  const scaled = (ms: number) => (scale === 1 ? `≤ ${ms} ms` : `≤ ${ms * scale} ms (${ms} ms × ${scale} CI scale)`);
   summary.push(
-    `| parse + sift + apply, median | ${d.runMedianMs} ms | ≤ 5 ms |`,
+    `| parse + sift + apply, median | ${d.runMedianMs} ms | ${scaled(5)} |`,
     `| parse + sift + apply, p95 | ${d.runP95Ms} ms | ≤ 15 ms |`,
     `| parse + sift + apply, max | ${d.runMaxMs} ms | |`,
     `| first apply after DOMContentLoaded, median | ${d.firstApplyMedianMs} ms | |`,

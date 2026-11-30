@@ -1,0 +1,121 @@
+name: Canary
+
+on:
+  schedule:
+    - cron: '17 14 * * 1'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Live Amazon, or the e2e fixture server
+        type: choice
+        options: [live, fixtures]
+        default: live
+      simulate:
+        description: A drill the fixture server serves; needs target fixtures
+        type: choice
+        options: [none, fail, blocked]
+        default: none
+      stores:
+        description: Comma-separated stores
+        type: string
+        default: com,co.uk,de,co.jp
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+env:
+  CANARY_TARGET: ${{ inputs.target || 'live' }}
+  CANARY_SIMULATE: ${{ inputs.simulate || 'none' }}
+  CANARY_STORES: ${{ inputs.stores || 'com,co.uk,de,co.jp' }}
+
+jobs:
+  browser:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      # The canary checks the build that ships, not the e2e build.
+      - run: bun run build ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
+      # Headed, because headless Chrome names itself in its user agent.
+      - id: canary
+        run: >-
+          xvfb-run -a bun run canary --browser ${{ matrix.browser }} --headed
+          --target "$CANARY_TARGET" --simulate "$CANARY_SIMULATE" --stores "$CANARY_STORES"
+        timeout-minutes: 17
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary-report-${{ matrix.browser }}
+          path: .canary/report-${{ matrix.browser }}.json
+          include-hidden-files: true
+          retention-days: 1
+      - if: always() && steps.canary.outputs.debug != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary-${{ matrix.browser }}
+          path: |
+            .canary/screenshots/
+            .canary/cards/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    outputs:
+      verdict: ${{ steps.report.outputs.verdict }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: canary-report-*
+          path: .canary
+          merge-multiple: true
+      - id: report
+        run: bun test/e2e/canary/report.ts .canary
+        env:
+          CANARY_BROWSER_JOBS: ${{ needs.browser.result }}
+      - if: steps.report.outputs.verdict == 'fail'
+        run: exit 1
+      # GitHub disables scheduled workflows after 60 days without repository activity.
+      - if: always()
+        run: gh workflow enable canary.yml
+
+  # Runs only on a pass or fail verdict, so a skipped run of this job marks an inconclusive run for the blocked streak.
+  conclusive:
+    needs: report
+    if: always() && (needs.report.outputs.verdict == 'pass' || needs.report.outputs.verdict == 'fail')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Verdict ${{ needs.report.outputs.verdict }}"

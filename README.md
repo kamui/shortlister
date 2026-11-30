@@ -23,6 +23,23 @@ bun run compile  # type-check
 bun run test     # unit tests
 ```
 
+## Live Amazon canary
+
+A scheduled workflow, `.github/workflows/canary.yml`, loads the built extension on live Amazon searches every Monday. It opens a `canary` issue when Amazon's markup stops parsing. When Amazon blocks GitHub's runners three runs in a row, it opens a `canary-blocked` issue instead.
+
+If GitHub's runners are blocked, run the same checks from your own machine:
+
+```sh
+bun run build                  # the canary loads .output/chrome-mv3
+bun run canary                 # Chrome, headless, every store
+bun run canary --headed        # in a visible window
+bun run canary --stores com,co.jp
+bun run build:firefox && bun run canary --browser firefox
+bun run canary --target fixtures --simulate fail   # a drill against the e2e fixture server
+```
+
+It prints a table of each store's checks and a verdict, and exits with 1 when a page fails. Reports, screenshots and the HTML of cards that didn't parse go to `.canary/`; `--screenshots <dir>` writes the screenshots somewhere else. A run loads each search page once, retries a page at most once, and waits at least 10 s between loads, so it takes a few minutes.
+
 ## Build
 
 ```sh

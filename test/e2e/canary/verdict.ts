@@ -1,0 +1,155 @@
+import type { BrowserName } from '../harness';
+import type { Simulation } from '../server';
+import { MIN_SEARCHES_CHECKED, SEARCHES, type Store } from './searches';
+
+export type Target = 'live' | 'fixtures';
+export type Outcome = 'pass' | 'fail' | 'blocked';
+export type Verdict = 'pass' | 'fail' | 'inconclusive';
+
+export const CHECKS = ['page', 'cards', 'rated', 'popoverUrl', 'popover', 'bar', 'states', 'shown', 'pause'] as const;
+export type CheckName = (typeof CHECKS)[number];
+
+export interface Check {
+  name: CheckName;
+  ok: boolean;
+  detail: string;
+}
+
+export interface Metrics {
+  cards: number;
+  ratedPct: number;
+  popoverPct: number;
+  sponsoredCards: number;
+  sponsoredWidgets: number;
+  layout: string;
+}
+
+export interface Attempt {
+  status: number | null;
+  kind: 'results' | 'blocked' | 'other' | 'error';
+  checks: Check[];
+  metrics: Metrics | null;
+  warnings: string[];
+}
+
+export interface PageResult {
+  browser: BrowserName;
+  search: string;
+  store: Store;
+  query: string;
+  url: string;
+  outcome: Outcome;
+  /** The checks that failed on both loads. */
+  failed: CheckName[];
+  attempts: Attempt[];
+  note?: string;
+}
+
+export interface Report {
+  browser: BrowserName;
+  version: string;
+  target: Target;
+  simulate: Simulation;
+  pages: PageResult[];
+}
+
+export function decide(pages: PageResult[]): Verdict {
+  if (pages.some((page) => page.outcome === 'fail')) return 'fail';
+  const checked = pages.filter((page) => page.outcome === 'pass');
+  const searches = new Set(checked.map((page) => page.search));
+  const com = checked.some((page) => page.store === 'com');
+  return com && searches.size >= MIN_SEARCHES_CHECKED ? 'pass' : 'inconclusive';
+}
+
+/** Run-level warnings; page warnings are in each attempt. */
+export function runWarnings(pages: PageResult[]): string[] {
+  const measured = pages.flatMap((page) => page.attempts.flatMap((attempt) => attempt.metrics ?? []));
+  const sponsored = measured.reduce((sum, m) => sum + m.sponsoredCards + m.sponsoredWidgets, 0);
+  return measured.length > 0 && sponsored === 0
+    ? ['No sponsored cards or widgets on any page; ads may not render for automation.']
+    : [];
+}
+
+const ICON: Record<Outcome, string> = { pass: '✅ pass', fail: '❌ fail', blocked: '⛔ blocked' };
+const pct = (value: number) => `${Math.round(value)}%`;
+
+/** The last load decides each cell: it is the one the page's outcome rests on. */
+export function summaryTable(pages: PageResult[]): string {
+  const header = ['Browser', 'Store', 'Query', 'Outcome', ...CHECKS, 'Sponsored', 'Layout', 'Loads'];
+  const rows = pages.map((page) => {
+    const last = page.attempts.at(-1);
+    const byName = new Map(last?.checks.map((check) => [check.name, check]));
+    const cells = CHECKS.map((name) => {
+      const check = byName.get(name);
+      if (!check) return '–';
+      const mark = check.ok ? '✅' : page.failed.includes(name) ? '❌' : '⚠️';
+      return `${mark} ${check.detail}`.trim();
+    });
+    const m = last?.metrics;
+    return [
+      page.browser,
+      page.store,
+      `\`${page.query}\``,
+      ICON[page.outcome],
+      ...cells,
+      m ? `${m.sponsoredCards} cards, ${m.sponsoredWidgets} widgets` : '–',
+      m ? (last!.warnings.some((w) => w.startsWith('layout')) ? `⚠️ ${m.layout}` : m.layout) : '–',
+      page.attempts.map((attempt) => attempt.status ?? attempt.kind).join(' → '),
+    ];
+  });
+  const line = (cells: string[]) => `| ${cells.map((cell) => cell.replaceAll('|', '\\|')).join(' | ')} |`;
+  return [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
+}
+
+export function summary(reports: Report[], verdict: Verdict, runUrl?: string): string {
+  const pages = reports.flatMap((report) => report.pages);
+  const first = reports[0];
+  const notes = pages.flatMap((page) => [
+    ...(page.note ? [`${page.browser} ${page.store} \`${page.query}\`: ${page.note}`] : []),
+    ...page.attempts.flatMap((attempt, i) =>
+      attempt.warnings.map((w) => `${page.browser} ${page.store} \`${page.query}\` load ${i + 1}: ${w}`),
+    ),
+  ]);
+  return [
+    `### Canary: ${verdict}`,
+    '',
+    first ? `Target: ${first.target}${first.simulate === 'none' ? '' : ` (simulate: ${first.simulate})`}` : '',
+    ...reports.map((report) => `- ${report.browser}: ${report.version}`),
+    runUrl ? `\n[Run](${runUrl})` : '',
+    '',
+    pages.length > 0 ? summaryTable(pages) : 'No pages were checked.',
+    '',
+    ...[...runWarnings(pages), ...notes].map((note) => `- ${note}`),
+    '',
+  ].join('\n');
+}
+
+/** The failure part of the markup-change issue: one section per failed page. */
+export function failureReport(pages: PageResult[], runUrl: string): string {
+  const failed = pages.filter((page) => page.outcome === 'fail');
+  return [
+    `[Run](${runUrl}) found ${failed.length} failing page${failed.length === 1 ? '' : 's'}.`,
+    '',
+    ...failed.flatMap((page) => {
+      const last = page.attempts.at(-1);
+      const m = last?.metrics;
+      const checks = last?.checks.filter((check) => page.failed.includes(check.name)) ?? [];
+      return [
+        `#### ${page.store}, \`${page.query}\` (${page.browser})`,
+        '',
+        `- URL: ${page.url}`,
+        ...(page.note ? [`- ${page.note}`] : []),
+        ...checks.map((check) => `- Failed check \`${check.name}\`: ${check.detail}`),
+        ...page.failed.filter((name) => !checks.some((c) => c.name === name)).map((name) => `- Failed check \`${name}\``),
+        m
+          ? `- Parse rates: ${pct(m.ratedPct)} of ${m.cards} cards have a rating and a count, ${pct(m.popoverPct)} have a popover URL`
+          : '- Parse rates: not measured',
+        '',
+      ];
+    }),
+  ].join('\n');
+}
+
+export function expectedSearches(stores: Store[], browser: BrowserName) {
+  return SEARCHES.filter((search) => stores.includes(search.store) && search.browsers.includes(browser));
+}

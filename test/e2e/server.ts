@@ -2,6 +2,8 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CAPTCHA_FORM_PAGE } from '../fixtures/amazon';
+import { canaryFixtureFor } from './fixtures/canary';
 import { fixtureFor, HOSTS, popoverHtml, renderFixture } from './fixtures/pages';
 
 export interface PopoverRequest {
@@ -23,6 +25,10 @@ export interface FixtureServer {
 }
 
 const SESSION_COOKIE = 'session-id';
+
+/** The canary's drills: `fail` serves results whose ratings and popovers no longer parse, `blocked` serves Amazon's bot page. */
+export const SIMULATIONS = ['none', 'fail', 'blocked'] as const;
+export type Simulation = (typeof SIMULATIONS)[number];
 
 /** Amazon's hosts are HSTS-preloaded, so the server needs TLS; the certificate lives only for this run. */
 function selfSignedCertificate(): { cert: string; key: string } {
@@ -58,7 +64,7 @@ function selfSignedCertificate(): { cert: string; key: string } {
   }
 }
 
-export function startFixtureServer(): FixtureServer {
+export function startFixtureServer({ simulate = 'none' }: { simulate?: Simulation } = {}): FixtureServer {
   const issued = new Set<string>();
   const state = { popovers: [] as PopoverRequest[], popoverStatus: 200 };
   const tls = selfSignedCertificate();
@@ -80,12 +86,18 @@ export function startFixtureServer(): FixtureServer {
         return html(popoverHtml(asin));
       }
       if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
-      const fixture = url.pathname === '/s' ? fixtureFor(url) : null;
+      if (url.pathname === '/s' && simulate === 'blocked') {
+        return new Response(CAPTCHA_FORM_PAGE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      }
+      const fixture = url.pathname === '/s' ? (fixtureFor(url) ?? canaryFixtureFor(url)) : null;
       if (!fixture) return new Response('Not found', { status: 404 });
+      let page = renderFixture(fixture, url.searchParams.get('k') ?? '');
+      // As if Amazon renamed the rating label and the popover trigger.
+      if (simulate === 'fail') page = page.replaceAll('a-icon-alt', 'a-icon-label').replaceAll('data-a-popover=', 'data-a-tooltip=');
       const token = crypto.randomUUID();
       issued.add(token);
       // Lax keeps the cookie off cross-site subresource requests, so it only arrives when the popover fetch counts as the page's own.
-      return html(renderFixture(fixture, url.searchParams.get('k') ?? ''), {
+      return html(page, {
         'set-cookie': `${SESSION_COOKIE}=${token}; Path=/; Secure; SameSite=Lax`,
       });
     },

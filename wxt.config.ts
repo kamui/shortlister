@@ -3,6 +3,7 @@ import { hostPermissions } from './lib/amazon-domains';
 
 export default defineConfig({
   imports: false,
+  modules: ['@wxt-dev/module-solid'],
   manifestVersion: 3,
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',

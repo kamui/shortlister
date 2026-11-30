@@ -4,5 +4,107 @@
   },
   "extDescription": {
     "message": "Hide weak and sponsored Amazon results, with thresholds that adapt to each search."
+  },
+  "popup_title": {
+    "message": "Sifter"
+  },
+  "popup_tagline": {
+    "message": "Smarter Amazon product filtering"
+  },
+  "popup_access_text": {
+    "message": "Sifter needs access to Amazon."
+  },
+  "popup_access_grant": {
+    "message": "Grant access to Amazon"
+  },
+  "popup_thresholds": {
+    "message": "Thresholds"
+  },
+  "popup_range": {
+    "message": "$1 – $2",
+    "description": "A slider readout: the lowest value, then the highest."
+  },
+  "popup_stars": {
+    "message": "Star rating"
+  },
+  "popup_stars_value": {
+    "message": "$1★",
+    "description": "A star rating in the readout, e.g. 4.4★."
+  },
+  "popup_stars_valuetext": {
+    "message": "$1 stars",
+    "description": "A star rating read out by screen readers."
+  },
+  "popup_stars_min": {
+    "message": "Lowest star rating"
+  },
+  "popup_stars_max": {
+    "message": "Highest star rating"
+  },
+  "popup_ratings": {
+    "message": "Number of ratings"
+  },
+  "popup_ratings_valuetext": {
+    "message": "$1 ratings",
+    "description": "A number of ratings read out by screen readers."
+  },
+  "popup_ratings_min": {
+    "message": "Lowest number of ratings"
+  },
+  "popup_ratings_max": {
+    "message": "Highest number of ratings"
+  },
+  "popup_thresholds_note": {
+    "message": "Each search gets thresholds within these ranges."
+  },
+  "popup_results": {
+    "message": "Results"
+  },
+  "popup_targetResults": {
+    "message": "Target results"
+  },
+  "popup_minResults": {
+    "message": "Minimum results"
+  },
+  "popup_breakdown": {
+    "message": "Rating breakdown"
+  },
+  "popup_fiveStar": {
+    "message": "5★ reviews at least"
+  },
+  "popup_fiveStar_rule": {
+    "message": "5★ reviews at least $1%",
+    "description": "$1 marks where the percentage field goes."
+  },
+  "popup_fiveStar_pct": {
+    "message": "Minimum 5★ percentage"
+  },
+  "popup_oneStar": {
+    "message": "1★ reviews at most"
+  },
+  "popup_oneStar_rule": {
+    "message": "1★ reviews at most $1%",
+    "description": "$1 marks where the percentage field goes."
+  },
+  "popup_oneStar_pct": {
+    "message": "Maximum 1★ percentage"
+  },
+  "popup_breakdown_note": {
+    "message": "Checks Amazon's rating popup for a few results."
+  },
+  "popup_display": {
+    "message": "Display"
+  },
+  "popup_hideSponsored": {
+    "message": "Hide sponsored results"
+  },
+  "popup_showUnrated": {
+    "message": "Show unrated results"
+  },
+  "popup_sortByScore": {
+    "message": "Sort by score"
+  },
+  "popup_reset": {
+    "message": "Reset to defaults"
   }
 }

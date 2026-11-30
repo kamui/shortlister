@@ -1,0 +1,191 @@
+# Store listing
+
+Text and answers for the Chrome Web Store, Microsoft Edge Add-ons and Firefox Add-ons (AMO). Edge takes the same zip as Chrome. See [Release](../README.md#release) for the packages.
+
+## Name
+
+> Sifter - Smarter Amazon Product Filtering
+
+41 characters. The limit is 75 for Chrome's [manifest `name`](https://developer.chrome.com/docs/extensions/reference/manifest/name), and 45 for AMO and Edge [according to MDN](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/name) (as of February 2024).
+
+If a store rejects it, use the [fallback title](#if-a-store-rejects-amazon-in-the-title).
+
+## Short description
+
+**Chrome Web Store and Edge Add-ons.** Both show the manifest description, `extDescription` in `public/_locales/en/messages.json`. Chrome limits it to [132 characters](https://developer.chrome.com/docs/extensions/reference/manifest/description); Edge [reads it from the manifest](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) and documents no separate limit. It is 82 characters:
+
+> Hide weak and sponsored Amazon results, with thresholds that adapt to each search.
+
+**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 222:
+
+> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and optional filters check the share of 5★ and 1★ reviews. Collects no data.
+
+## Long description
+
+Use it in all three stores. Edge requires [250 to 10,000 characters](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension); the [Chrome](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) and [AMO](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) listing guides state no limit.
+
+```text
+Sifter hides the weak and sponsored results on Amazon search pages, so the tried-and-true ones are easier to find.
+
+WHAT'S DIFFERENT
+
+• Thresholds that adapt to each search. A fixed rule such as "4.5 stars and 1,000 ratings" is too strict for a niche search and too loose for a popular one. Sifter chooses a star rating and a number of ratings for each search, within ranges you set: stricter when there are many strong results, more relaxed when there are few. They stay the same as you page through that search.
+
+• A guaranteed minimum. If fewer than 3 results pass, Sifter adds the best of the rest and marks them "Best available". You choose the minimum. It holds whenever the page has that many rated results to pick from; hidden sponsored results don't count.
+
+• Optional 5★ and 1★ filters. Ask for a minimum share of 5-star reviews, or limit the share of 1-star reviews. Both are off until you turn them on. A result Sifter can't check stays, marked "Not checked".
+
+• Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
+
+YOU STAY IN CONTROL
+
+• A bar above the results shows how many you're seeing and the thresholds in use.
+• "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
+• Pause Sifter for one search in one tab, or switch it off in the toolbar popup.
+• Set the rating ranges, the target and minimum number of results, whether unrated results show, and whether to sort by score. Changes apply right away.
+
+PRIVACY
+
+• Sifter collects no data. It has no account, no analytics and no servers of its own, and nothing is sent to its developer.
+• It reads the results on Amazon search pages to filter them, inside your browser.
+• Your settings are saved in your browser's sync storage.
+• Only when you turn on a 5★ or 1★ filter, Sifter requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the two percentages for 24 hours.
+
+WHERE IT WORKS
+
+• Search results pages on 23 Amazon stores, including amazon.com, amazon.ca, amazon.co.uk, amazon.de and amazon.co.jp.
+• Pages in any language. Sifter's own text is in English.
+• Desktop Chrome, Edge and Firefox 140 or later.
+
+Free and open source (MIT) by Jack Chu, with no ads and no affiliate links: https://github.com/kamui/sifter
+
+Sifter is not affiliated with or endorsed by Amazon.
+```
+
+## Single purpose
+
+> Filter Amazon search results: hide weak and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search.
+
+## Permission justifications
+
+**`storage`**
+
+> Saves the user's settings in sync storage and applies changes to open search tabs. When a 5★ or 1★ filter is on, also keeps each checked breakdown (store, product ID, two percentages, time) in local storage, used for 24 hours, and the time until which checks are on hold after Amazon limits requests.
+
+**Host access to Amazon**
+
+> Lets Sifter's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. Only when the user turns on a 5★ or 1★ filter, it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
+
+The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered for paths matching `/s*` and `/*/s*`, and exits at once unless the path is a search path (`/s` or `/<locale>/s`).
+
+**Remote code**
+
+> No, I am not using remote code.
+
+## Data-use disclosures
+
+What the code does, behind every answer below:
+
+| Data | Handling | Leaves the browser? |
+|---|---|---|
+| Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter it | The popup address is requested from the same Amazon store, only with a 5★ or 1★ filter on |
+| 5★ and 1★ percentages, with store, product ID and time | Local extension storage, used for 24 hours | No |
+| Thresholds, the settings they came from, and pause state, filed under the search page's address | The Amazon site's session storage in that tab, where the site's scripts can read it | Not sent by Sifter |
+| Settings | Sync storage | Only through the browser's own sync, if the user has it on |
+
+Sifter sends nothing to its developer, and has no analytics, ads or servers.
+
+**Privacy policy URL:** `https://github.com/kamui/sifter/blob/main/PRIVACY.md`
+
+### Chrome Web Store
+
+Google requires disclosure of [data that is only handled locally](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), so answer for what Sifter handles, not only for what leaves the browser. On the [Privacy tab](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy):
+
+- **Data usage:** check **Website content** and **Web history**. Sifter reads product listings on search pages and caches rating percentages, and it files each tab's thresholds and pause state under the search page's address, which includes the search words; Google counts URLs the browser visits as web browsing activity even when they stay on the device. Leave personally identifiable, health, financial and authentication information, personal communications, location and user activity unchecked.
+- **Certifications:** certify all of them. Data isn't sold or transferred to third parties, isn't used for anything but the single purpose, and isn't used for creditworthiness or lending.
+- **Privacy policy:** the URL above.
+
+The category names come from the dashboard form, which Google's pages show only as screenshots. Check them against the live form.
+
+### Microsoft Edge Add-ons
+
+On the [Privacy page](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension), give the same answers as for Chrome: **Website content** and **Web history**, every certification, no remote code, and the privacy policy URL. Nothing is collected by the developer; the disclosure covers what the extension reads and caches on the device.
+
+### Firefox Add-ons (AMO)
+
+- The manifest declares `browser_specific_settings.gecko.data_collection_permissions: { required: ["none"] }`, so Firefox's [data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) shows that Sifter collects no data. Nothing goes to the developer or to any service other than the Amazon store being browsed. The rating popup requests are explained in the reviewer notes.
+- **Privacy policy:** paste the text of [`PRIVACY.md`](../PRIVACY.md). It has no tables or relative links, so it survives a plain-text field.
+
+## Reviewer notes
+
+Paste into Chrome's test instructions, Edge's notes for certification and AMO's notes to reviewers. Add the Firefox part for AMO only.
+
+```text
+Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Sifter bar appears above the results. "Show hidden" reveals hidden results with their reasons. The toolbar popup holds every setting.
+
+Why Sifter requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ reviews is in the popup Amazon links from each result. Sifter requests it only when the user turns on a 5★ or 1★ filter (both are off by default):
+- the address comes from the result itself and must be on the same origin as the page;
+- the request is sent with the user's session, as the page's own requests are;
+- only for results that pass the star and rating-count thresholds, as they near the viewport;
+- at most 20 per page load, 3 at a time;
+- results are cached for 24 hours;
+- after a 429, a 503 or a captcha page, checks stop for 30 minutes.
+The response is parsed with DOMParser to read two numbers. It is not inserted into the page, and nothing in it runs.
+
+There is no background script, no remote code, no analytics and no server of our own. Source: https://github.com/kamui/sifter
+```
+
+AMO also gets:
+
+```text
+Source code: sifter-<version>-sources.zip is attached. Its README.md, under "Build from the sources zip", has the full steps. With the Bun version pinned in .bun-version and Node.js 22.12 or later:
+  bun install --frozen-lockfile
+  bun run zip:firefox
+The package is .output/sifter-<version>-firefox.zip. Bun is not part of the default review environment; install it from the unpacked source directory with:
+  curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"
+
+Expected linter warnings:
+- UNSAFE_VAR_ASSIGNMENT (innerHTML) in the popup chunk: SolidJS creates its compiled, static templates this way. No page or user data goes into it.
+- KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION: Firefox for Android is not supported.
+
+The popup chunk's one fetch call is the bundler's module-preload fallback for the extension's own files.
+```
+
+### If a store rejects "Amazon" in the title
+
+Use this title (34 characters), and keep Amazon in the short and long descriptions, which already name it:
+
+> Sifter - Smarter Product Filtering
+
+Chrome and Edge take the title from the package, so change `extName` in `public/_locales/en/messages.json`, rebuild and upload again. Rebuild the Firefox package and sources zip from the same change, so every store carries the same name.
+
+## Listing fields
+
+| Field | Value |
+|---|---|
+| Category | Shopping |
+| Language | English |
+| Price | Free |
+| Website | `https://github.com/kamui/sifter` |
+| Support | `https://github.com/kamui/sifter/issues` |
+| License (AMO) | MIT |
+| Platforms (AMO) | Firefox for desktop only. Leave Firefox for Android unchecked. |
+| Icon | `public/icon/128.png` ([Chrome](https://developer.chrome.com/docs/webstore/images) requires 128×128; [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) accepts it and recommends 300×300) |
+
+## Screenshots
+
+1280×800 PNGs, captured locally and uploaded to the stores, not kept in the repo. [Chrome](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) takes up to 5, [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) up to 6, and [AMO](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) recommends this size. Upload them in this order:
+
+| File | Shows | Caption | Source |
+|---|---|---|---|
+| `sifter-1-status-bar.png` | The status bar and thresholds on an amazon.com book search | Only the well-rated results, with the thresholds in view | Canary, `chrome-com-list-1.png` |
+| `sifter-2-show-hidden.png` | "Show hidden", with the reason on each hidden result | See what was hidden, and why | Extra capture after "Show hidden" |
+| `sifter-3-settings.png` | The popup, light and dark | Set your ranges, minimum results and filters | Popup capture on a plain canvas |
+| `sifter-4-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
+| `sifter-5-adapts.png` | Different thresholds on an amazon.co.uk search | Thresholds adapt to each search | Canary, `chrome-co.uk-2.png` |
+
+To capture them again:
+
+1. `bun run build`, then `bun run canary --headed --screenshots <dir>`. The canary captures only the filtered page.
+2. Capture the "Show hidden" and paused states from one more search with the built extension loaded, and the popup (`popup.html`) separately.
+3. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address: cover it.

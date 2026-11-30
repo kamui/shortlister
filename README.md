@@ -4,6 +4,8 @@ Smarter Amazon product filtering. Sifter is a browser extension for Chrome, Edge
 
 Work in progress; see [#1](https://github.com/kamui/sifter/issues/1) for the v1 spec.
 
+Sifter collects no data; see the [privacy policy](PRIVACY.md). It is not affiliated with or endorsed by Amazon.
+
 ## Develop
 
 You need [Bun](https://bun.sh) and Node.js 22.12 or later.
@@ -50,6 +52,46 @@ bun run zip            # store packages in .output/
 bun run zip:firefox
 bun run size           # checks the size budget; needs both zips
 ```
+
+## Release
+
+Build the store packages from a clean checkout of the release commit, because the sources zip picks up stray files in the directory, including ones Git ignores.
+
+```sh
+bun install --frozen-lockfile
+bun run zip
+bun run zip:firefox
+bun run size
+```
+
+| Store | Upload from `.output/` |
+|---|---|
+| Chrome Web Store | `sifter-<version>-chrome.zip` |
+| Microsoft Edge Add-ons | the same `sifter-<version>-chrome.zip` |
+| Firefox Add-ons (AMO) | `sifter-<version>-firefox.zip`, with `sifter-<version>-sources.zip` as the source code |
+
+The listing text, permission justifications, data-use answers, reviewer notes and screenshot list are in [store/listing.md](store/listing.md).
+
+## Build from the sources zip
+
+These steps rebuild the Firefox package from `sifter-<version>-sources.zip`. You need:
+
+- Linux or macOS;
+- [Bun](https://bun.sh), the version pinned in `.bun-version`;
+- Node.js 22.12 or later, with `node` on `PATH`.
+
+In a new directory that holds only the zip:
+
+```sh
+unzip sifter-*-sources.zip -d sifter-source
+cd sifter-source
+curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"  # skip if that Bun is installed
+bun --version                  # matches .bun-version
+bun install --frozen-lockfile  # downloads the dependencies pinned in bun.lock
+bun run zip:firefox
+```
+
+The package is `.output/sifter-<version>-firefox.zip`, and its unpacked files are in `.output/firefox-mv3/`.
 
 ## License
 

@@ -63,7 +63,7 @@ export const SEARCHES: Search[] = [
   },
 ];
 
-/** A run is conclusive only when every amazon.com search was checked, in either browser. */
+/** A run passes only when every amazon.com search passed, in either browser. */
 export const REQUIRED_SEARCHES = SEARCHES.filter((search) => search.store === 'com').map((search) => search.id);
 
 export const MIN_CARDS = 10;

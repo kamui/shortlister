@@ -95,10 +95,14 @@ export function judgePage(first: Attempt, second?: Attempt): PageJudgement | 're
   return { outcome: 'pass', failed: [], note: `${describe(first, 1)}; ${describe(second, 2)}; no check failed twice` };
 }
 
+export function uncheckedSearches(pages: PageResult[]): string[] {
+  const checked = new Set(pages.filter((page) => page.outcome === 'pass').map((page) => page.search));
+  return REQUIRED_SEARCHES.filter((search) => !checked.has(search));
+}
+
 export function verdictOf(pages: PageResult[]): Verdict {
   if (pages.some((page) => page.outcome === 'fail')) return 'fail';
-  const checked = new Set(pages.filter((page) => page.outcome === 'pass').map((page) => page.search));
-  return REQUIRED_SEARCHES.every((search) => checked.has(search)) ? 'pass' : 'inconclusive';
+  return uncheckedSearches(pages).length === 0 ? 'pass' : 'inconclusive';
 }
 
 /** Run-level warnings; page warnings are in each attempt. */

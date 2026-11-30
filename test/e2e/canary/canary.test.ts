@@ -181,6 +181,10 @@ describe('verdictOf', () => {
     expect(verdictOf(pages)).toBe('inconclusive');
   });
 
+  test('a harness error on an amazon.com search leaves the run inconclusive', () => {
+    expect(verdictOf([page('pass', 'com-grid'), page('error', 'com-list')])).toBe('inconclusive');
+  });
+
   test('a page that fails in one browser fails the run even when the other browser passed it', () => {
     const pages = [
       page('pass', 'com-grid'),
@@ -305,6 +309,7 @@ describe('decide', () => {
     const blockedBody = decide(situation({ pages: [page('blocked', 'com-grid'), page('blocked', 'de'), page('error', 'com-list')], history })).writes[0];
     expect(blockedBody).toMatchObject({ action: 'create' });
     expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('0 passed, 2 blocked by Amazon, 1 hit harness errors');
+    expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('No browser checked com-grid or com-list on amazon.com');
     expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('self-hosted runner');
 
     const brokenBody = decide(situation({ pages: [page('error', 'com-grid'), page('error', 'de'), page('blocked', 'com-list')], history })).writes[0];

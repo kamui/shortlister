@@ -28,7 +28,7 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
   request(asin: string, popoverUrl: string | null): Promise<BreakdownResult>;
   isRateLimited(): boolean;
 } {
-  const { origin, hostname } = new URL(opts.origin);
+  const { origin, hostname, protocol } = new URL(opts.origin);
   // Firefox MV3 runs content-script fetch in the page's context, so the global fetch sends the page's cookies.
   // https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Content_scripts#xhr_and_fetch
   const fetchPage = opts.fetch ?? ((input, init) => fetch(input, init));
@@ -46,6 +46,7 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       typeof entry?.at === 'number' &&
       typeof entry.fiveStarPct === 'number' &&
       typeof entry.oneStarPct === 'number' &&
+      entry.at <= now() &&
       now() - entry.at < TTL_MS
     );
   };
@@ -84,8 +85,8 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
   }
 
   async function backOff(): Promise<BreakdownResult> {
-    backoffUntil = now() + BACKOFF_MS;
-    await browser.storage.local.set({ [BACKOFF_KEY]: backoffUntil });
+    backoffUntil = Math.max(backoffUntil, now() + BACKOFF_MS);
+    await browser.storage.local.set({ [BACKOFF_KEY]: backoffUntil }).catch(() => {});
     return unavailable('backoff');
   }
 
@@ -109,7 +110,7 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       if (isCaptchaPage(html)) return await backOff();
       const parsed = response.ok ? parseBreakdown(html) : null;
       if (!parsed) return unavailable('error');
-      await browser.storage.local.set({ [key]: { at: now(), ...parsed } satisfies CacheEntry });
+      await browser.storage.local.set({ [key]: { at: now(), ...parsed } satisfies CacheEntry }).catch(() => {});
       return { state: 'ready', ...parsed };
     } finally {
       release();
@@ -141,7 +142,9 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       } catch {
         return Promise.resolve(unavailable('no-url'));
       }
-      if (url.origin !== origin) return Promise.resolve(unavailable('no-url'));
+      if (url.origin !== origin || url.protocol !== protocol || url.username || url.password) {
+        return Promise.resolve(unavailable('no-url'));
+      }
       let pending = inFlight.get(asin);
       if (!pending) {
         pending = load(asin, url.href).finally(() => inFlight.delete(asin));

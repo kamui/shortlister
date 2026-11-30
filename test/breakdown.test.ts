@@ -47,6 +47,8 @@ describe('no-url', () => {
     ['a cross-origin URL', `https://www.amazon.co.uk${popoverPath('B0')}`],
     ['another scheme on the same host', `http://www.amazon.com${popoverPath('B0')}`],
     ['a relative URL', popoverPath('B0')],
+    ['a blob URL for the same origin', `blob:${ORIGIN}/0b4d5e6f`],
+    ['a URL with credentials', `https://user:pass@www.amazon.com${popoverPath('B0')}`],
   ])('resolves %s to no-url without fetching', async (_, url) => {
     const fetch = respond();
     expect(await loader(fetch).request('B0', url)).toEqual({ state: 'unavailable', reason: 'no-url' });
@@ -159,6 +161,21 @@ describe('cache', () => {
     });
   });
 
+  test('a future-dated entry is a miss', async () => {
+    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0 + 10 * DAY, fiveStarPct: 61, oneStarPct: 7 } });
+    const fetch = respond();
+    expect(await request(loader(fetch), 'B1')).toEqual(READY);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  test('a malformed entry is a miss and is pruned', async () => {
+    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0, oneStarPct: 7 }, [cacheKey('B2')]: { at: T0, fiveStarPct: 61 } });
+    const fetch = respond();
+    expect(await request(loader(fetch), 'B1')).toEqual(READY);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await fakeBrowser.storage.local.get(cacheKey('B2'))).toEqual({});
+  });
+
   test('a miss for another ASIN or store fetches', async () => {
     const fetch = respond();
     await request(loader(fetch), 'B2');
@@ -245,6 +262,45 @@ describe('backoff', () => {
     expect(await request(l, 'B2')).toEqual(READY);
   });
 
+  test('a captcha page with an error status still starts the backoff', async () => {
+    const l = loader(respond(CAPTCHA_FORM_PAGE, 403));
+    expect(await request(l, 'B1')).toEqual({ state: 'unavailable', reason: 'backoff' });
+    expect(await fakeBrowser.storage.local.get('bd:backoffUntil')).toEqual({ 'bd:backoffUntil': T0 + BACKOFF });
+  });
+
+  test('a shorter stored backoff never shortens a longer one', async () => {
+    await fakeBrowser.storage.local.set({ 'bd:backoffUntil': T0 + 2 * BACKOFF });
+    const fetch = respond();
+    const l = loader(fetch);
+    expect(await request(l, 'B1')).toEqual({ state: 'unavailable', reason: 'backoff' });
+
+    await fakeBrowser.storage.local.set({ 'bd:backoffUntil': T0 + BACKOFF });
+    clock = T0 + BACKOFF;
+    expect(await request(l, 'B2')).toEqual({ state: 'unavailable', reason: 'backoff' });
+    expect(l.isRateLimited()).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('a new backoff never shortens a longer one learned while its request was in flight', async () => {
+    let respond503!: () => void;
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      () => new Promise<Response>((resolve) => (respond503 = () => resolve(new Response('', { status: 503 })))),
+    );
+    const l = loader(fetch);
+    const first = request(l, 'B1');
+    await flush();
+
+    await fakeBrowser.storage.local.set({ 'bd:backoffUntil': T0 + 3 * BACKOFF });
+    expect(await request(l, 'B2')).toEqual({ state: 'unavailable', reason: 'backoff' });
+    respond503();
+    expect(await first).toEqual({ state: 'unavailable', reason: 'backoff' });
+
+    clock = T0 + BACKOFF + 1;
+    await fakeBrowser.storage.local.set({ 'bd:backoffUntil': 0 });
+    expect(await request(l, 'B3')).toEqual({ state: 'unavailable', reason: 'backoff' });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   test('a backoff written by one loader is honoured by another', async () => {
     await request(loader(respond('', 503)), 'B1');
     const fetch = respond();
@@ -319,5 +375,60 @@ describe('failures', () => {
     fetch.mockImplementation(async () => new Response(POPOVER));
     expect(await request(l, 'B1')).toEqual(READY);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('storage failures', () => {
+  test('a failed first read resolves to error without fetching, and later requests recover', async () => {
+    const get = vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(new Error('storage unavailable'));
+    const fetch = respond();
+    const l = loader(fetch);
+
+    expect(await request(l, 'B1')).toEqual(READY);
+    get.mockRejectedValueOnce(new Error('storage unavailable'));
+    expect(await request(l, 'B2')).toEqual({ state: 'unavailable', reason: 'error' });
+    expect(fetch).toHaveBeenCalledOnce();
+
+    expect(await request(l, 'B2')).toEqual(READY);
+  });
+
+  test('every read failing resolves to error without fetching or an unhandled rejection', async () => {
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(new Error('storage unavailable'));
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const fetch = respond();
+      const l = loader(fetch);
+      expect(await request(l, 'B1')).toEqual({ state: 'unavailable', reason: 'error' });
+      await flush();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      vi.restoreAllMocks();
+    }
+  });
+
+  test('a failed cache write still returns the breakdown', async () => {
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('quota'));
+    try {
+      expect(await request(loader(respond()), 'B1')).toEqual(READY);
+      expect(await fakeBrowser.storage.local.get(cacheKey('B1'))).toEqual({});
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  test('a failed backoff write still reports and honours the backoff', async () => {
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('quota'));
+    try {
+      const fetch = respond('', 503);
+      const l = loader(fetch);
+      expect(await request(l, 'B1')).toEqual({ state: 'unavailable', reason: 'backoff' });
+      expect(await request(l, 'B2')).toEqual({ state: 'unavailable', reason: 'backoff' });
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

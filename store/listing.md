@@ -178,11 +178,11 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 
 | File | Shows | Caption | Source |
 |---|---|---|---|
-| `sifter-1-status-bar.png` | The status bar and cutoffs on an amazon.com book search | Only the well-rated results, with the cutoffs in view | Canary, `chrome-com-list-1.png` |
+| `sifter-1-status-bar.png` | The status bar and cutoffs on an amazon.com book search | Only the well-rated results, with the cutoffs in view | Extra capture, cropped to the results column |
 | `sifter-2-show-hidden.png` | "Show hidden", with the reason on each hidden result | See what was hidden, and why | Extra capture after "Show hidden" |
 | `sifter-3-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, minimum results and filters | Popup capture on a plain canvas |
 | `sifter-4-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
-| `sifter-5-adapts.png` | Different cutoffs on an amazon.co.uk search | Cutoffs adapt to each search | Canary, `chrome-co.uk-2.png` |
+| `sifter-5-adapts.png` | Different cutoffs on an amazon.co.uk search | Cutoffs adapt to each search | Extra capture, cropped to the results column |
 
 To capture them again:
 

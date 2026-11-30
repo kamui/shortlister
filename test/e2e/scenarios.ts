@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
-import { FIXTURES } from './fixtures/pages';
-import { openSearch, readCards, searchUrl, type BrowserName, type Session } from './harness';
+import type { Page } from 'puppeteer-core';
+import { expectedOrder, FIXTURES, type Fixture } from './fixtures/pages';
+import {
+  changeSettingInPopup,
+  clickBarButton,
+  openSearch,
+  pageMatchesOriginal,
+  popoverAsins,
+  presetSettings,
+  readBar,
+  readCards,
+  readWidgets,
+  searchUrl,
+  visualOrder,
+  waitFor,
+  type BrowserName,
+  type Session,
+} from './harness';
 import type { FixtureServer } from './server';
 
 export interface Context {
@@ -18,15 +34,423 @@ export interface Scenario {
   run(context: Context): Promise<Record<string, unknown> | void>;
 }
 
+const urlOf = (fixture: Fixture, query: string, params = '') => searchUrl(fixture.host, query, params);
+
+async function assertSifted(page: Page, fixture: Fixture): Promise<void> {
+  const cards = await readCards(page);
+  assert.equal(cards.length, fixture.cards.length, 'card count');
+  for (const card of cards) assert.notEqual(card.state, null, `${card.asin} has no data-sifter-state`);
+  const states = Object.fromEntries(cards.map((card) => [card.asin, card.state]));
+  const expected = Object.fromEntries(fixture.cards.filter((c) => c.expect).map((c) => [c.asin, c.expect]));
+  assert.deepEqual(
+    Object.fromEntries(Object.keys(expected).map((asin) => [asin, states[asin]])),
+    expected,
+    'card states',
+  );
+  for (const card of cards) assert.equal(card.displayed, card.state !== 'hidden', `${card.asin} displayed`);
+  assert.deepEqual(visualOrder(cards), expectedOrder(fixture), 'visual order');
+  if (fixture.thresholds)
+    assert.ok((await readBar(page))?.lines.includes(fixture.thresholds), `bar shows ${fixture.thresholds}`);
+}
+
+async function reveal(page: Page): Promise<void> {
+  await clickBarButton(page, 'reveal');
+  await waitFor(page, 'reveal mode', () => document.documentElement.hasAttribute('data-sifter-reveal'));
+}
+
+async function assertReasons(page: Page, fixture: Fixture): Promise<void> {
+  const cards = new Map((await readCards(page)).map((card) => [card.asin, card]));
+  for (const spec of fixture.cards) {
+    const card = cards.get(spec.asin)!;
+    if (card.state !== 'hidden') continue;
+    assert.ok(card.displayed, `${spec.asin} is shown in reveal mode`);
+    assert.equal(card.label?.kind, 'reason', `${spec.asin} has a reason label`);
+    assert.ok(card.label.text.length > 0, `${spec.asin} reason is not empty`);
+    if (spec.reason) assert.equal(card.label.text, spec.reason, `${spec.asin} reason`);
+  }
+}
+
+/** Breakdowns resolve card by card, so the page settles once no pending card is inside the observer's 300px margin. */
+async function settleBreakdowns(page: Page): Promise<void> {
+  await waitFor(page, 'breakdowns near the viewport to resolve', () =>
+    [...document.querySelectorAll('[data-sifter-state="pending"]')].every((card) => {
+      const rect = card.getBoundingClientRect();
+      return rect.top >= innerHeight + 300 || rect.bottom <= -300;
+    }),
+  );
+}
+
+async function nextFrames(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+const passingAsins = (fixture: Fixture) => new Set(fixture.cards.filter((c) => c.expect === 'pass').map((c) => c.asin));
+
+function assertCookies(server: FixtureServer): void {
+  const missing = server.popovers.filter((request) => !request.cookie).map((request) => request.asin);
+  assert.deepEqual(missing, [], 'popover requests without the page session cookie');
+}
+
 export const SCENARIOS: Scenario[] = [
   {
-    id: 0,
-    name: 'Smoke: the installed extension sifts a fixture page',
+    id: 1,
+    name: 'Rich grid page (48 cards)',
     async run({ session: { page } }) {
-      await openSearch(page, searchUrl(FIXTURES.rich.host, 'rich'));
+      const fixture = FIXTURES.rich;
+      await openSearch(page, urlOf(fixture, 'rich'));
+      await assertSifted(page, fixture);
+      const widgets = await readWidgets(page);
+      const sponsored = widgets.filter((w) =>
+        ['sp-sponsored-result', 's-ads-metrics', 's-impression-logger'].includes(w.type),
+      );
+      assert.equal(sponsored.length, 3);
+      for (const widget of sponsored)
+        assert.deepEqual([widget.state, widget.displayed], ['hidden', false], widget.type);
+      const plain = widgets.find((w) => w.type === 's-searchgrid-carousel')!;
+      assert.deepEqual([plain.state, plain.displayed], [null, true], 'plain widget untouched');
+      const bar = (await readBar(page))!;
+      assert.equal(bar.summary, 'Showing 19 of 48');
+      assert.ok(bar.lines.includes('Sponsored hidden: 7'), 'bar counts 4 sponsored cards and 3 widgets');
+      return { bar };
+    },
+  },
+  {
+    id: 2,
+    name: 'Thin page fallback',
+    async run({ session: { page } }) {
+      const fixture = FIXTURES.thin;
+      await openSearch(page, urlOf(fixture, 'thin'));
+      await assertSifted(page, fixture);
       const cards = await readCards(page);
-      assert.equal(cards.length, 48);
-      assert.ok(cards.every((card) => card.state !== null), 'every card has data-sifter-state');
+      for (const card of cards.filter((c) => c.state === 'fallback')) {
+        assert.deepEqual(card.label, { kind: 'badge', text: 'Best available' }, `${card.asin} badge`);
+      }
+      const bar = (await readBar(page))!;
+      assert.equal(bar.summary, 'Showing 3 of 8');
+      assert.ok(bar.lines.includes('Added to reach minimum: 2'));
+      return { bar };
+    },
+  },
+  {
+    id: 3,
+    name: 'List layout (16 cards)',
+    async run({ session: { page } }) {
+      const fixture = FIXTURES.list;
+      await openSearch(page, urlOf(fixture, 'list'));
+      await assertSifted(page, fixture);
+      const shown = (await readCards(page)).filter((c) => c.displayed);
+      assert.equal(new Set(shown.map((c) => c.left)).size, 1, 'one column');
+      const bar = (await readBar(page))!;
+      assert.equal(bar.summary, 'Showing 8 of 16', 'k is capped at 8, half the 16 unique cards');
+      return { bar };
+    },
+  },
+  {
+    id: 4,
+    name: 'Japanese and Arabic-Indic digits',
+    async run({ session: { page } }) {
+      const result: Record<string, unknown> = {};
+      for (const [name, fixture] of [
+        ['ja', FIXTURES.ja],
+        ['ar', FIXTURES.ar],
+      ] as const) {
+        await openSearch(page, urlOf(fixture, name));
+        const cards = await readCards(page);
+        const states = Object.fromEntries(cards.map((card) => [card.asin, card.state]));
+        assert.deepEqual(states, Object.fromEntries(fixture.cards.map((c) => [c.asin, c.expect])), `${name} states`);
+        const bar = (await readBar(page))!;
+        assert.equal(bar.summary, 'Showing 4 of 8', name);
+        assert.ok(bar.lines.includes(fixture.thresholds!), `${name} thresholds`);
+        await reveal(page);
+        await assertReasons(page, fixture);
+        result[name] = bar;
+      }
+      return result;
+    },
+  },
+  {
+    id: 5,
+    name: 'Reveal and pause',
+    async run({ session: { page } }) {
+      const fixture = FIXTURES.rich;
+      await openSearch(page, urlOf(fixture, 'rich'));
+      await reveal(page);
+      await assertReasons(page, fixture);
+      assert.ok((await readBar(page))!.buttons.includes('Hide again'));
+
+      await clickBarButton(page, 'pause');
+      await waitFor(page, 'the paused bar', () => {
+        const root = document.querySelector('sifter-status-bar')?.shadowRoot;
+        return root?.querySelector('[role="status"]')?.textContent === 'Paused for this search';
+      });
+      const restored = await pageMatchesOriginal(page);
+      assert.deepEqual(restored, { slot: true, inlineOrders: 0, sifterAttributes: [] }, 'pause restores the page');
+
+      await openSearch(page, urlOf(FIXTURES.richPage2, 'rich', '&page=2&qid=1764460000&ref=sr_pg_2'));
+      assert.equal((await readBar(page))!.summary, 'Paused for this search', 'page 2 stays paused');
+      assert.ok(
+        (await readCards(page)).every((card) => card.state === null),
+        'page 2 is untouched while paused',
+      );
+      await clickBarButton(page, 'pause');
+      await waitFor(page, 'page 2 to resume', () => document.querySelector('[data-sifter-state]') !== null);
+      const page2 = (await readBar(page))!;
+      assert.ok(
+        page2.lines.includes('≥4.6★ · 500+ ratings'),
+        'page 2 keeps page 1 thresholds (alone it would pick 4.5★ / 450)',
+      );
+
+      await openSearch(page, urlOf(fixture, 'rich fresh'));
+      const fresh = (await readBar(page))!;
+      assert.equal(fresh.summary, 'Showing 19 of 48', 'a new query is not paused');
+      return { page2, fresh };
+    },
+  },
+  {
+    id: 6,
+    name: 'Live settings change',
+    async run({ browser, session }) {
+      const { page } = session;
+      const fixture = FIXTURES.rich;
+      await openSearch(page, urlOf(fixture, 'rich'));
+      await page.evaluate(() => Object.assign(window, { sifterE2eDocument: true }));
+      const via = await changeSettingInPopup(
+        session,
+        browser,
+        'Hide sponsored results',
+        { hideSponsored: false },
+        page,
+      );
+      await waitFor(page, 'sponsored cards to be shown', () =>
+        [...document.querySelectorAll('.AdHolder[data-component-type="s-search-result"]')].every(
+          (card) => card.getAttribute('data-sifter-state') === 'pass',
+        ),
+      );
+      assert.equal(await page.evaluate(() => 'sifterE2eDocument' in window), true, 'no reload');
+      const cards = await readCards(page);
+      for (const asin of ['RICH-A01', 'RICH-A02', 'RICH-A03', 'RICH-A04']) {
+        assert.equal(cards.find((c) => c.asin === asin)?.state, 'pass', asin);
+      }
+      assert.ok(
+        (await readWidgets(page)).every((widget) => widget.displayed),
+        'sponsored widgets are shown',
+      );
+      const bar = (await readBar(page))!;
+      assert.equal(bar.summary, 'Showing 23 of 48');
+      assert.ok(!bar.lines.some((line) => line.startsWith('Sponsored hidden')));
+      return { via, bar };
+    },
+  },
+  {
+    id: 7,
+    name: 'Breakdown filters',
+    async run({ server, session, newSession }) {
+      const fixture = FIXTURES.breakdown;
+      const passing = passingAsins(fixture);
+      const { page } = session;
+
+      await openSearch(page, urlOf(fixture, 'breakdown'));
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      await nextFrames(page);
+      await nextFrames(page);
+      assert.equal(server.popovers.length, 0, 'no popover requests with both filters off');
+
+      await presetSettings(page, { fiveStar: { enabled: true, minPct: 70 } });
+      server.reset();
+      await openSearch(page, urlOf(fixture, 'breakdown'));
+      await settleBreakdowns(page);
+      const nearViewport = popoverAsins(server);
+      assert.ok(nearViewport.length > 0, 'cards near the viewport are requested');
+      assert.ok(nearViewport.length < passing.size, 'cards far below the viewport wait');
+      assert.ok(nearViewport.length <= 20);
+      for (const asin of nearViewport) assert.ok(passing.has(asin), `${asin} passes the thresholds`);
+      assert.ok(
+        (await readCards(page)).some((card) => card.state === 'pending'),
+        'some passing cards are still pending',
+      );
+
+      for (;;) {
+        const scrolled = await page.evaluate(() => {
+          const card = document.querySelector('[data-sifter-state="pending"]');
+          card?.scrollIntoView({ block: 'center' });
+          return card !== null;
+        });
+        if (!scrolled) break;
+        await settleBreakdowns(page);
+      }
+      const requested = popoverAsins(server);
+      assert.equal(requested.length, 20, 'requests stop at the 20-request cap');
+      assert.equal(new Set(requested).size, 20, 'no ASIN is requested twice');
+      for (const asin of requested) assert.ok(passing.has(asin), `${asin} passes the thresholds`);
+      const cards = new Map((await readCards(page)).map((card) => [card.asin, card]));
+      for (const spec of fixture.cards.filter((c) => passing.has(c.asin))) {
+        const card = cards.get(spec.asin)!;
+        if (!requested.includes(spec.asin)) {
+          assert.deepEqual([card.state, card.label], ['pass', { kind: 'unchecked', text: 'Not checked' }], spec.asin);
+        } else if (spec.fiveStarPct! < 70) {
+          assert.equal(card.state, 'hidden', `${spec.asin} fails the 5★ filter`);
+        } else {
+          assert.equal(card.state, 'pass', spec.asin);
+        }
+      }
+      assertCookies(server);
+      const capped = { nearViewport: nearViewport.length, total: requested.length };
+
+      server.reset();
+      server.popoverStatus = 503;
+      const fresh = await newSession();
+      await presetSettings(fresh.page, { fiveStar: { enabled: true, minPct: 70 } });
+      await openSearch(fresh.page, urlOf(fixture, 'breakdown'));
+      await waitFor(fresh.page, 'the rate-limited notice', () => {
+        const warning = document.querySelector('sifter-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.warning');
+        return warning !== null && warning !== undefined && !warning.hidden;
+      });
+      const limited = server.popovers.length;
+      assert.ok(limited >= 1 && limited <= 3, `backoff stops new requests after the in-flight ones (${limited})`);
+      assertCookies(server);
+      return { capped, rateLimited: { requests: limited } };
+    },
+  },
+  {
+    id: 8,
+    name: 'Global off',
+    async run({ browser, session }) {
+      const { page } = session;
+      await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
+      const via = await changeSettingInPopup(session, browser, 'Sifter', { enabled: false }, page);
+      await waitFor(page, 'the bar to go', () => document.querySelector('sifter-status-bar') === null);
+      assert.deepEqual(await pageMatchesOriginal(page), { slot: true, inlineOrders: 0, sifterAttributes: [] });
+      return { via };
+    },
+  },
+  {
+    id: 9,
+    name: 'No flash and failsafe',
+    async run({ session: { page } }) {
+      await page.evaluateOnNewDocument(() => {
+        const log: Record<string, unknown> = {};
+        Object.assign(window, { sifterE2eFlash: log });
+        // Preload scripts run before the parser creates <html>, so look it up each time.
+        const loading = () => document.documentElement.hasAttribute('data-sifter-loading');
+        const firstCard = () => document.querySelector('[data-component-type="s-search-result"]');
+        new MutationObserver((_, observer) => {
+          const card = firstCard();
+          if (!card) return;
+          log.firstCard = { loading: loading(), visibility: getComputedStyle(card).visibility };
+          observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+        new MutationObserver(() => {
+          if (log.cleared || loading()) return;
+          const cards = [...document.querySelectorAll('[data-component-type="s-search-result"]')];
+          log.cleared = {
+            at: performance.now(),
+            allSifted: cards.length > 0 && cards.every((c) => c.hasAttribute('data-sifter-state')),
+          };
+        }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-sifter-loading'] });
+        document.addEventListener('DOMContentLoaded', () => {
+          const card = firstCard();
+          log.domContentLoaded = { loading: loading(), visibility: card && getComputedStyle(card).visibility };
+        });
+      });
+      const read = () =>
+        page.evaluate(() => (window as unknown as { sifterE2eFlash: Record<string, unknown> }).sifterE2eFlash);
+
+      await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
+      await waitFor(page, 'the first apply', () => !document.documentElement.hasAttribute('data-sifter-loading'));
+      const normal = await read();
+      assert.deepEqual(normal.firstCard, { loading: true, visibility: 'hidden' }, 'cards are hidden as they parse');
+      assert.equal(
+        (normal.cleared as { allSifted: boolean }).allSifted,
+        true,
+        'cards are revealed only after the first apply',
+      );
+
+      await page.goto(urlOf(FIXTURES.throw, 'throw'), { waitUntil: 'load' });
+      await waitFor(page, 'the failsafe', () => !document.documentElement.hasAttribute('data-sifter-loading'));
+      const failsafe = await read();
+      assert.deepEqual(failsafe.firstCard, { loading: true, visibility: 'hidden' }, 'content script ran');
+      assert.deepEqual(
+        failsafe.domContentLoaded,
+        { loading: true, visibility: 'hidden' },
+        'still hidden at DOMContentLoaded',
+      );
+      const cleared = failsafe.cleared as { at: number; allSifted: boolean };
+      assert.equal(cleared.allSifted, false, 'the content script threw before applying');
+      assert.ok(cleared.at >= 1450 && cleared.at < 4000, `failsafe cleared the flag at ${Math.round(cleared.at)} ms`);
+      const cards = await readCards(page);
+      assert.ok(
+        cards.every((card) => card.visibility === 'visible'),
+        'cards are visible after the failsafe',
+      );
+      assert.equal(await page.$('sifter-status-bar'), null);
+      return { failsafeMs: Math.round(cleared.at) };
+    },
+  },
+  {
+    id: 10,
+    name: 'Performance (60 cards, 20 loads)',
+    browsers: ['chrome'],
+    async run({ session: { page } }) {
+      await page.evaluateOnNewDocument(() => {
+        const longTasks: { start: number; duration: number }[] = [];
+        Object.assign(window, { sifterE2eLongTasks: longTasks });
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) longTasks.push({ start: entry.startTime, duration: entry.duration });
+        }).observe({ type: 'longtask', buffered: true });
+      });
+      const loads: { run: number; firstApply: number; longTasks: number[] }[] = [];
+      for (let i = 0; i < 20; i++) {
+        await openSearch(page, searchUrl('www.amazon.com', `perf ${i}`));
+        await waitFor(
+          page,
+          'the first-apply measure',
+          () => performance.getEntriesByName('sifter:first-apply').length > 0,
+        );
+        loads.push(
+          await page.evaluate(async () => {
+            // Long-task entries arrive in a later task, so let the queue drain before reading them.
+            await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 1000 }));
+            const runs = performance.getEntriesByName('sifter:run');
+            const longTasks = (window as unknown as { sifterE2eLongTasks: { start: number; duration: number }[] })
+              .sifterE2eLongTasks;
+            const overlapsSifter = (task: { start: number; duration: number }) =>
+              runs.some(
+                (run) => task.start < run.startTime + run.duration && run.startTime < task.start + task.duration,
+              );
+            return {
+              run: runs[0]!.duration,
+              firstApply: performance.getEntriesByName('sifter:first-apply')[0]!.duration,
+              longTasks: [
+                ...longTasks.filter(overlapsSifter).map((task) => task.duration),
+                ...runs.map((run) => run.duration).filter((d) => d > 50),
+              ],
+            };
+          }),
+        );
+      }
+      const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
+      const median = (values: number[]) => sorted(values)[Math.floor(values.length / 2)]!;
+      const p95 = (values: number[]) => sorted(values)[Math.ceil(values.length * 0.95) - 1]!;
+      const runs = loads.map((load) => load.run);
+      const firstApplies = loads.map((load) => load.firstApply);
+      const stats = {
+        runMedianMs: round(median(runs)),
+        runP95Ms: round(p95(runs)),
+        runMaxMs: round(Math.max(...runs)),
+        firstApplyMedianMs: round(median(firstApplies)),
+        firstApplyMaxMs: round(Math.max(...firstApplies)),
+        sifterLongTasks: loads.flatMap((load) => load.longTasks).map(round),
+      };
+      assert.ok(stats.runMedianMs <= 5, `parse + sift + apply median ${stats.runMedianMs} ms > 5 ms`);
+      assert.ok(stats.runP95Ms <= 15, `parse + sift + apply p95 ${stats.runP95Ms} ms > 15 ms`);
+      assert.ok(
+        stats.firstApplyMaxMs <= 100,
+        `first apply ${stats.firstApplyMaxMs} ms after DOMContentLoaded > 100 ms`,
+      );
+      assert.deepEqual(stats.sifterLongTasks, [], 'long tasks attributable to Sifter');
+      return stats;
     },
   },
 ];
+
+const round = (ms: number) => Math.round(ms * 100) / 100;

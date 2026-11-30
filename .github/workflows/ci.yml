@@ -57,8 +57,6 @@ jobs:
       # Edge installs the Chrome build, as the Edge Add-ons store does.
       - run: bun run build:e2e ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
       - run: bun run test:e2e --browser ${{ matrix.browser }}
-        env:
-          DUMPIO: '1'
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

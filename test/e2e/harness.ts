@@ -1,10 +1,4 @@
-import puppeteer, {
-  ProtocolError,
-  type Browser,
-  type ElementHandle,
-  type LaunchOptions,
-  type Page,
-} from 'puppeteer-core';
+import puppeteer, { type Browser, type ElementHandle, type LaunchOptions, type Page } from 'puppeteer-core';
 import { DEFAULT_SETTINGS, type Settings } from '../../lib/settings-model';
 import { HOSTS } from './fixtures/pages';
 import type { FixtureServer } from './server';
@@ -37,25 +31,6 @@ export interface Session {
   page: Page;
   /** The first page's console messages and errors, for failure reports. */
   log: string[];
-  launchRetries: number;
-}
-
-const startRetries = new WeakMap<Browser, number>();
-
-/**
- * On shared runners Chrome and Edge occasionally start but never answer their first CDP command
- * (`Target.setDiscoverTargets timed out`). Nothing of Sifter's has run yet, so that one failure is retried once and
- * counted in the report; every other launch error fails the scenario.
- */
-async function startBrowser(options: LaunchOptions): Promise<Browser> {
-  try {
-    return await puppeteer.launch(options);
-  } catch (error) {
-    if (!(error instanceof ProtocolError) || !error.message.includes('timed out')) throw error;
-    const browser = await puppeteer.launch(options);
-    startRetries.set(browser, 1);
-    return browser;
-  }
 }
 
 /** Closes the browser, killing it if a wedged protocol connection keeps it from closing. */
@@ -105,14 +80,14 @@ export async function launch(
             '--lang=en-US',
           ],
         };
-  const browser = await startBrowser(options);
+  const browser = await puppeteer.launch(options);
   try {
     const extensionId = await browser.installExtension(extensionDir);
     const page = (await browser.pages())[0] ?? (await browser.newPage());
     const log: string[] = [];
     page.on('console', (message) => log.push(`console.${message.type()}: ${message.text()}`));
     page.on('pageerror', (error) => log.push(`pageerror: ${error instanceof Error ? error.message : String(error)}`));
-    return { browser, extensionId, page, log, launchRetries: startRetries.get(browser) ?? 0 };
+    return { browser, extensionId, page, log };
   } catch (error) {
     await browser.close();
     throw error;

@@ -7,6 +7,7 @@ import {
   isBlockStatus,
   judgePage,
   runWarnings,
+  verdictOf,
   type Attempt,
   type CheckName,
   type Outcome,
@@ -157,6 +158,43 @@ const PASSING = [page('pass', 'com-grid'), page('pass', 'com-list', 'com', 'list
 const FAILING = [page('fail', 'com-grid'), ...PASSING.slice(1)];
 const UNCHECKED = [page('blocked', 'com-grid'), page('error', 'com-list'), page('pass', 'co.jp', 'co.jp')];
 
+describe('verdictOf', () => {
+  test('both amazon.com searches checked in different browsers pass, with every other store blocked', () => {
+    const pages = [
+      page('pass', 'com-grid'),
+      { ...page('blocked', 'com-list'), browser: 'chrome' as const },
+      { ...page('pass', 'com-list', 'com', 'list'), browser: 'firefox' as const },
+      page('blocked', 'co.uk', 'co.uk'),
+      page('blocked', 'co.jp', 'co.jp'),
+    ];
+    expect(verdictOf(pages)).toBe('pass');
+  });
+
+  test('other stores cannot stand in for an unchecked amazon.com search', () => {
+    const pages = [
+      page('pass', 'com-grid'),
+      page('blocked', 'com-list'),
+      page('pass', 'co.uk', 'co.uk'),
+      page('pass', 'de', 'de'),
+      page('pass', 'co.jp', 'co.jp'),
+    ];
+    expect(verdictOf(pages)).toBe('inconclusive');
+  });
+
+  test('a harness error on an amazon.com search leaves the run inconclusive', () => {
+    expect(verdictOf([page('pass', 'com-grid'), page('error', 'com-list')])).toBe('inconclusive');
+  });
+
+  test('a page that fails in one browser fails the run even when the other browser passed it', () => {
+    const pages = [
+      page('pass', 'com-grid'),
+      page('pass', 'com-list', 'com', 'list'),
+      { ...page('fail', 'com-grid'), browser: 'firefox' as const },
+    ];
+    expect(verdictOf(pages)).toBe('fail');
+  });
+});
+
 const issue = (number: number, target: Target, kind: 'markup' | 'blocked'): OpenIssue => ({
   number,
   title: SCOPES[target][kind].title,
@@ -271,6 +309,7 @@ describe('decide', () => {
     const blockedBody = decide(situation({ pages: [page('blocked', 'com-grid'), page('blocked', 'de'), page('error', 'com-list')], history })).writes[0];
     expect(blockedBody).toMatchObject({ action: 'create' });
     expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('0 passed, 2 blocked by Amazon, 1 hit harness errors');
+    expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('No browser checked com-grid or com-list on amazon.com');
     expect(blockedBody && 'body' in blockedBody && blockedBody.body).toContain('self-hosted runner');
 
     const brokenBody = decide(situation({ pages: [page('error', 'com-grid'), page('error', 'de'), page('blocked', 'com-list')], history })).writes[0];

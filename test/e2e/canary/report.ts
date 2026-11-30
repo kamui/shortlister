@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserName } from '../harness';
 import { decide, SCOPES, type OpenIssue, type PastRun } from './decide';
-import { runWarnings, summary, type Report, type Target } from './verdict';
+import { runWarnings, summary, uncheckedSearches, type Report, type Target } from './verdict';
 
 const LABELS: Record<string, { color: string; description: string }> = {
   canary: { color: 'b60205', description: 'Weekly live Amazon canary' },
@@ -63,7 +63,7 @@ appendFileSync(env('GITHUB_OUTPUT'), `verdict=${decision.verdict}\n`);
 for (const warning of runWarnings(pages)) console.log(`::warning title=Canary::${warning}`);
 console.log(`Verdict: ${decision.verdict} (${target})`);
 if (decision.verdict === 'inconclusive') {
-  console.log(`::warning title=Canary inconclusive::Too few pages were checked; see ${runUrl}`);
+  console.log(`::warning title=Canary inconclusive::No browser checked ${uncheckedSearches(pages).join(' or ')} on amazon.com; see ${runUrl}`);
   console.log(`Inconclusive streak: ${decision.streak}`);
 }
 

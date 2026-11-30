@@ -77,21 +77,16 @@ The listing text, permission justifications, data-use answers, reviewer notes an
 These steps rebuild the Firefox package from `sifter-<version>-sources.zip`. You need:
 
 - Linux or macOS;
-- [Bun](https://bun.sh) 1.4.5, the version pinned in `.bun-version`;
+- [Bun](https://bun.sh), the version pinned in `.bun-version`;
 - Node.js 22.12 or later, with `node` on `PATH`.
 
-Install that Bun version, if you don't have it:
-
-```sh
-curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
-```
-
-Then, in a new directory that holds only the zip:
+In a new directory that holds only the zip:
 
 ```sh
 unzip sifter-*-sources.zip -d sifter-source
 cd sifter-source
-bun --version                  # 1.4.5
+curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"  # skip if that Bun is installed
+bun --version                  # matches .bun-version
 bun install --frozen-lockfile  # downloads the dependencies pinned in bun.lock
 bun run zip:firefox
 ```

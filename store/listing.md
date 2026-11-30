@@ -76,7 +76,7 @@ Sifter is not affiliated with or endorsed by Amazon.
 
 > Lets Sifter's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. Only when the user turns on a 5★ or 1★ filter, it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
 
-The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered only for paths under `/s` and `/*/s`, and does nothing unless the path is a search path.
+The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered for paths matching `/s*` and `/*/s*`, and exits at once unless the path is a search path (`/s` or `/<locale>/s`).
 
 **Remote code**
 
@@ -101,7 +101,7 @@ Sifter sends nothing to its developer, and has no analytics, ads or servers.
 
 Google requires disclosure of [data that is only handled locally](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), so answer for what Sifter handles, not only for what leaves the browser. On the [Privacy tab](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy):
 
-- **Data usage:** check **Website content** only: Sifter reads product listings on search pages and caches rating percentages. Leave personally identifiable, health, financial and authentication information, personal communications, location, web history and user activity unchecked. Web history is the closest call: the session storage entries are filed under search page addresses, but only to hold that tab's thresholds and pause state, for the life of the tab. If a reviewer counts that, check it too.
+- **Data usage:** check **Website content** and **Web history**. Sifter reads product listings on search pages and caches rating percentages, and it files each tab's thresholds and pause state under the search page's address, which includes the search words; Google counts URLs the browser visits as web browsing activity even when they stay on the device. Leave personally identifiable, health, financial and authentication information, personal communications, location and user activity unchecked.
 - **Certifications:** certify all of them. Data isn't sold or transferred to third parties, isn't used for anything but the single purpose, and isn't used for creditworthiness or lending.
 - **Privacy policy:** the URL above.
 
@@ -109,12 +109,12 @@ The category names come from the dashboard form, which Google's pages show only 
 
 ### Microsoft Edge Add-ons
 
-On the [Privacy page](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension), give the same answers as for Chrome: **Website content** only, every certification, no remote code, and the privacy policy URL. Nothing is collected by the developer; the disclosure covers what the extension reads and caches on the device.
+On the [Privacy page](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension), give the same answers as for Chrome: **Website content** and **Web history**, every certification, no remote code, and the privacy policy URL. Nothing is collected by the developer; the disclosure covers what the extension reads and caches on the device.
 
 ### Firefox Add-ons (AMO)
 
 - The manifest declares `browser_specific_settings.gecko.data_collection_permissions: { required: ["none"] }`, so Firefox's [data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) shows that Sifter collects no data. Nothing goes to the developer or to any service other than the Amazon store being browsed. The rating popup requests are explained in the reviewer notes.
-- **Privacy policy:** paste the text of [`PRIVACY.md`](../PRIVACY.md).
+- **Privacy policy:** paste the text of [`PRIVACY.md`](../PRIVACY.md). It has no tables or relative links, so it survives a plain-text field.
 
 ## Reviewer notes
 
@@ -138,11 +138,11 @@ There is no background script, no remote code, no analytics and no server of our
 AMO also gets:
 
 ```text
-Source code: sifter-<version>-sources.zip is attached. Its README.md, under "Build from the sources zip", has the full steps. With Bun 1.4.5 (pinned in .bun-version) and Node.js 22.12 or later:
+Source code: sifter-<version>-sources.zip is attached. Its README.md, under "Build from the sources zip", has the full steps. With the Bun version pinned in .bun-version and Node.js 22.12 or later:
   bun install --frozen-lockfile
   bun run zip:firefox
-The package is .output/sifter-<version>-firefox.zip. Bun is not part of the default review environment; install it with:
-  curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
+The package is .output/sifter-<version>-firefox.zip. Bun is not part of the default review environment; install it from the unpacked source directory with:
+  curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"
 
 Expected linter warnings:
 - UNSAFE_VAR_ASSIGNMENT (innerHTML) in the popup chunk: SolidJS creates its compiled, static templates this way. No page or user data goes into it.

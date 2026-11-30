@@ -8,7 +8,7 @@ This policy covers Sifter - Smarter Amazon Product Filtering, a browser extensio
 
 ## What Sifter reads
 
-On the search results pages of the [Amazon stores it supports](lib/amazon-domains.ts), Sifter reads:
+On the search results pages of the [Amazon stores it supports](https://github.com/kamui/sifter/blob/main/lib/amazon-domains.ts), Sifter reads:
 
 - the page address, to recognise a search page and to tell one search from another;
 - for each result, its product ID (ASIN), star rating, number of ratings, whether it's sponsored, and the address of Amazon's rating popup;
@@ -16,12 +16,10 @@ On the search results pages of the [Amazon stores it supports](lib/amazon-domain
 
 ## What Sifter stores
 
-| What | Where | How long |
-|---|---|---|
-| Your settings | The browser's sync storage | Until you change them or remove Sifter. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service. |
-| Star breakdowns, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ reviews, and the time checked | Local extension storage | Used for 24 hours. Older entries are deleted when Sifter first checks a breakdown on a later page load, which also trims the list to about 2,000 entries. |
-| If Amazon limits requests: the time until which breakdown checks are on hold (30 minutes ahead) | Local extension storage | Until replaced, or until you remove Sifter. |
-| For each search in a tab: the star and rating thresholds in use, the settings they came from, and whether you paused Sifter. These are filed under the search page's address, which includes your search words. | The tab's session storage for that Amazon site | Until your browser ends the tab's session, usually when you close the tab. |
+- **Your settings**, in the browser's sync storage, until you change them. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Sifter.
+- **Star breakdowns**, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ reviews, and the time checked. These are kept in local extension storage and used for 24 hours. Older entries are deleted when Sifter first checks a breakdown on a later page load, which also trims the list to about 2,000 entries.
+- **If Amazon limits requests:** the time until which breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Sifter.
+- **For each search in a tab:** the star and rating thresholds in use, the settings they came from, and whether you paused Sifter. These are filed under the search page's address, which includes your search words, in the tab's session storage for that Amazon site, until your browser ends the tab's session, usually when you close the tab.
 
 Session storage belongs to the Amazon site, so scripts on Amazon's pages in that tab could read those entries. They can also see the bar, labels and other changes Sifter makes to the page.
 
@@ -49,7 +47,7 @@ Their own privacy policies cover what they do with it.
 
 - Leave the 5★ and 1★ filters off to make no requests.
 - Pause Sifter for one search in one tab, or switch it off in the popup, to stop filtering and the checking of further results. Checks already queued still finish.
-- Remove Sifter to delete its extension storage. Close your Amazon tabs, or clear Amazon's site data, to delete the session storage entries.
+- Remove Sifter to delete its local extension storage. Synced settings follow your browser's sync service. Close your Amazon tabs, or clear Amazon's site data, to delete the session storage entries.
 
 ## Limited Use
 

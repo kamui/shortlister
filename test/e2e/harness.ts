@@ -12,7 +12,7 @@ const EXECUTABLES: Record<BrowserName, string> = {
   firefox: 'firefox',
 };
 
-export const VIEWPORT = { width: 1280, height: 800 };
+const VIEWPORT = { width: 1280, height: 800 };
 const WAIT_MS = 10_000;
 
 export function resolveExecutable(name: BrowserName): string {

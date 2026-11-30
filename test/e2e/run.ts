@@ -64,10 +64,13 @@ for (const scenario of SCENARIOS) {
     return session;
   };
   const started = performance.now();
+  const details: Record<string, unknown> = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const details = await Promise.race([
-      newSession().then((session) => scenario.run({ browser: name, server, session, newSession } satisfies Context)),
+    await Promise.race([
+      newSession().then((session) =>
+        scenario.run({ browser: name, server, session, newSession, details } satisfies Context),
+      ),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new Error(`scenario timed out after ${SCENARIO_TIMEOUT_MS} ms`)),
@@ -75,11 +78,11 @@ for (const scenario of SCENARIOS) {
         );
       }),
     ]);
-    results.push({ ...base, status: 'passed', ms: performance.now() - started, details: details ?? undefined });
+    results.push({ ...base, status: 'passed', ms: performance.now() - started, details });
   } catch (error) {
     const message =
       error instanceof Error ? `${error.message}${error.cause ? `\n${String(error.cause)}` : ''}` : String(error);
-    results.push({ ...base, status: 'failed', ms: performance.now() - started, error: message });
+    results.push({ ...base, status: 'failed', ms: performance.now() - started, details, error: message });
     await screenshots(sessions, scenario.id);
   } finally {
     clearTimeout(timer);
@@ -117,7 +120,7 @@ const summary = [
   ...results.map((r) => `| ${r.id} | ${r.name} | ${r.status} | ${r.ms ? `${(r.ms / 1000).toFixed(1)} s` : ''} |`),
   '',
 ];
-const perf = results.find((r) => r.id === 10 && r.details);
+const perf = results.find((r) => r.id === 10 && r.details?.runMedianMs !== undefined);
 if (perf) {
   summary.push('**Performance** (60 cards, 20 loads)', '', '| Metric | Value | Budget |', '|---|---|---|');
   const d = perf.details as Record<string, number | number[]>;
@@ -132,6 +135,6 @@ if (perf) {
   );
 }
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
-else if (perf) console.log(summary.slice(summary.indexOf('**Performance** (60 cards, 20 loads)')).join('\n'));
+if (perf) console.log(summary.slice(summary.indexOf('**Performance** (60 cards, 20 loads)')).join('\n'));
 
 process.exit(results.some((r) => r.status === 'failed') ? 1 : 0);

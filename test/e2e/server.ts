@@ -79,12 +79,12 @@ export function startFixtureServer(): FixtureServer {
         if (state.popoverStatus !== 200) return new Response('Service Unavailable', { status: state.popoverStatus });
         return html(popoverHtml(asin));
       }
-      const match = url.pathname === '/s' ? fixtureFor(url) : null;
-      if (!match) return new Response('Not found', { status: 404 });
+      const fixture = url.pathname === '/s' ? fixtureFor(url) : null;
+      if (!fixture) return new Response('Not found', { status: 404 });
       const token = crypto.randomUUID();
       issued.add(token);
       // Lax keeps the cookie off cross-site subresource requests, so it only arrives when the popover fetch counts as the page's own.
-      return html(renderFixture(match.fixture, url.searchParams.get('k') ?? ''), {
+      return html(renderFixture(fixture, url.searchParams.get('k') ?? ''), {
         'set-cookie': `${SESSION_COOKIE}=${token}; Path=/; Secure; SameSite=Lax`,
       });
     },

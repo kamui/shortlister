@@ -8,9 +8,9 @@ import {
   SPONSORED_LABEL_WIDGET,
 } from '../../fixtures/amazon';
 
-export type Expected = 'pass' | 'fallback' | 'unrated' | 'hidden';
+type Expected = 'pass' | 'fallback' | 'unrated' | 'hidden';
 
-export interface CardSpec {
+interface CardSpec {
   asin: string;
   stars?: number;
   ratings?: number;
@@ -321,15 +321,15 @@ export const FIXTURES = {
   setup,
 } satisfies Record<string, Fixture>;
 
-export type FixtureName = keyof typeof FIXTURES;
+type FixtureName = keyof typeof FIXTURES;
 
 /** The search query's first word names the fixture, so `k=rich+again` is a new query on the same page. */
-export function fixtureFor(url: URL): { name: FixtureName; fixture: Fixture } | null {
+export function fixtureFor(url: URL): Fixture | null {
   const word = (url.searchParams.get('k') ?? '').split(/[\s-]/)[0]!;
   if (!(word in FIXTURES)) return null;
   const name = (word === 'rich' && url.searchParams.get('page') === '2' ? 'richPage2' : word) as FixtureName;
   const fixture: Fixture = FIXTURES[name];
-  return fixture.host === url.hostname ? { name, fixture } : null;
+  return fixture.host === url.hostname ? fixture : null;
 }
 
 export function expectedOrder(fixture: Fixture): string[] {

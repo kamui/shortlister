@@ -25,13 +25,15 @@ export interface Context {
   session: Session;
   /** A fresh browser and profile, for steps that must not share storage with earlier ones. */
   newSession(): Promise<Session>;
+  /** Goes into the report whether or not the scenario passes. */
+  details: Record<string, unknown>;
 }
 
 export interface Scenario {
   id: number;
   name: string;
   browsers?: BrowserName[];
-  run(context: Context): Promise<Record<string, unknown> | void>;
+  run(context: Context): Promise<void>;
 }
 
 const urlOf = (fixture: Fixture, query: string, params = '') => searchUrl(fixture.host, query, params);
@@ -95,7 +97,7 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 1,
     name: 'Rich grid page (48 cards)',
-    async run({ session: { page } }) {
+    async run({ session: { page }, details }) {
       const fixture = FIXTURES.rich;
       await openSearch(page, urlOf(fixture, 'rich'));
       await assertSifted(page, fixture);
@@ -111,13 +113,13 @@ export const SCENARIOS: Scenario[] = [
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 19 of 48');
       assert.ok(bar.lines.includes('Sponsored hidden: 7'), 'bar counts 4 sponsored cards and 3 widgets');
-      return { bar };
+      Object.assign(details, { bar });
     },
   },
   {
     id: 2,
     name: 'Thin page fallback',
-    async run({ session: { page } }) {
+    async run({ session: { page }, details }) {
       const fixture = FIXTURES.thin;
       await openSearch(page, urlOf(fixture, 'thin'));
       await assertSifted(page, fixture);
@@ -128,13 +130,13 @@ export const SCENARIOS: Scenario[] = [
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 3 of 8');
       assert.ok(bar.lines.includes('Added to reach minimum: 2'));
-      return { bar };
+      Object.assign(details, { bar });
     },
   },
   {
     id: 3,
     name: 'List layout (16 cards)',
-    async run({ session: { page } }) {
+    async run({ session: { page }, details }) {
       const fixture = FIXTURES.list;
       await openSearch(page, urlOf(fixture, 'list'));
       await assertSifted(page, fixture);
@@ -142,14 +144,13 @@ export const SCENARIOS: Scenario[] = [
       assert.equal(new Set(shown.map((c) => c.left)).size, 1, 'one column');
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 8 of 16', 'k is capped at 8, half the 16 unique cards');
-      return { bar };
+      Object.assign(details, { bar });
     },
   },
   {
     id: 4,
     name: 'Japanese and Arabic-Indic digits',
-    async run({ session: { page } }) {
-      const result: Record<string, unknown> = {};
+    async run({ session: { page }, details }) {
       for (const [name, fixture] of [
         ['ja', FIXTURES.ja],
         ['ar', FIXTURES.ar],
@@ -163,15 +164,14 @@ export const SCENARIOS: Scenario[] = [
         assert.ok(bar.lines.includes(fixture.thresholds!), `${name} thresholds`);
         await reveal(page);
         await assertReasons(page, fixture);
-        result[name] = bar;
+        details[name] = bar;
       }
-      return result;
     },
   },
   {
     id: 5,
     name: 'Reveal and pause',
-    async run({ session: { page } }) {
+    async run({ session: { page }, details }) {
       const fixture = FIXTURES.rich;
       await openSearch(page, urlOf(fixture, 'rich'));
       await reveal(page);
@@ -203,13 +203,13 @@ export const SCENARIOS: Scenario[] = [
       await openSearch(page, urlOf(fixture, 'rich fresh'));
       const fresh = (await readBar(page))!;
       assert.equal(fresh.summary, 'Showing 19 of 48', 'a new query is not paused');
-      return { page2, fresh };
+      Object.assign(details, { page2, fresh });
     },
   },
   {
     id: 6,
     name: 'Live settings change',
-    async run({ browser, session }) {
+    async run({ browser, session, details }) {
       const { page } = session;
       const fixture = FIXTURES.rich;
       await openSearch(page, urlOf(fixture, 'rich'));
@@ -238,13 +238,13 @@ export const SCENARIOS: Scenario[] = [
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 23 of 48');
       assert.ok(!bar.lines.some((line) => line.startsWith('Sponsored hidden')));
-      return { via, bar };
+      Object.assign(details, { via, bar });
     },
   },
   {
     id: 7,
     name: 'Breakdown filters',
-    async run({ server, session, newSession }) {
+    async run({ server, session, newSession, details }) {
       const fixture = FIXTURES.breakdown;
       const passing = passingAsins(fixture);
       const { page } = session;
@@ -309,25 +309,25 @@ export const SCENARIOS: Scenario[] = [
       const limited = server.popovers.length;
       assert.ok(limited >= 1 && limited <= 3, `backoff stops new requests after the in-flight ones (${limited})`);
       assertCookies(server);
-      return { capped, rateLimited: { requests: limited } };
+      Object.assign(details, { capped, rateLimited: { requests: limited } });
     },
   },
   {
     id: 8,
     name: 'Global off',
-    async run({ browser, session }) {
+    async run({ browser, session, details }) {
       const { page } = session;
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
       const via = await changeSettingInPopup(session, browser, 'Sifter', { enabled: false }, page);
       await waitFor(page, 'the bar to go', () => document.querySelector('sifter-status-bar') === null);
       assert.deepEqual(await pageMatchesOriginal(page), { slot: true, inlineOrders: 0, sifterAttributes: [] });
-      return { via };
+      Object.assign(details, { via });
     },
   },
   {
     id: 9,
     name: 'No flash and failsafe',
-    async run({ session: { page } }) {
+    async run({ session: { page }, details }) {
       await page.evaluateOnNewDocument(() => {
         const log: Record<string, unknown> = {};
         Object.assign(window, { sifterE2eFlash: log });
@@ -384,14 +384,14 @@ export const SCENARIOS: Scenario[] = [
         'cards are visible after the failsafe',
       );
       assert.equal(await page.$('sifter-status-bar'), null);
-      return { failsafeMs: Math.round(cleared.at) };
+      Object.assign(details, { failsafeMs: Math.round(cleared.at) });
     },
   },
   {
     id: 10,
     name: 'Performance (60 cards, 20 loads)',
     browsers: ['chrome'],
-    async run({ session: { page } }) {
+    async run({ session: { page }, details }) {
       await page.evaluateOnNewDocument(() => {
         const longTasks: { start: number; duration: number }[] = [];
         Object.assign(window, { sifterE2eLongTasks: longTasks });
@@ -442,6 +442,7 @@ export const SCENARIOS: Scenario[] = [
         firstApplyMaxMs: round(Math.max(...firstApplies)),
         sifterLongTasks: loads.flatMap((load) => load.longTasks).map(round),
       };
+      Object.assign(details, stats);
       assert.ok(stats.runMedianMs <= 5, `parse + sift + apply median ${stats.runMedianMs} ms > 5 ms`);
       assert.ok(stats.runP95Ms <= 15, `parse + sift + apply p95 ${stats.runP95Ms} ms > 15 ms`);
       assert.ok(
@@ -449,7 +450,6 @@ export const SCENARIOS: Scenario[] = [
         `first apply ${stats.firstApplyMaxMs} ms after DOMContentLoaded > 100 ms`,
       );
       assert.deepEqual(stats.sifterLongTasks, [], 'long tasks attributable to Sifter');
-      return stats;
     },
   },
 ];

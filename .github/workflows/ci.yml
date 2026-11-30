@@ -56,7 +56,7 @@ jobs:
         run: sudo chown root:root /opt/microsoft/msedge/msedge-sandbox && sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
       # Edge installs the Chrome build, as the Edge Add-ons store does.
       - run: bun run build:e2e ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
-      - run: bun run test:e2e --browser ${{ matrix.browser }}
+      - run: for i in 1 2 3 4 5 6; do echo "=== pass $i"; bun run test:e2e --browser ${{ matrix.browser }} || status=1; done; exit ${status:-0}
         env:
           # Shared runners run Sifter about 1.7x slower than a developer machine; see MEDIAN_BUDGET_SCALE in test/e2e/scenarios.ts.
           SIFTER_PERF_BUDGET_SCALE: '2'

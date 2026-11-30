@@ -51,7 +51,8 @@ export async function launch(
     headless: true,
     enableExtensions: true,
     defaultViewport: VIEWPORT,
-    protocolTimeout: 30_000,
+    // Edge's first launches on a fresh runner have taken over 30 s; the scenario timeout still bounds a real hang.
+    protocolTimeout: 90_000,
   };
   const options: LaunchOptions =
     name === 'firefox'

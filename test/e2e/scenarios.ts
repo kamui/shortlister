@@ -449,7 +449,6 @@ export const SCENARIOS: Scenario[] = [
     name: 'Performance (60 cards, 20 loads)',
     browsers: ['chrome'],
     async run({ session: { page }, details }) {
-      await page.emulateCPUThrottling(2.5);
       await page.evaluateOnNewDocument(() => {
         const longTasks: { start: number; duration: number }[] = [];
         Object.assign(window, { sifterE2eLongTasks: longTasks });

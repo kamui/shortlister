@@ -1,0 +1,62 @@
+# Sifter privacy policy
+
+Last updated: 30 November 2026
+
+This policy covers Sifter - Smarter Amazon Product Filtering, a browser extension by Jack Chu.
+
+**Sifter collects no data.** It has no analytics and no servers of our own, and nothing is sent to its developer. It works inside your browser. The only requests it makes go to the Amazon store you're on, and only when you turn on a 5★ or 1★ filter.
+
+## What Sifter reads
+
+On the search results pages of the [Amazon stores it supports](lib/amazon-domains.ts), Sifter reads:
+
+- the page address, to recognise a search page and to tell one search from another;
+- for each result, its product ID (ASIN), star rating, number of ratings, whether it's sponsored, and the address of Amazon's rating popup;
+- sponsored blocks among the results.
+
+## What Sifter stores
+
+| What | Where | How long |
+|---|---|---|
+| Your settings | The browser's sync storage | Until you change them or remove Sifter. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service. |
+| Star breakdowns, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ reviews, and the time checked | Local extension storage | Used for 24 hours. Older entries are deleted when Sifter first checks a breakdown on a later page load, which also trims the list to about 2,000 entries. |
+| If Amazon limits requests: the time until which breakdown checks are on hold (30 minutes ahead) | Local extension storage | Until replaced, or until you remove Sifter. |
+| For each search in a tab: the star and rating thresholds in use, the settings they came from, and whether you paused Sifter. These are filed under the search page's address, which includes your search words. | The tab's session storage for that Amazon site | Until your browser ends the tab's session, usually when you close the tab. |
+
+Session storage belongs to the Amazon site, so scripts on Amazon's pages in that tab could read those entries. They can also see the bar, labels and other changes Sifter makes to the page.
+
+## Requests to Amazon
+
+With both the 5★ and 1★ filters off, which is the default, Sifter makes no requests.
+
+With either filter on, Sifter requests Amazon's own rating popup for some results, to read the share of 5★ and 1★ reviews:
+
+- The request goes to the same Amazon store you're browsing, using your Amazon session (its cookies), so Amazon can tell which products were looked up.
+- Only results that pass the star and rating-count thresholds are checked, as you scroll near them, with at most 20 requests per page load.
+- A checked result is cached for 24 hours.
+- If Amazon limits requests, Sifter stops checking for 30 minutes.
+
+## Sharing
+
+Sifter doesn't sell your data or send it to its developer. Others can receive it only in these ways:
+
+- **Amazon**, through the requests above, and through the session storage and page changes its pages can see;
+- **your browser maker**, if you have turned on browser sync, for your settings.
+
+Their own privacy policies cover what they do with it.
+
+## Your choices
+
+- Leave the 5★ and 1★ filters off to make no requests.
+- Pause Sifter for one search in one tab, or switch it off in the popup, to stop filtering and the checking of further results. Checks already queued still finish.
+- Remove Sifter to delete its extension storage. Close your Amazon tabs, or clear Amazon's site data, to delete the session storage entries.
+
+## Limited Use
+
+Sifter's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements: it uses what it reads only to filter your search results.
+
+## Changes and contact
+
+Changes to this policy are made in this file, and its [history](https://github.com/kamui/sifter/commits/main/PRIVACY.md) is public. Questions go to [GitHub issues](https://github.com/kamui/sifter/issues).
+
+Sifter is not affiliated with or endorsed by Amazon.

@@ -1,8 +1,13 @@
 name: Canary
 # The report job matches past runs to the live or drill scope by this name; test/e2e/canary/decide.ts SCOPES holds it.
-run-name: Canary (${{ inputs.target || 'live' }})
+# TEMPORARY run-name for push runs, which take their target from the commit message; reverted before merge.
+run-name: Canary (${{ github.event_name == 'push' && (contains(github.event.head_commit.message, '(fixtures') && 'fixtures' || 'live') || inputs.target || 'live' }})
 
 on:
+  # TEMPORARY: lets feat/canary exercise this workflow before it exists on main; reverted before merge.
+  push:
+    branches: [feat/canary]
+    paths: [.github/canary-push.env]
   schedule:
     - cron: '17 14 * * 1'
   workflow_dispatch:
@@ -57,9 +62,10 @@ jobs:
       - run: bun run build ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
       # Headed, because headless Chrome names itself in its user agent.
       - id: canary
-        run: >-
-          xvfb-run -a bun run canary --browser ${{ matrix.browser }} --headed
-          --target "$CANARY_TARGET" --simulate "$CANARY_SIMULATE" --stores "$CANARY_STORES"
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then . .github/canary-push.env; fi
+          xvfb-run -a bun run canary --browser ${{ matrix.browser }} --headed \
+            --target "$CANARY_TARGET" --simulate "$CANARY_SIMULATE" --stores "$CANARY_STORES"
         timeout-minutes: 17
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -104,7 +110,9 @@ jobs:
           path: .canary
           merge-multiple: true
       - id: report
-        run: bun test/e2e/canary/report.ts .canary
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then . .github/canary-push.env; fi
+          bun test/e2e/canary/report.ts .canary
         env:
           CANARY_BROWSER_JOBS: ${{ needs.browser.result }}
       - if: steps.report.outputs.verdict == 'fail'

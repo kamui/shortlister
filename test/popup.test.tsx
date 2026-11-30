@@ -471,35 +471,35 @@ test('a % input and its steppers are disabled while its switch is off', async ()
 test('the star sliders show their values and write on release', async () => {
   const set = await renderPopup();
 
-  expect(screen.getByText('4.4★ – 4.6★')).toBeTruthy();
-  expect(slider('Lowest star rating').value).toBe('8');
-  expect(slider('Highest star rating').getAttribute('aria-valuetext')).toBe('4.6 stars');
+  expect(screen.getByText('At least 4.4★, aims for 4.6★')).toBeTruthy();
+  expect(slider('Stars: at least').value).toBe('8');
+  expect(slider('Stars: aim for').getAttribute('aria-valuetext')).toBe('4.6 stars');
 
-  fireEvent.input(slider('Lowest star rating'), { target: { value: '7' } });
-  fireEvent.input(slider('Lowest star rating'), { target: { value: '6' } });
+  fireEvent.input(slider('Stars: at least'), { target: { value: '7' } });
+  fireEvent.input(slider('Stars: at least'), { target: { value: '6' } });
   expect(set).not.toHaveBeenCalled();
-  fireEvent.change(slider('Lowest star rating'), { target: { value: '6' } });
+  fireEvent.change(slider('Stars: at least'), { target: { value: '6' } });
 
   expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 4.2, max: 4.6 } }));
-  expect(screen.getByText('4.2★ – 4.6★')).toBeTruthy();
+  expect(screen.getByText('At least 4.2★, aims for 4.6★')).toBeTruthy();
 });
 
 test('moving one end past the other pushes it instead of swapping', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.change(slider('Lowest star rating'), { target: { value: '13' } });
+  fireEvent.change(slider('Stars: at least'), { target: { value: '13' } });
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 4.9, max: 4.9 } }));
-  expect(slider('Highest star rating').value).toBe('13');
+  expect(slider('Stars: aim for').value).toBe('13');
 
-  fireEvent.change(slider('Highest star rating'), { target: { value: '2' } });
+  fireEvent.change(slider('Stars: aim for'), { target: { value: '2' } });
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 3, max: 3 } }));
 });
 
 test('the star sliders snap to 1, 2, 3, 3.5, then 4.0–5.0 in tenths', async () => {
   await renderPopup();
-  const highest = slider('Highest star rating');
+  const highest = slider('Stars: aim for');
 
   const rungs = Array.from({ length: Number(highest.max) + 1 }, (_, position) => {
     fireEvent.input(highest, { target: { value: String(position) } });
@@ -516,65 +516,65 @@ test('the star sliders snap to 1, 2, 3, 3.5, then 4.0–5.0 in tenths', async ()
 test('an off-ladder star rating shows exactly and stays until its own handle moves', async () => {
   const set = await renderPopup({ ...DEFAULT_SETTINGS, stars: { min: 2.7, max: 4.6 } });
 
-  expect(slider('Lowest star rating').value).toBe('2');
-  expect(slider('Lowest star rating').getAttribute('aria-valuetext')).toBe('2.7 stars');
-  expect(screen.getByText('2.7★ – 4.6★')).toBeTruthy();
+  expect(slider('Stars: at least').value).toBe('2');
+  expect(slider('Stars: at least').getAttribute('aria-valuetext')).toBe('2.7 stars');
+  expect(screen.getByText('At least 2.7★, aims for 4.6★')).toBeTruthy();
 
-  fireEvent.change(slider('Highest star rating'), { target: { value: '11' } });
+  fireEvent.change(slider('Stars: aim for'), { target: { value: '11' } });
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, stars: { min: 2.7, max: 4.7 } }));
 });
 
 test('equal handles at either end of the track put the one that can move on top', async () => {
   await renderPopup({ ...DEFAULT_SETTINGS, stars: { min: 5, max: 5 }, ratings: { min: 0, max: 0 } });
-  const track = slider('Lowest number of ratings').parentElement!;
+  const track = slider('Ratings: at least').parentElement!;
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 20));
 
   fireEvent.pointerMove(track, { clientX: 0 });
 
-  expect(onTop('Lowest star rating')).toBe(true);
-  expect(onTop('Highest star rating')).toBe(false);
-  expect(onTop('Highest number of ratings')).toBe(true);
-  expect(onTop('Lowest number of ratings')).toBe(false);
+  expect(onTop('Stars: at least')).toBe(true);
+  expect(onTop('Stars: aim for')).toBe(false);
+  expect(onTop('Ratings: aim for')).toBe(true);
+  expect(onTop('Ratings: at least')).toBe(false);
 });
 
 test('apart handles put the one nearer the pointer on top, but not mid-drag', async () => {
   await renderPopup();
-  const track = slider('Lowest star rating').parentElement!;
+  const track = slider('Stars: at least').parentElement!;
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 20));
 
   fireEvent.pointerMove(track, { clientX: 0 });
-  expect(onTop('Lowest star rating')).toBe(true);
-  expect(onTop('Highest star rating')).toBe(false);
+  expect(onTop('Stars: at least')).toBe(true);
+  expect(onTop('Stars: aim for')).toBe(false);
 
   fireEvent.pointerMove(track, { clientX: 200 });
-  expect(onTop('Highest star rating')).toBe(true);
+  expect(onTop('Stars: aim for')).toBe(true);
 
   fireEvent.pointerMove(track, { clientX: 0, buttons: 1 });
-  expect(onTop('Highest star rating')).toBe(true);
+  expect(onTop('Stars: aim for')).toBe(true);
 });
 
 test('the ratings sliders snap to the ladder', async () => {
   const set = await renderPopup();
 
-  expect(slider('Lowest number of ratings').value).toBe('3');
-  expect(slider('Highest number of ratings').value).toBe('7');
-  expect(screen.getByText('25 – 500')).toBeTruthy();
+  expect(slider('Ratings: at least').value).toBe('3');
+  expect(slider('Ratings: aim for').value).toBe('7');
+  expect(screen.getByText('At least 25, aims for 500')).toBeTruthy();
 
-  fireEvent.change(slider('Highest number of ratings'), { target: { value: '9' } });
+  fireEvent.change(slider('Ratings: aim for'), { target: { value: '9' } });
 
   expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, ratings: { min: 25, max: 2500 } }));
-  expect(screen.getByText('25 – 2,500')).toBeTruthy();
-  expect(slider('Highest number of ratings').getAttribute('aria-valuetext')).toBe('2,500 ratings');
+  expect(screen.getByText('At least 25, aims for 2,500')).toBeTruthy();
+  expect(slider('Ratings: aim for').getAttribute('aria-valuetext')).toBe('2,500 ratings');
 });
 
 test('an off-ladder rating shows exactly and stays until its own handle moves', async () => {
   const set = await renderPopup({ ...DEFAULT_SETTINGS, ratings: { min: 30, max: 500 } });
 
-  expect(slider('Lowest number of ratings').value).toBe('3');
-  expect(slider('Lowest number of ratings').getAttribute('aria-valuetext')).toBe('30 ratings');
-  expect(screen.getByText('30 – 500')).toBeTruthy();
+  expect(slider('Ratings: at least').value).toBe('3');
+  expect(slider('Ratings: at least').getAttribute('aria-valuetext')).toBe('30 ratings');
+  expect(screen.getByText('At least 30, aims for 500')).toBeTruthy();
 
-  fireEvent.change(slider('Highest number of ratings'), { target: { value: '8' } });
+  fireEvent.change(slider('Ratings: aim for'), { target: { value: '8' } });
   expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, ratings: { min: 30, max: 1000 } }));
 });
 

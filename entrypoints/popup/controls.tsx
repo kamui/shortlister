@@ -185,7 +185,7 @@ export function RangeSlider(props: {
           {(end) => (
             <input
               type="range"
-              classList={{ top: top() === end }}
+              classList={{ top: top() === end, aim: end === 'max' }}
               aria-label={props.endLabels[end]}
               aria-valuetext={props.valueText(props.range[end])}
               min={0}

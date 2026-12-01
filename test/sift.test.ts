@@ -113,6 +113,29 @@ describe('thresholds', () => {
     expect(result.hidden[0]).toEqual({ id: fewer.id, reasons: [{ kind: 'ratings', value: 100, threshold: 300 }] });
   });
 
+  test('a tie at a mean that floats cannot hold, such as 4.4★, still goes to more ratings', () => {
+    // The pool's mean is exactly 4.4★, so every 4.4★ entry ties at 4.4 but rounds to slightly different floats.
+    const above = [4.6, 4.7, 4.8, 4.6, 4.7, 4.8].map((rating, i) => card(rating, 9000 + i));
+    const atMean = Array.from({ length: 8 }, (_, i) => card(4.4, 100 * (i + 1)));
+    const below = Array.from({ length: 6 }, (_, i) => card(4.1, 50 + i));
+    const result = sift([...above, ...atMean, ...below], settings());
+
+    expect(result.thresholds).toEqual({ stars: 4.4, ratings: 500 });
+    expect(shownIds(result)).toEqual([...ids(above), ...ids(atMean.slice(4))]);
+  });
+
+  test('scores about 5e-13 apart still rank by score, not as a tie', () => {
+    // Just below the 4.504★ mean, 1,000,000 ratings score slightly higher than 1,000,020.
+    const thin = [...Array.from({ length: 11 }, (_, i) => card(4.2, 5 + i)), card(4.3, 20)];
+    const leaders = Array.from({ length: 9 }, (_, i) => card(4.9, 2_000_000 + i));
+    const higher = card(4.5, 1_000_000);
+    const lower = card(4.5, 1_000_020);
+    const result = sift([...thin, ...leaders, higher, lower], settings());
+
+    expect(result.thresholds).toEqual({ stars: 4.5, ratings: 1_000_000 });
+    expect(shownIds(result)).toEqual([...ids(leaders), higher.id, lower.id]);
+  });
+
   test('16 cards with 10 rated use k = 5', () => {
     const rated = Array.from({ length: 10 }, (_, i) => card(4.8, 30 * (i + 1)));
     const unrated = Array.from({ length: 6 }, () => card(null, null));
@@ -500,17 +523,24 @@ describe('properties', () => {
 
   function literalTopK(pool: { stars: number; count: number }[], settings: Settings) {
     const k = Math.min(settings.targetResults, Math.max(1, Math.ceil(pool.length / 2)));
-    const mean = pool.reduce((sum, u) => sum + u.stars, 0) / 10 / pool.length;
+    const eligible = pool.filter((u) => u.stars >= t(settings.minStars) && u.count >= settings.minRatings);
+    if (eligible.length < k) return { k, top: eligible, thresholds: null };
+    const n = BigInt(pool.length);
+    const totalTenths = BigInt(pool.reduce((sum, u) => sum + u.stars, 0));
     const counts = pool.map((u) => u.count).sort((a, b) => a - b);
     const half = Math.floor(counts.length / 2);
     const median = counts.length % 2 === 1 ? counts[half]! : (counts[half - 1]! + counts[half]!) / 2;
-    const weight = Math.max(settings.minRatings, median);
-    const score = (u: { stars: number; count: number }) => (weight * mean + u.count * (u.stars / 10)) / (weight + u.count);
-    const top = pool
-      .filter((u) => u.stars >= t(settings.minStars) && u.count >= settings.minRatings)
-      .sort((a, b) => score(b) - score(a) || b.count - a.count || b.stars - a.stars)
-      .slice(0, k);
-    if (top.length < k) return { k, top, thresholds: null };
+    const twiceWeight = BigInt(2 * Math.max(settings.minRatings, median));
+    // (weight*mean + count*stars)/(weight + count) as an exact fraction, so ties in the spec's arithmetic stay ties.
+    const score = (u: { stars: number; count: number }) => {
+      const count = BigInt(u.count);
+      return { num: twiceWeight * totalTenths + 2n * n * count * BigInt(u.stars), den: 10n * n * (twiceWeight + 2n * count) };
+    };
+    const byScore = (a: { stars: number; count: number }, b: { stars: number; count: number }) => {
+      const difference = score(b).num * score(a).den - score(a).num * score(b).den;
+      return difference > 0n ? 1 : difference < 0n ? -1 : 0;
+    };
+    const top = eligible.sort((a, b) => byScore(a, b) || b.count - a.count || b.stars - a.stars).slice(0, k);
     const stars = Math.min(...top.map((u) => u.stars)) / 10;
     return { k, top, thresholds: { stars, ratings: Math.min(...top.map((u) => u.count)) } };
   }

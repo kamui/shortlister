@@ -193,6 +193,11 @@ function uniquePool(rated: Card[]): PoolEntry[] {
 
 type Score = (stars: number, count: number) => number;
 
+// Entries whose scores are equal in exact arithmetic can round a few ULPs apart, which would order them
+// before the ratings tie-break. Rounding stays below about 1e-15 of the score; a wider band would also merge
+// scores that really differ, such as two products with about a million ratings each.
+const sameScore = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-14 * Math.max(a, b);
+
 function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
   let total = 0;
   for (const entry of pool) total += entry.tenths;
@@ -211,7 +216,7 @@ function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRating
   const top = pool
     .filter((entry) => entry.count >= minRatings && entry.tenths >= tenths(minStars))
     .map((entry) => ({ ...entry, score: score(entry.tenths / 10, entry.count) }))
-    .sort((a, b) => b.score - a.score || b.count - a.count || b.tenths - a.tenths)
+    .sort((a, b) => (sameScore(a.score, b.score) ? 0 : b.score - a.score) || b.count - a.count || b.tenths - a.tenths)
     .slice(0, k);
   if (top.length < k) return { stars: minStars, ratings: minRatings };
   return {

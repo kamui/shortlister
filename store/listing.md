@@ -74,7 +74,7 @@ Shortlister is not affiliated with or endorsed by Amazon.
 
 **Host access to Amazon**
 
-> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. Only when the user turns on a 5★ or 1★ filter, it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
+> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. While a 5★ or 1★ filter is on (both are on by default), it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
 
 The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered for paths matching `/s*` and `/*/s*`, and exits at once unless the path is a search path (`/s` or `/<locale>/s`).
 

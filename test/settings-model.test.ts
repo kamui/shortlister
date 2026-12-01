@@ -4,8 +4,8 @@ import source from '../lib/settings-model.ts?raw';
 
 const custom: Settings = {
   enabled: false,
-  stars: { min: 3.5, max: 4.9 },
-  ratings: { min: 10, max: 2000 },
+  minStars: 3.5,
+  minRatings: 10,
   targetResults: 24,
   minResults: 0,
   fiveStar: { enabled: true, minPct: 60 },
@@ -33,8 +33,8 @@ describe('normalizeSettings', () => {
   test('has the documented defaults', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       enabled: true,
-      stars: { min: 4.4, max: 4.6 },
-      ratings: { min: 25, max: 500 },
+      minStars: 4.4,
+      minRatings: 25,
       targetResults: 10,
       minResults: 3,
       fiveStar: { enabled: false, minPct: 70 },
@@ -51,10 +51,10 @@ describe('normalizeSettings', () => {
   });
 
   test('fills in whatever a partial object leaves out', () => {
-    expect(normalizeSettings({ targetResults: 20, ratings: { max: 900 }, fiveStar: { enabled: true } })).toEqual({
+    expect(normalizeSettings({ targetResults: 20, minRatings: 900, fiveStar: { enabled: true } })).toEqual({
       ...DEFAULT_SETTINGS,
       targetResults: 20,
-      ratings: { min: 25, max: 900 },
+      minRatings: 900,
       fiveStar: { enabled: true, minPct: 70 },
     });
   });
@@ -69,16 +69,16 @@ describe('normalizeSettings', () => {
     { side: 'above', value: 1e9, end: 'max' as const },
   ])('clamps numbers $side their limits', ({ value, end }) => {
     const result = normalizeSettings({
-      stars: { min: value, max: value },
-      ratings: { min: value, max: value },
+      minStars: value,
+      minRatings: value,
       targetResults: value,
       minResults: value,
       fiveStar: { minPct: value },
       oneStar: { maxPct: value },
     });
     expect(result).toMatchObject({
-      stars: { min: LIMITS.stars[end], max: LIMITS.stars[end] },
-      ratings: { min: LIMITS.ratings[end], max: LIMITS.ratings[end] },
+      minStars: LIMITS.stars[end],
+      minRatings: LIMITS.ratings[end],
       targetResults: LIMITS.targetResults[end],
       minResults: LIMITS.minResults[end],
       fiveStar: { minPct: LIMITS.pct[end] },
@@ -89,16 +89,16 @@ describe('normalizeSettings', () => {
   test('rounds stars to 0.1 and everything else to integers', () => {
     expect(
       normalizeSettings({
-        stars: { min: 4.34, max: 4.75 },
-        ratings: { min: 10.4, max: 99.5 },
+        minStars: 4.75,
+        minRatings: 99.5,
         targetResults: 12.6,
         minResults: 2.2,
         fiveStar: { minPct: 66.7 },
         oneStar: { maxPct: 7.5 },
       }),
     ).toMatchObject({
-      stars: { min: 4.3, max: 4.8 },
-      ratings: { min: 10, max: 100 },
+      minStars: 4.8,
+      minRatings: 100,
       targetResults: 13,
       minResults: 2,
       fiveStar: { minPct: 67 },
@@ -106,22 +106,11 @@ describe('normalizeSettings', () => {
     });
   });
 
-  test('swaps the ends of an inverted range', () => {
-    expect(normalizeSettings({ stars: { min: 4.8, max: 4.1 }, ratings: { min: 800, max: 40 } })).toMatchObject({
-      stars: { min: 4.1, max: 4.8 },
-      ratings: { min: 40, max: 800 },
-    });
-  });
-
-  test('swaps a range inverted by a fallback end', () => {
-    expect(normalizeSettings({ stars: { min: 4.8 } }).stars).toEqual({ min: 4.6, max: 4.8 });
-  });
-
   test.each(['5', null, true, NaN, Infinity, [], {}])('replaces a number given as %o with its default', (value) => {
     expect(
       normalizeSettings({
-        stars: { min: value, max: value },
-        ratings: { min: value, max: value },
+        minStars: value,
+        minRatings: value,
         targetResults: value,
         minResults: value,
         fiveStar: { minPct: value },
@@ -144,7 +133,7 @@ describe('normalizeSettings', () => {
   });
 
   test.each([null, 4, 'x'])('replaces a group given as %o with its defaults', (value) => {
-    expect(normalizeSettings({ stars: value, ratings: value, fiveStar: value, oneStar: value })).toEqual(
+    expect(normalizeSettings({ fiveStar: value, oneStar: value })).toEqual(
       DEFAULT_SETTINGS,
     );
   });
@@ -155,7 +144,36 @@ describe('normalizeSettings', () => {
 
   test('returns objects that do not share state with the defaults', () => {
     const result = normalizeSettings(null);
-    expect(result.stars).not.toBe(DEFAULT_SETTINGS.stars);
     expect(result.fiveStar).not.toBe(DEFAULT_SETTINGS.fiveStar);
+  });
+});
+
+describe('normalizeSettings migrates the old { min, max } shape', () => {
+  const { minStars: _stars, minRatings: _ratings, ...rest } = custom;
+
+  test('keeps the stored minimums and drops the "Aim for" values', () => {
+    const old = { ...rest, stars: { min: 3.5, max: 4.9 }, ratings: { min: 10, max: 2000 } };
+    expect(normalizeSettings(old)).toStrictEqual(custom);
+  });
+
+  test('normalizes an old minimum like a new one', () => {
+    expect(normalizeSettings({ stars: { min: 9, max: 9 }, ratings: { min: 10.4, max: 500 } })).toMatchObject({
+      minStars: LIMITS.stars.max,
+      minRatings: 10,
+    });
+  });
+
+  test('never takes an "Aim for" value as the minimum', () => {
+    expect(normalizeSettings({ stars: { max: 4.9 }, ratings: { max: 2000 } })).toStrictEqual(DEFAULT_SETTINGS);
+  });
+
+  test.each([null, 4, 'x', { min: '4' }])('replaces an old range given as %o with the default', (value) => {
+    expect(normalizeSettings({ stars: value, ratings: value })).toStrictEqual(DEFAULT_SETTINGS);
+  });
+
+  test('prefers the new fields when both shapes are stored', () => {
+    expect(
+      normalizeSettings({ minStars: 4.0, minRatings: 100, stars: { min: 3.5, max: 4.9 }, ratings: { min: 10, max: 2000 } }),
+    ).toMatchObject({ minStars: 4.0, minRatings: 100 });
   });
 });

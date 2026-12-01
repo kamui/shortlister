@@ -84,8 +84,9 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
   if (unreadable * 2 > products.length - sponsoredHidden) return unreadablePage(products);
 
   const pool = uniquePool(rated);
-  const thresholds = locked ?? chooseThresholds(pool, settings);
-  scoreCards(rated, pool, settings);
+  const score = scorer(pool, settings);
+  for (const card of rated) card.score = score(card.rating, card.count);
+  const thresholds = locked ?? chooseThresholds(pool, score, settings);
 
   const thresholdTenths = tenths(thresholds.stars);
   const filtering = settings.fiveStar.enabled || settings.oneStar.enabled;
@@ -111,9 +112,9 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     if (card.status !== 'failed') counted++;
   }
 
-  const minStars = tenths(settings.stars.min);
+  const minStars = tenths(settings.minStars);
   const steps = [
-    (card: Card) => card.count >= settings.ratings.min && card.tenths >= minStars,
+    (card: Card) => card.count >= settings.minRatings && card.tenths >= minStars,
     (card: Card) => card.tenths >= minStars,
     () => true,
   ] as const;
@@ -190,22 +191,14 @@ function uniquePool(rated: Card[]): PoolEntry[] {
   });
 }
 
-function chooseThresholds(pool: PoolEntry[], { stars, ratings, targetResults }: Settings): Thresholds {
-  const k = Math.min(targetResults, Math.max(1, Math.ceil(pool.length / 2)));
-  const qualified = pool.filter((entry) => entry.count >= ratings.min);
-  // The pool is sorted by stars, so stepping the level down from stars.max first finds k qualified
-  // entries at the k-th best qualified rating, capped at stars.max.
-  const kthBest = qualified[k - 1];
-  if (!kthBest || kthBest.tenths < tenths(stars.min)) return { stars: stars.min, ratings: ratings.min };
-  const level = Math.min(tenths(stars.max), kthBest.tenths);
+type Score = (stars: number, count: number) => number;
 
-  const counts = qualified.filter((entry) => entry.tenths >= level).map((entry) => entry.count);
-  counts.sort((a, b) => b - a);
-  return { stars: level / 10, ratings: Math.min(ratings.max, counts[k - 1]!) };
-}
+// Entries whose scores are equal in exact arithmetic can round a few ULPs apart, which would order them
+// before the ratings tie-break. Rounding stays below about 1e-15 of the score; a wider band would also merge
+// scores that really differ, such as two products with about a million ratings each.
+const sameScore = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-14 * Math.max(a, b);
 
-function scoreCards(rated: Card[], pool: PoolEntry[], settings: Settings): void {
-  if (pool.length === 0) return;
+function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
   let total = 0;
   for (const entry of pool) total += entry.tenths;
   const mean = total / 10 / pool.length;
@@ -213,9 +206,23 @@ function scoreCards(rated: Card[], pool: PoolEntry[], settings: Settings): void 
   const counts = pool.map((entry) => entry.count).sort((a, b) => a - b);
   const middle = counts.length >> 1;
   const median = counts.length % 2 ? counts[middle]! : (counts[middle - 1]! + counts[middle]!) / 2;
-  const weight = Math.max(settings.ratings.min, median);
+  const weight = Math.max(minRatings, median);
 
-  for (const card of rated) card.score = (weight * mean + card.count * card.rating) / (weight + card.count);
+  return (stars, count) => (weight * mean + count * stars) / (weight + count);
+}
+
+function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRatings, targetResults }: Settings): Thresholds {
+  const k = Math.min(targetResults, Math.max(1, Math.ceil(pool.length / 2)));
+  const top = pool
+    .filter((entry) => entry.count >= minRatings && entry.tenths >= tenths(minStars))
+    .map((entry) => ({ ...entry, score: score(entry.tenths / 10, entry.count) }))
+    .sort((a, b) => (sameScore(a.score, b.score) ? 0 : b.score - a.score) || b.count - a.count || b.tenths - a.tenths)
+    .slice(0, k);
+  if (top.length < k) return { stars: minStars, ratings: minRatings };
+  return {
+    stars: Math.min(...top.map((entry) => entry.tenths)) / 10,
+    ratings: Math.min(...top.map((entry) => entry.count)),
+  };
 }
 
 function breakdownFailures(breakdown: Breakdown, { fiveStar, oneStar }: Settings): HiddenReason[] {

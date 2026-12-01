@@ -9,7 +9,6 @@
   --control: #8a8a93;
   --brick: #b8404a;
   --accent: var(--brick);
-  --accent-soft: color-mix(in srgb, var(--accent) 40%, var(--surface));
   --focus: #5f7891;
   --banner-bg: #fff3dc;
   --banner-line: #ffd15c;
@@ -26,7 +25,6 @@
     --line: #36363c;
     --control: #75757e;
     --accent: #e27079;
-    --accent-soft: color-mix(in srgb, var(--accent) 45%, var(--surface));
     --focus: #93abc3;
     --banner-bg: #3a2e16;
     --banner-line: #8c6e1e;
@@ -188,7 +186,7 @@ h2 {
   padding-bottom: 4px;
 }
 
-/* Two-handle sliders */
+/* Sliders */
 
 .range {
   flex-direction: column;
@@ -221,12 +219,7 @@ h2 {
   inset-inline: calc(var(--thumb) / 2);
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(
-    to right,
-    var(--control) calc(var(--lo) * 100%),
-    var(--accent-soft) 0 calc(var(--hi) * 100%),
-    var(--accent) 0
-  );
+  background: linear-gradient(to right, var(--control) calc(var(--at) * 100%), var(--accent) 0);
 }
 
 .slider input {
@@ -238,15 +231,9 @@ h2 {
   height: 100%;
   margin: 0;
   background: none;
-  pointer-events: none;
-}
-
-.slider input.top {
-  z-index: 2;
 }
 
 .slider input:focus-visible {
-  z-index: 3;
   outline: none;
 }
 
@@ -267,7 +254,6 @@ h2 {
   border: 2px solid var(--accent);
   border-radius: 50%;
   background: #fff;
-  pointer-events: auto;
   cursor: pointer;
 }
 
@@ -277,7 +263,6 @@ h2 {
   border: 2px solid var(--accent);
   border-radius: 50%;
   background: #fff;
-  pointer-events: auto;
   cursor: pointer;
 }
 
@@ -289,41 +274,6 @@ h2 {
 
 .slider input:focus-visible::-moz-range-thumb {
   box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--focus);
-}
-
-/* The "Aim for" handle is a tall notch drawn inside a thumb as wide as the round one, so both share THUMB_PX. */
-
-.slider input.aim::-webkit-slider-thumb {
-  height: 20px;
-  margin-top: 0;
-  border-width: 0 4px;
-  border-color: transparent;
-  border-radius: 8px / 4px;
-  background: #fff padding-box;
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.slider input.aim::-moz-range-thumb {
-  height: 20px;
-  border-width: 0 4px;
-  border-color: transparent;
-  border-radius: 8px / 4px;
-  background: #fff padding-box;
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.slider input.aim:focus-visible::-webkit-slider-thumb {
-  box-shadow:
-    inset 0 0 0 2px var(--accent),
-    0 0 0 2px var(--surface),
-    0 0 0 4px var(--focus);
-}
-
-.slider input.aim:focus-visible::-moz-range-thumb {
-  box-shadow:
-    inset 0 0 0 2px var(--accent),
     0 0 0 2px var(--surface),
     0 0 0 4px var(--focus);
 }
@@ -555,9 +505,7 @@ button {
   }
 
   .slider::before {
-    background:
-      linear-gradient(to right, GrayText calc(var(--lo) * 100%), transparent 0 calc(var(--hi) * 100%), Highlight 0),
-      repeating-linear-gradient(to right, Highlight 0 3px, transparent 0 6px);
+    background: linear-gradient(to right, GrayText calc(var(--at) * 100%), Highlight 0);
   }
 
   .slider input::-webkit-slider-thumb {
@@ -576,24 +524,6 @@ button {
 
   .slider input:focus-visible::-moz-range-thumb {
     box-shadow: 0 0 0 2px Canvas, 0 0 0 4px Highlight;
-  }
-
-  .slider input.aim::-webkit-slider-thumb {
-    background-color: ButtonFace;
-    box-shadow: inset 0 0 0 2px ButtonText;
-  }
-
-  .slider input.aim::-moz-range-thumb {
-    background-color: ButtonFace;
-    box-shadow: inset 0 0 0 2px ButtonText;
-  }
-
-  .slider input.aim:focus-visible::-webkit-slider-thumb {
-    box-shadow: inset 0 0 0 2px ButtonText, 0 0 0 2px Canvas, 0 0 0 4px Highlight;
-  }
-
-  .slider input.aim:focus-visible::-moz-range-thumb {
-    box-shadow: inset 0 0 0 2px ButtonText, 0 0 0 2px Canvas, 0 0 0 4px Highlight;
   }
 
   .field {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from '../lib/settings-model';
+import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Settings } from '../lib/settings-model';
 import { sift, type Breakdown, type Product, type SiftResult, type Thresholds } from '../lib/sift';
 import source from '../lib/sift.ts?raw';
 
@@ -26,29 +26,114 @@ test('imports nothing from WXT', () => {
 });
 
 describe('thresholds', () => {
-  test('a rich page tightens to 4.6★ / 500', () => {
+  test('a rich page takes its cutoffs from its top 10, and a few more results pass too', () => {
     const page = Array.from({ length: 20 }, (_, i) => card(4.6 + (i % 3) / 10, 1000 + i * 937));
     const result = sift(page, settings());
 
-    expect(result.thresholds).toEqual({ stars: 4.6, ratings: 500 });
-    expect(placements(result)).toEqual(Array(20).fill('pass'));
+    expect(result.thresholds).toEqual({ stars: 4.7, ratings: 2874 });
+    expect(shownIds(result)).toEqual(ids(page.filter((p, i) => i % 3 !== 0 && p.ratingsCount! >= 2874)));
+    expect(result.shown).toHaveLength(12);
     expect(result.fallbackStep).toBe(0);
   });
 
-  test('high stars with thin counts keep 4.6★ and drop the count to the k-th largest', () => {
+  test('thin 4.8–4.9★ listings do not hide an established 4.7★ product', () => {
+    const thin = [
+      [4.9, 27],
+      [4.8, 34],
+      [4.9, 41],
+      [4.8, 48],
+      [4.9, 55],
+      [4.8, 62],
+      [4.9, 69],
+      [4.8, 76],
+      [4.9, 83],
+      [4.8, 90],
+    ].map(([rating, count]) => card(rating!, count!));
+    const established = card(4.7, 84211);
+    const others = [
+      [4.6, 12000],
+      [4.5, 5400],
+      [4.6, 3100],
+      [4.4, 9800],
+      [4.5, 2200],
+      [4.3, 15000],
+      [4.2, 700],
+      [4.6, 450],
+      [4.5, 1300],
+    ].map(([rating, count]) => card(rating!, count!));
+    const result = sift([...thin, established, ...others], settings());
+
+    expect(result.thresholds).toEqual({ stars: 4.7, ratings: 27 });
+    expect(shownIds(result)).toEqual(ids([...thin, established]));
+    expect(result.hidden.map((h) => h.id)).toEqual(ids(others));
+  });
+
+  test('high stars with thin counts cut at the k-th largest count', () => {
     const page = Array.from({ length: 10 }, (_, i) => card(4.7, 40 + i * 20));
     const result = sift(page, settings());
 
-    expect(result.thresholds).toEqual({ stars: 4.6, ratings: 140 });
+    expect(result.thresholds).toEqual({ stars: 4.7, ratings: 140 });
     expect(shownIds(result)).toEqual(ids(page.slice(5)));
   });
 
-  test('a popular page rated 4.4–4.5★ settles on 4.5★ / 500', () => {
+  test('a popular page rated 4.4–4.5★ keeps its six best, all rated 4.5★', () => {
     const page = Array.from({ length: 12 }, (_, i) => card(i % 2 ? 4.5 : 4.4, 2000 + i * 1000));
     const result = sift(page, settings());
 
-    expect(result.thresholds).toEqual({ stars: 4.5, ratings: 500 });
+    expect(result.thresholds).toEqual({ stars: 4.5, ratings: 3000 });
     expect(shownIds(result)).toEqual(ids(page.filter((p) => p.rating === 4.5)));
+  });
+
+  test('fewer than k results meeting both minimums use the minimums', () => {
+    const page = [
+      card(4.6, 300),
+      card(4.4, 25),
+      card(4.9, 24),
+      card(4.3, 9000),
+      card(4.2, 4000),
+      card(4.0, 800),
+      card(5.0, 3),
+      card(3.9, 12000),
+    ];
+    const result = sift(page, settings({ minResults: 0 }));
+
+    expect(result.thresholds).toEqual({ stars: 4.4, ratings: 25 });
+    expect(shownIds(result)).toEqual(ids(page.slice(0, 2)));
+  });
+
+  test('a tie at the k-th score goes to more ratings', () => {
+    // The pool's mean is 4.0★ and its median count 300, so both score exactly 4.25.
+    const fewer = card(5.0, 100);
+    const more = card(4.5, 300);
+    const page = [fewer, more, card(4.0, 300), card(3.5, 50), card(3.5, 300), card(3.5, 5000)];
+    const result = sift(page, settings({ targetResults: 1, minResults: 0 }));
+
+    expect(result.thresholds).toEqual({ stars: 4.5, ratings: 300 });
+    expect(shownIds(result)).toEqual([more.id]);
+    expect(result.hidden[0]).toEqual({ id: fewer.id, reasons: [{ kind: 'ratings', value: 100, threshold: 300 }] });
+  });
+
+  test('a tie at a mean that floats cannot hold, such as 4.4★, still goes to more ratings', () => {
+    // The pool's mean is exactly 4.4★, so every 4.4★ entry ties at 4.4 but rounds to slightly different floats.
+    const above = [4.6, 4.7, 4.8, 4.6, 4.7, 4.8].map((rating, i) => card(rating, 9000 + i));
+    const atMean = Array.from({ length: 8 }, (_, i) => card(4.4, 100 * (i + 1)));
+    const below = Array.from({ length: 6 }, (_, i) => card(4.1, 50 + i));
+    const result = sift([...above, ...atMean, ...below], settings());
+
+    expect(result.thresholds).toEqual({ stars: 4.4, ratings: 500 });
+    expect(shownIds(result)).toEqual([...ids(above), ...ids(atMean.slice(4))]);
+  });
+
+  test('scores about 5e-13 apart still rank by score, not as a tie', () => {
+    // Just below the 4.504★ mean, 1,000,000 ratings score slightly higher than 1,000,020.
+    const thin = [...Array.from({ length: 11 }, (_, i) => card(4.2, 5 + i)), card(4.3, 20)];
+    const leaders = Array.from({ length: 9 }, (_, i) => card(4.9, 2_000_000 + i));
+    const higher = card(4.5, 1_000_000);
+    const lower = card(4.5, 1_000_020);
+    const result = sift([...thin, ...leaders, higher, lower], settings());
+
+    expect(result.thresholds).toEqual({ stars: 4.5, ratings: 1_000_000 });
+    expect(shownIds(result)).toEqual([...ids(leaders), higher.id, lower.id]);
   });
 
   test('16 cards with 10 rated use k = 5', () => {
@@ -56,7 +141,7 @@ describe('thresholds', () => {
     const unrated = Array.from({ length: 6 }, () => card(null, null));
     const result = sift([...rated, ...unrated], settings());
 
-    expect(result.thresholds).toEqual({ stars: 4.6, ratings: 180 });
+    expect(result.thresholds).toEqual({ stars: 4.8, ratings: 180 });
     expect(shownIds(result)).toEqual([...ids(rated.slice(5)), ...ids(unrated)]);
     expect(placements(result)).toEqual([...Array(5).fill('pass'), ...Array(6).fill('unrated')]);
   });
@@ -97,7 +182,7 @@ describe('thresholds', () => {
     const page = [card(4.8, 320)];
     const result = sift(page, settings());
 
-    expect(result.thresholds).toEqual({ stars: 4.6, ratings: 320 });
+    expect(result.thresholds).toEqual({ stars: 4.8, ratings: 320 });
     expect(placements(result)).toEqual(['pass']);
     expect(result.fallbackStep).toBe(0);
   });
@@ -129,7 +214,7 @@ describe('thresholds', () => {
 
   test('a 4.1★ card passes a 4.1 threshold', () => {
     const page = [card(4.1, 100), card(4.1, 120), card(41 * 0.1, 90)];
-    const computed = sift(page, settings({ stars: { min: 4.1, max: 4.6 }, minResults: 0 }));
+    const computed = sift(page, settings({ minStars: 4.1, minResults: 0 }));
 
     expect(computed.thresholds).toEqual({ stars: 4.1, ratings: 100 });
     expect(shownIds(computed)).toEqual(ids(page.slice(0, 2)));
@@ -138,7 +223,7 @@ describe('thresholds', () => {
     expect(placements(locked)).toEqual(['pass', 'pass', 'pass']);
   });
 
-  test('locked thresholds are used as is, even outside the settings ranges', () => {
+  test('locked thresholds are used as is, even below the minimums', () => {
     const locked = { stars: 3.0, ratings: 5 };
     const page = [card(3.0, 5), card(2.9, 900), card(4.9, 4)];
     const result = sift(page, settings({ minResults: 0 }), locked);
@@ -194,7 +279,7 @@ describe('classification', () => {
 
     expect(result.sponsoredHidden).toBe(0);
     expect(shownIds(result)).toEqual(ids(page.slice(0, 1)));
-    expect(result.hidden[0]?.reasons).toEqual([{ kind: 'stars', value: 4.0, threshold: 4.6 }]);
+    expect(result.hidden[0]?.reasons).toEqual([{ kind: 'stars', value: 4.0, threshold: 4.8 }]);
   });
 
   test('unrated cards are hidden when showUnrated is off and never count toward minResults', () => {
@@ -405,8 +490,8 @@ describe('properties', () => {
     }
 
     const settings = normalizeSettings({
-      stars: { min: stars(), max: stars() },
-      ratings: { min: Math.floor(10 ** (random() * 3.5)), max: Math.floor(10 ** (random() * 5)) },
+      minStars: stars(),
+      minRatings: Math.floor(10 ** (random() * 3.5)),
       targetResults: int(1, 60),
       minResults: chance(0.8) ? int(0, 10) : int(0, 60),
       fiveStar: { enabled: chance(0.4), minPct: pct() },
@@ -436,16 +521,28 @@ describe('properties', () => {
     return [...pool.values()];
   }
 
-  function literalLevel(pool: { stars: number; count: number }[], settings: Settings) {
+  function literalTopK(pool: { stars: number; count: number }[], settings: Settings) {
     const k = Math.min(settings.targetResults, Math.max(1, Math.ceil(pool.length / 2)));
-    for (let level = t(settings.stars.max); level >= t(settings.stars.min); level--) {
-      const q = pool.filter((u) => u.stars >= level && u.count >= settings.ratings.min);
-      if (q.length >= k) {
-        const kth = q.map((u) => u.count).sort((a, b) => b - a)[k - 1]!;
-        return { k, thresholds: { stars: level / 10, ratings: Math.min(settings.ratings.max, kth) } };
-      }
-    }
-    return { k, thresholds: null };
+    const eligible = pool.filter((u) => u.stars >= t(settings.minStars) && u.count >= settings.minRatings);
+    if (eligible.length < k) return { k, top: eligible, thresholds: null };
+    const n = BigInt(pool.length);
+    const totalTenths = BigInt(pool.reduce((sum, u) => sum + u.stars, 0));
+    const counts = pool.map((u) => u.count).sort((a, b) => a - b);
+    const half = Math.floor(counts.length / 2);
+    const median = counts.length % 2 === 1 ? counts[half]! : (counts[half - 1]! + counts[half]!) / 2;
+    const twiceWeight = BigInt(2 * Math.max(settings.minRatings, median));
+    // (weight*mean + count*stars)/(weight + count) as an exact fraction, so ties in the spec's arithmetic stay ties.
+    const score = (u: { stars: number; count: number }) => {
+      const count = BigInt(u.count);
+      return { num: twiceWeight * totalTenths + 2n * n * count * BigInt(u.stars), den: 10n * n * (twiceWeight + 2n * count) };
+    };
+    const byScore = (a: { stars: number; count: number }, b: { stars: number; count: number }) => {
+      const difference = score(b).num * score(a).den - score(a).num * score(b).den;
+      return difference > 0n ? 1 : difference < 0n ? -1 : 0;
+    };
+    const top = eligible.sort((a, b) => byScore(a, b) || b.count - a.count || b.stars - a.stars).slice(0, k);
+    const stars = Math.min(...top.map((u) => u.stars)) / 10;
+    return { k, top, thresholds: { stars, ratings: Math.min(...top.map((u) => u.count)) } };
   }
 
   function check(condition: boolean, message: string): asserts condition {
@@ -483,12 +580,12 @@ describe('properties', () => {
     });
   });
 
-  test('computed thresholds stay within the settings ranges', () => {
+  test('computed thresholds never fall below the minimums', () => {
     forAllPages(({ settings, locked }, result) => {
       if (locked || !result.thresholds) return;
       const { stars, ratings } = result.thresholds;
-      check(stars >= settings.stars.min && stars <= settings.stars.max, `stars ${stars}`);
-      check(ratings >= settings.ratings.min && ratings <= settings.ratings.max, `ratings ${ratings}`);
+      check(stars >= settings.minStars && stars <= LIMITS.stars.max, `stars ${stars}`);
+      check(ratings >= settings.minRatings, `ratings ${ratings}`);
       check(t(stars) / 10 === stars, `stars ${stars} is not in tenths`);
     });
   });
@@ -520,21 +617,23 @@ describe('properties', () => {
     expect(resolved).toBeGreaterThan(1000);
   });
 
-  test('computed thresholds match the level loop, and a chosen level lets at least k of U pass', () => {
+  test('computed thresholds match the top k by score, and every top-k entry passes them', () => {
     let chosen = 0;
     forAllPages((page, result) => {
       if (page.locked || !result.thresholds) return;
       const pool = uniquePool(ratedCards(page));
-      const { k, thresholds } = literalLevel(pool, page.settings);
-      const expected = thresholds ?? { stars: page.settings.stars.min, ratings: page.settings.ratings.min };
+      const { k, top, thresholds } = literalTopK(pool, page.settings);
+      const expected = thresholds ?? { stars: page.settings.minStars, ratings: page.settings.minRatings };
       check(
         JSON.stringify(result.thresholds) === JSON.stringify(expected),
         `thresholds ${JSON.stringify(result.thresholds)}, expected ${JSON.stringify(expected)}`,
       );
+      const passes = (u: { stars: number; count: number }) =>
+        u.count >= result.thresholds!.ratings && u.stars >= t(result.thresholds!.stars);
+      check(top.every(passes), `a top-${k} entry fails ${JSON.stringify(result.thresholds)}`);
       if (!thresholds) return;
       chosen++;
-      const passing = pool.filter((u) => u.count >= thresholds.ratings && u.stars >= t(thresholds.stars)).length;
-      check(passing >= k, `${passing} of U pass, k = ${k}`);
+      check(top.length === k, `${top.length} top entries, k = ${k}`);
     });
     expect(chosen).toBeGreaterThan(1000);
   });
@@ -590,7 +689,7 @@ describe('pinned details', () => {
     expect(ranked([card(3.0, 2), card(3.0, 10), card(4.5, 1000), card(5.0, 50)])).toEqual([3, 2, 0, 1]);
   });
 
-  test('the score weight never drops below ratings.min', () => {
+  test('the score weight never drops below minRatings', () => {
     expect(ranked([card(3.0, 2), card(4.0, 20), card(4.5, 2)])).toEqual([1, 2, 0]);
   });
 

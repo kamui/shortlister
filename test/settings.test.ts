@@ -12,11 +12,23 @@ test('loadSettings returns the defaults when nothing is stored', async () => {
 });
 
 test('saveSettings then loadSettings returns normalised values', async () => {
-  await saveSettings({ ...DEFAULT_SETTINGS, stars: { min: 9, max: 4.24 }, targetResults: 0 });
-  const expected = { ...DEFAULT_SETTINGS, stars: { min: 4.2, max: 5 }, targetResults: 1 };
+  await saveSettings({ ...DEFAULT_SETTINGS, minStars: 4.24, minRatings: 1e9, targetResults: 0 });
+  const expected = { ...DEFAULT_SETTINGS, minStars: 4.2, minRatings: 100000, targetResults: 1 };
 
   expect(await fakeBrowser.storage.sync.get('settings')).toEqual({ settings: expected });
   expect(await loadSettings()).toEqual(expected);
+});
+
+test('loadSettings keeps the minimums from the old range shape, and the next save drops it', async () => {
+  const { minStars: _stars, minRatings: _ratings, ...rest } = DEFAULT_SETTINGS;
+  const old = { ...rest, stars: { min: 4.1, max: 4.8 }, ratings: { min: 50, max: 2000 } };
+  await fakeBrowser.storage.sync.set({ settings: old });
+  const expected = { ...DEFAULT_SETTINGS, minStars: 4.1, minRatings: 50 };
+
+  expect(await loadSettings()).toStrictEqual(expected);
+
+  await saveSettings(await loadSettings());
+  expect(await fakeBrowser.storage.sync.get('settings')).toStrictEqual({ settings: expected });
 });
 
 test('loadSettings normalises a raw storage.sync write', async () => {

@@ -10,8 +10,15 @@ function card(rating: number | null, ratingsCount: number | null, extra: Partial
   return { id, asin: `B${String(id).padStart(9, '0')}`, rating, ratingsCount, sponsored: false, ...extra };
 }
 
+const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
+  ...DEFAULT_SETTINGS,
+  sortByScore: false,
+  fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
+  oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+};
+
 function settings(overrides: Partial<Settings> = {}): Settings {
-  return { ...DEFAULT_SETTINGS, ...overrides };
+  return { ...PAGE_ORDER_NO_BREAKDOWNS, ...overrides };
 }
 
 const ids = (products: Product[]) => products.map((p) => p.id);

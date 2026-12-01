@@ -77,8 +77,15 @@ const cardContent = (html: string) => {
   return template.content.firstElementChild!.innerHTML;
 };
 
+const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
+  ...DEFAULT_SETTINGS,
+  sortByScore: false,
+  fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
+  oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+};
+
 async function saveSettings(overrides: Partial<Settings>) {
-  await fakeBrowser.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...overrides } });
+  await fakeBrowser.storage.sync.set({ settings: { ...PAGE_ORDER_NO_BREAKDOWNS, ...overrides } });
 }
 
 function open(path: string, body: string, head = GRID) {
@@ -99,11 +106,12 @@ async function load(path: string, body: string, head = GRID) {
   await flush();
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   fakeBrowser.reset();
   sessionStorage.clear();
   vi.clearAllMocks();
+  await saveSettings({});
 });
 
 afterEach(() => {

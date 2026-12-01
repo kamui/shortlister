@@ -22,11 +22,11 @@ export const DEFAULT_SETTINGS: Settings = {
   minRatings: 25,
   shortlist: { enabled: true, size: 10 },
   minResults: 3,
-  fiveStar: { enabled: false, minPct: 70 },
-  oneStar: { enabled: false, maxPct: 5 },
+  fiveStar: { enabled: true, minPct: 70 },
+  oneStar: { enabled: true, maxPct: 5 },
   hideSponsored: true,
   showUnrated: true,
-  sortByScore: false,
+  sortByScore: true,
 };
 
 export const LIMITS = {

@@ -1,7 +1,16 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { BROWSERS, browserVersion, close, launch, resolveExecutable, type BrowserName, type Session } from './harness';
+import {
+  BROWSERS,
+  browserVersion,
+  close,
+  launch,
+  presetSettings,
+  resolveExecutable,
+  type BrowserName,
+  type Session,
+} from './harness';
 import { MEDIAN_BUDGET_MS, MEDIAN_WARN_MS, SCENARIOS, type Context } from './scenarios';
 import { startFixtureServer, type FixtureServer } from './server';
 
@@ -94,6 +103,7 @@ for (const scenario of SCENARIOS) {
     signal.throwIfAborted();
     const session = await launch(name, executable, extensionDir, server);
     sessions.push(session);
+    await presetSettings(session.page, {});
     if (signal.aborted) {
       await close(session);
       signal.throwIfAborted();

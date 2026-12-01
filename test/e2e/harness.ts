@@ -159,9 +159,17 @@ export async function waitFor(page: Page, what: string, predicate: () => boolean
   }
 }
 
+/** Scenarios start in page order with no breakdown checks; only the scenarios about those features turn them on. */
+const BASELINE: Settings = {
+  ...DEFAULT_SETTINGS,
+  sortByScore: false,
+  fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
+  oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+};
+
 /** Writes `storage.sync` through the e2e build's bridge, which works in every browser. */
 export async function setSettings(page: Page, changes: Partial<Settings>): Promise<void> {
-  const json = JSON.stringify({ ...DEFAULT_SETTINGS, ...changes });
+  const json = JSON.stringify({ ...BASELINE, ...changes });
   await page.evaluate(
     (detail, timeout) =>
       new Promise<void>((resolve, reject) => {

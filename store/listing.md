@@ -16,9 +16,9 @@ If a store rejects it, use the [fallback title](#if-a-store-rejects-amazon-in-th
 
 > Hide weak and sponsored Amazon results, with thresholds that adapt to each search.
 
-**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 222:
+**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 229:
 
-> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and optional filters check the share of 5★ and 1★ ratings. Collects no data.
+> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and filters, on by default, check the share of 5★ and 1★ ratings. Collects no data.
 
 ## Long description
 
@@ -33,7 +33,7 @@ WHAT'S DIFFERENT
 
 • A guaranteed minimum. If fewer than 3 results pass, Shortlister adds the best of the rest and marks them "Best available". You choose the minimum. It holds whenever the page has that many rated results to pick from; hidden sponsored results don't count.
 
-• Optional 5★ and 1★ filters. Ask for a minimum share of 5-star ratings, or limit the share of 1-star ratings. Both are off until you turn them on. A result Shortlister can't check stays, marked "Breakdown not checked".
+• 5★ and 1★ filters. Ask for a minimum share of 5-star ratings, or limit the share of 1-star ratings. Both are on by default, and you can turn either off. A result Shortlister can't check stays, marked "Breakdown not checked".
 
 • Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
 
@@ -49,7 +49,7 @@ PRIVACY
 • Shortlister collects no data. It has no account, no analytics and no servers of its own, and nothing is sent to its developer.
 • It reads the results on Amazon search pages to filter them, inside your browser.
 • Your settings are saved in your browser's sync storage.
-• Only when you turn on a 5★ or 1★ filter, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the two percentages for 24 hours.
+• While a 5★ or 1★ filter is on, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the two percentages for 24 hours. Both filters are on by default; turn both off to stop these requests.
 
 WHERE IT WORKS
 
@@ -74,7 +74,7 @@ Shortlister is not affiliated with or endorsed by Amazon.
 
 **Host access to Amazon**
 
-> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. Only when the user turns on a 5★ or 1★ filter, it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
+> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. While a 5★ or 1★ filter is on (both are on by default), it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
 
 The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered for paths matching `/s*` and `/*/s*`, and exits at once unless the path is a search path (`/s` or `/<locale>/s`).
 
@@ -123,7 +123,7 @@ Paste into Chrome's test instructions, Edge's notes for certification and AMO's 
 ```text
 Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The toolbar popup holds every setting.
 
-Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ ratings is in the popup Amazon links from each result. Shortlister requests it only when the user turns on a 5★ or 1★ filter (both are off by default):
+Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ ratings is in the popup Amazon links from each result. Shortlister requests it only while a 5★ or 1★ filter is on (both are on by default; turning both off stops these requests):
 - the address comes from the result itself and must be on the same origin as the page;
 - the request is sent with the user's session, as the page's own requests are;
 - only for results that pass the star and rating-count thresholds, as they near the viewport;

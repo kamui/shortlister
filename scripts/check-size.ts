@@ -9,7 +9,7 @@ interface Manifest {
 }
 
 const KB = 1024;
-const OUTPUT = join(import.meta.dir, '..', '.output');
+const OUTPUT = join(import.meta.dir, '..', 'dist');
 
 function extensionPath(reference: string, from = ''): string {
   return new URL(reference, new URL(from, 'http://extension/')).pathname.slice(1);

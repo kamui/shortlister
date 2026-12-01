@@ -32,7 +32,7 @@ A scheduled workflow, `.github/workflows/canary.yml`, loads the built extension 
 If GitHub's runners are blocked, run the same checks from your own machine:
 
 ```sh
-bun run build:chrome           # the canary loads .output/chrome-mv3
+bun run build:chrome           # the canary loads dist/chrome-mv3
 bun run canary                 # Chrome, headless, every store
 bun run canary --headed        # in a visible window
 bun run canary --stores com,co.jp
@@ -46,10 +46,10 @@ It prints a table of each store's checks and a verdict, and exits with 1 when a 
 
 ```sh
 bun run build          # every browser
-bun run build:chrome   # .output/chrome-mv3, also used for Edge
-bun run build:firefox  # .output/firefox-mv3
+bun run build:chrome   # dist/chrome-mv3, also used for Edge
+bun run build:firefox  # dist/firefox-mv3
 bun run lint:firefox   # needs build:firefox
-bun run zip            # store packages for every browser, in .output/
+bun run zip            # store packages for every browser, in dist/
 bun run zip:chrome
 bun run zip:firefox
 bun run size           # checks the size budget; needs both zips
@@ -65,7 +65,7 @@ bun run zip
 bun run size
 ```
 
-| Store | Upload from `.output/` |
+| Store | Upload from `dist/` |
 |---|---|
 | Chrome Web Store | `shortlister-<version>-chrome.zip` |
 | Microsoft Edge Add-ons | the same `shortlister-<version>-chrome.zip` |
@@ -92,7 +92,7 @@ bun install --frozen-lockfile  # downloads the dependencies pinned in bun.lock
 bun run zip:firefox
 ```
 
-The package is `.output/shortlister-<version>-firefox.zip`, and its unpacked files are in `.output/firefox-mv3/`.
+The package is `dist/shortlister-<version>-firefox.zip`, and its unpacked files are in `dist/firefox-mv3/`.
 
 ## License
 

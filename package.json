@@ -19,7 +19,7 @@
     "test": "vitest run",
     "test:e2e": "bun test/e2e/run.ts",
     "canary": "bun test/e2e/canary/run.ts",
-    "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox-mv3",
     "postinstall": "wxt prepare",
     "icons": "bun scripts/render-icons.ts",
     "size": "bun scripts/check-size.ts"

@@ -10,7 +10,7 @@ export default defineConfig({
   manifestVersion: 3,
   // The README's build-from-sources steps read the pinned Bun version, and WXT leaves hidden files out by default.
   zip: { includeSources: ['**/*', '.bun-version'] },
-  ...(e2e && { outDir: '.e2e/output' }),
+  outDir: e2e ? '.e2e/output' : 'dist',
   vite: () => ({ define: { __SHORTLISTER_E2E__: JSON.stringify(e2e) } }),
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',

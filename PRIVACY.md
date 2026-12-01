@@ -17,7 +17,7 @@ On the search results pages of the [Amazon stores it supports](https://github.co
 ## What Shortlister stores
 
 - **Your settings**, in the browser's sync storage, until you change them. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Shortlister.
-- **Rating breakdowns**, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ reviews, and the time checked. These are kept in local extension storage and used for 24 hours. Older entries are deleted when Shortlister first checks a rating breakdown on a later page load, which also trims the list to about 2,000 entries.
+- **Rating breakdowns**, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ ratings, and the time checked. These are kept in local extension storage and used for 24 hours. Older entries are deleted when Shortlister first checks a rating breakdown on a later page load, which also trims the list to about 2,000 entries.
 - **If Amazon limits requests:** the time until which rating breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Shortlister.
 - **For each search in a tab:** the star and rating thresholds in use, the settings they came from, and whether you paused Shortlister. These are filed under the search page's address, which includes your search words, in the tab's session storage for that Amazon site, until your browser ends the tab's session, usually when you close the tab.
 
@@ -27,7 +27,7 @@ Session storage belongs to the Amazon site, so scripts on Amazon's pages in that
 
 Both the 5★ and 1★ filters are on by default. With both off, Shortlister makes no requests.
 
-With either filter on, Shortlister requests Amazon's own rating popup for some results, to read the share of 5★ and 1★ reviews:
+With either filter on, Shortlister requests Amazon's own rating popup for some results, to read the share of 5★ and 1★ ratings:
 
 - The request goes to the same Amazon store you're browsing, using your Amazon session (its cookies), so Amazon can tell which products were looked up.
 - Only results that pass the star and rating-count thresholds are checked, as you scroll near them, with at most 20 requests per page load.

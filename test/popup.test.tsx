@@ -790,7 +790,7 @@ test('the access banner stays hidden while access is being checked', async () =>
 
 test.each([
   ['Minimums', 'Sifter hides results below either minimum'],
-  ['Target results', "Sifter sets each search's cutoffs on its first page"],
+  ['Target results', 'Later pages keep those cutoffs'],
   ['Minimum results', 'If fewer results than this pass'],
   ['Sort by score', 'Orders results by score'],
 ])('the %s info button toggles the explanation it controls', async (name, text) => {

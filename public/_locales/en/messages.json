@@ -64,7 +64,7 @@
     "message": "Minimum results"
   },
   "popup_targetResults_help": {
-    "message": "Sifter sets each search's cutoffs on its first page so up to this many top results pass, weighing stars and ratings together. A few more may pass too."
+    "message": "On a search's first page, Sifter sets cutoffs so up to this many top results pass, weighing stars and ratings together. Later pages keep those cutoffs."
   },
   "popup_minResults_help": {
     "message": "If fewer results than this pass, Sifter adds back the best of the hidden ones and marks them \"Best available\". Set it to 0 to never add any back."

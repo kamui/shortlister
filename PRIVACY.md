@@ -4,7 +4,7 @@ Last updated: 30 November 2026
 
 This policy covers Shortlister - Amazon Search, Cut to the Best, a browser extension by Jack Chu.
 
-**Shortlister collects no data.** It has no analytics and no servers of our own, and nothing is sent to its developer. It works inside your browser. The only requests it makes go to the Amazon store you're on, and only when you turn on a 5★ or 1★ filter.
+**Shortlister collects no data.** It has no analytics and no servers of our own, and nothing is sent to its developer. It works inside your browser. The only requests it makes go to the Amazon store you're on, while a 5★ or 1★ filter is on. Both are on by default.
 
 ## What Shortlister reads
 
@@ -45,7 +45,7 @@ Their own privacy policies cover what they do with it.
 
 ## Your choices
 
-- Leave the 5★ and 1★ filters off to make no requests.
+- Turn both the 5★ and 1★ filters off to make no requests.
 - Pause Shortlister for one search in one tab, or switch it off in the popup, to stop filtering and the checking of further results. Checks already queued still finish.
 - Remove Shortlister to delete its local extension storage. Synced settings follow your browser's sync service. Close your Amazon tabs, or clear Amazon's site data, to delete the session storage entries.
 

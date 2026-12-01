@@ -16,9 +16,9 @@ If a store rejects it, use the [fallback title](#if-a-store-rejects-amazon-in-th
 
 > Hide weak and sponsored Amazon results, with thresholds that adapt to each search.
 
-**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 222:
+**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 229:
 
-> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and optional filters check the share of 5★ and 1★ ratings. Collects no data.
+> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and filters, on by default, check the share of 5★ and 1★ ratings. Collects no data.
 
 ## Long description
 
@@ -49,7 +49,7 @@ PRIVACY
 • Shortlister collects no data. It has no account, no analytics and no servers of its own, and nothing is sent to its developer.
 • It reads the results on Amazon search pages to filter them, inside your browser.
 • Your settings are saved in your browser's sync storage.
-• Only when you turn on a 5★ or 1★ filter, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the two percentages for 24 hours.
+• While a 5★ or 1★ filter is on, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the two percentages for 24 hours. Both filters are on by default; turn both off to stop these requests.
 
 WHERE IT WORKS
 

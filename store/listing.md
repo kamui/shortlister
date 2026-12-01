@@ -18,7 +18,7 @@ If a store rejects it, use the [fallback title](#if-a-store-rejects-amazon-in-th
 
 **AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 222:
 
-> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and optional filters check the share of 5★ and 1★ reviews. Collects no data.
+> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and optional filters check the share of 5★ and 1★ ratings. Collects no data.
 
 ## Long description
 
@@ -33,7 +33,7 @@ WHAT'S DIFFERENT
 
 • A guaranteed minimum. If fewer than 3 results pass, Shortlister adds the best of the rest and marks them "Best available". You choose the minimum. It holds whenever the page has that many rated results to pick from; hidden sponsored results don't count.
 
-• Optional 5★ and 1★ filters. Ask for a minimum share of 5-star reviews, or limit the share of 1-star reviews. Both are off until you turn them on. A result Shortlister can't check stays, marked "Breakdown not checked".
+• Optional 5★ and 1★ filters. Ask for a minimum share of 5-star ratings, or limit the share of 1-star ratings. Both are off until you turn them on. A result Shortlister can't check stays, marked "Breakdown not checked".
 
 • Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
 
@@ -123,7 +123,7 @@ Paste into Chrome's test instructions, Edge's notes for certification and AMO's 
 ```text
 Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The toolbar popup holds every setting.
 
-Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ reviews is in the popup Amazon links from each result. Shortlister requests it only when the user turns on a 5★ or 1★ filter (both are off by default):
+Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ ratings is in the popup Amazon links from each result. Shortlister requests it only when the user turns on a 5★ or 1★ filter (both are off by default):
 - the address comes from the result itself and must be on the same origin as the page;
 - the request is sent with the user's session, as the page's own requests are;
 - only for results that pass the star and rating-count thresholds, as they near the viewport;

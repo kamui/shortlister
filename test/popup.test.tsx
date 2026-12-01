@@ -461,11 +461,11 @@ test('a % input and its steppers are disabled while its switch is off', async ()
   expect(pct().disabled).toBe(true);
   expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(true);
   expect(stepper('Minimum 5★ percentage', 'down').disabled).toBe(true);
-  expect(toggle('5★ reviews at least').compareDocumentPosition(pct()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(toggle('5★ ratings at least').compareDocumentPosition(pct()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-  fireEvent.click(screen.getByText('5★ reviews at least'));
+  fireEvent.click(screen.getByText('5★ ratings at least'));
 
-  expect(toggle('5★ reviews at least').checked).toBe(true);
+  expect(toggle('5★ ratings at least').checked).toBe(true);
   expect(pct().disabled).toBe(false);
   expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(false);
   expect(field('Maximum 1★ percentage').disabled).toBe(true);

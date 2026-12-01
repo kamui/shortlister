@@ -95,7 +95,7 @@ let lastLoadAt = -Infinity;
 for (const name of browsers) {
   const extensionDir = join(ROOT, '.output', name === 'firefox' ? 'firefox-mv3' : 'chrome-mv3');
   if (!existsSync(join(extensionDir, 'manifest.json'))) {
-    console.error(`No build in ${extensionDir}. Run \`bun run build${name === 'firefox' ? ':firefox' : ''}\` first.`);
+    console.error(`No build in ${extensionDir}. Run \`bun run build:${name}\` first.`);
     process.exit(1);
   }
   const executable = resolveExecutable(name);

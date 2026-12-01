@@ -54,7 +54,7 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
       # The canary checks the build that ships, not the e2e build.
-      - run: bun run build ${{ matrix.browser == 'firefox' && '-b firefox' || '' }}
+      - run: bun run build:${{ matrix.browser }}
       # Headed, because headless Chrome names itself in its user agent.
       - id: canary
         run: >-

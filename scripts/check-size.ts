@@ -51,8 +51,7 @@ function requireFile(path: string, hint: string): string {
 
 async function checkBuild(browser: 'chrome' | 'firefox') {
   const dir = join(OUTPUT, `${browser}-mv3`);
-  const buildHint = browser === 'chrome' ? 'bun run build' : 'bun run build:firefox';
-  const manifest: Manifest = await Bun.file(requireFile(join(dir, 'manifest.json'), buildHint)).json();
+  const manifest: Manifest = await Bun.file(requireFile(join(dir, 'manifest.json'), `bun run build:${browser}`)).json();
   const popup = manifest.action?.default_popup;
   if (!manifest.content_scripts?.length) throw new Error(`${browser}: no content scripts in the manifest`);
   if (!popup) throw new Error(`${browser}: no popup in the manifest`);
@@ -61,7 +60,7 @@ async function checkBuild(browser: 'chrome' | 'firefox') {
     [...new Set(files)].reduce((total, file) => total + statSync(join(dir, file)).size, 0);
   const zip = requireFile(
     join(OUTPUT, `${packageJson.name}-${manifest.version}-${browser}.zip`),
-    browser === 'chrome' ? 'bun run zip' : 'bun run zip:firefox',
+    `bun run zip:${browser}`,
   );
 
   const items = [

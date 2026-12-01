@@ -2,7 +2,7 @@ import { defineConfig } from 'wxt';
 import { hostPermissions } from './lib/amazon-domains';
 
 // End-to-end builds compile in test-only hooks, so they get their own output directory.
-const e2e = process.env.SIFTER_E2E === '1';
+const e2e = process.env.SHORTLISTER_E2E === '1';
 
 export default defineConfig({
   imports: false,
@@ -11,7 +11,7 @@ export default defineConfig({
   // The README's build-from-sources steps read the pinned Bun version, and WXT leaves hidden files out by default.
   zip: { includeSources: ['**/*', '.bun-version'] },
   ...(e2e && { outDir: '.e2e/output' }),
-  vite: () => ({ define: { __SIFTER_E2E__: JSON.stringify(e2e) } }),
+  vite: () => ({ define: { __SHORTLISTER_E2E__: JSON.stringify(e2e) } }),
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',
@@ -21,7 +21,7 @@ export default defineConfig({
     ...(browser === 'firefox' && {
       browser_specific_settings: {
         gecko: {
-          id: 'sifter@kamui.github.io',
+          id: 'shortlister@kamui.github.io',
           strict_min_version: '140.0',
           data_collection_permissions: { required: ['none'] },
         },

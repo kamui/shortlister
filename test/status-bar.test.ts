@@ -23,7 +23,7 @@ const everything = normal({
 });
 
 const EVERYTHING_TEXT = [
-  'Sifter',
+  'Shortlister',
   'Showing 12 of 48',
   '≥4.5★ · 180+ ratings',
   'Sponsored hidden: 7',
@@ -34,9 +34,9 @@ const EVERYTHING_TEXT = [
   'Show hidden (36)',
   'Pause',
 ];
-const MINIMAL_TEXT = ['Sifter', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Show hidden (36)', 'Pause'];
-const PAUSED_TEXT = ['Sifter', 'Paused for this search', 'Resume'];
-const UNREADABLE_TEXT = ['Sifter', "Couldn't read this page's ratings, so nothing is filtered"];
+const MINIMAL_TEXT = ['Shortlister', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Show hidden (36)', 'Pause'];
+const PAUSED_TEXT = ['Shortlister', 'Paused for this search', 'Resume'];
+const UNREADABLE_TEXT = ['Shortlister', "Couldn't read this page's ratings, so nothing is filtered"];
 
 let slot: HTMLElement;
 
@@ -83,7 +83,7 @@ test('mount inserts the host immediately before the result slot', () => {
 
 test('shows only the brand before the first update', () => {
   const { visible } = setup();
-  expect(visible()).toEqual(['Sifter', '']);
+  expect(visible()).toEqual(['Shortlister', '']);
 });
 
 test('each text element and button takes its direction from its own text', () => {
@@ -146,13 +146,13 @@ describe('normal mode', () => {
   test('offers nothing to reveal when nothing is hidden', () => {
     const { bar, visible } = setup();
     bar.update(normal({ hiddenCount: 0 }));
-    expect(visible()).toEqual(['Sifter', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Pause']);
+    expect(visible()).toEqual(['Shortlister', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Pause']);
   });
 
   test.each([36, 0])('offers to hide again while results are revealed (%i hidden)', (hiddenCount) => {
     const { bar, visible } = setup();
     bar.update(normal({ revealed: true, hiddenCount }));
-    expect(visible()).toEqual(['Sifter', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Hide again', 'Pause']);
+    expect(visible()).toEqual(['Shortlister', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Hide again', 'Pause']);
   });
 
   test.each([
@@ -292,7 +292,7 @@ test("formats numbers in the browser's locale, whatever the page's language", ()
     }),
   );
   expect(visible()).toEqual([
-    'Sifter',
+    'Shortlister',
     'Showing 1.234 of 5.678',
     '≥4,5★ · 100.000+ ratings',
     'Sponsored hidden: 1.001',

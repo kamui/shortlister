@@ -74,7 +74,7 @@ export const MIN_CARDS = 10;
 export const MIN_RATED_PCT = 80;
 export const MIN_POPOVER_PCT = 80;
 export const POPOVER_SAMPLES = 3;
-/** Sifter's default `minResults`. */
+/** Shortlister's default `minResults`. */
 export const MIN_RESULTS = 3;
 
 // Load limits toward Amazon: one first load per page, at most one retry each, spaced out.

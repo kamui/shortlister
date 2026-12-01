@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createStatusBar } from '../entrypoints/content/status-bar';
 import { queryKey } from '../entrypoints/content/session';
-import { startSifter } from '../entrypoints/content/sifter';
+import { startShortlister } from '../entrypoints/content/shortlister';
 import { readCard } from '../lib/amazon';
 import { createBreakdownLoader } from '../lib/breakdown';
 import { watchSettings } from '../lib/settings';
@@ -54,9 +54,9 @@ let invalidate: (() => void) | undefined;
 
 const slot = () => document.querySelector<HTMLElement>('.s-main-slot')!;
 const cardEl = (asin: string) => document.querySelector<HTMLElement>(`[data-asin="${asin}"]`)!;
-const state = (asin: string) => cardEl(asin).getAttribute('data-sifter-state');
+const state = (asin: string) => cardEl(asin).getAttribute('data-shortlister-state');
 const order = (element: Element) => (element as HTMLElement).style.order;
-const barRoot = () => document.querySelector('sifter-status-bar')?.shadowRoot ?? null;
+const barRoot = () => document.querySelector('shortlister-status-bar')?.shadowRoot ?? null;
 const barText = () => barRoot()?.querySelector('[role="status"]')?.textContent ?? null;
 const barLines = () =>
   [...(barRoot()?.querySelectorAll<HTMLElement>('.text > *') ?? [])].filter((line) => !line.hidden).map((line) => line.textContent);
@@ -65,7 +65,7 @@ const barButton = (name: string) =>
 const flush = () => vi.advanceTimersByTimeAsync(200);
 const reasons = () =>
   Object.fromEntries(
-    [...document.querySelectorAll('[data-sifter-label="reason"]')].map((label) => [
+    [...document.querySelectorAll('[data-shortlister-label="reason"]')].map((label) => [
       label.closest('[data-asin]')!.getAttribute('data-asin'),
       label.textContent,
     ]),
@@ -90,7 +90,7 @@ function open(path: string, body: string, head = GRID) {
 }
 
 function start() {
-  startSifter({ onInvalidated: (cb) => (invalidate = cb) });
+  startShortlister({ onInvalidated: (cb) => (invalidate = cb) });
 }
 
 async function load(path: string, body: string, head = GRID) {
@@ -127,10 +127,10 @@ describe('first apply', () => {
       'unrated',
       'hidden',
     ]);
-    expect(document.querySelector('[data-component-type="s-impression-logger"]')!.getAttribute('data-sifter-state')).toBe(
+    expect(document.querySelector('[data-component-type="s-impression-logger"]')!.getAttribute('data-shortlister-state')).toBe(
       'hidden',
     );
-    const labelled = [...document.querySelectorAll('[data-sifter-label]')].map((label) =>
+    const labelled = [...document.querySelectorAll('[data-shortlister-label]')].map((label) =>
       label.closest('[data-asin]')!.getAttribute('data-asin'),
     );
     expect(labelled).toEqual(['G']);
@@ -165,10 +165,10 @@ describe('first apply', () => {
   test('reveal shows hidden cards after shown ones in Amazon order', async () => {
     await load('/s?k=cable', PAGE_ONE);
     barButton('Show hidden').click();
-    expect(document.documentElement.hasAttribute('data-sifter-reveal')).toBe(true);
+    expect(document.documentElement.hasAttribute('data-shortlister-reveal')).toBe(true);
     expect(['D', 'E', 'F', 'H'].map((asin) => order(cardEl(asin)))).toEqual(['-499997', '-499996', '-499995', '-499993']);
     barButton('Hide again').click();
-    expect(document.documentElement.hasAttribute('data-sifter-reveal')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-reveal')).toBe(false);
     expect(order(cardEl('D'))).toBe('');
   });
 
@@ -176,7 +176,7 @@ describe('first apply', () => {
     await saveSettings({ minResults: 5 });
     await load('/s?k=cable', PAGE_ONE);
     const badges = Object.fromEntries(
-      [...document.querySelectorAll('[data-sifter-label="badge"]')].map((label) => [
+      [...document.querySelectorAll('[data-shortlister-label="badge"]')].map((label) => [
         label.closest('[data-asin]')!.getAttribute('data-asin'),
         label.textContent,
       ]),
@@ -188,25 +188,25 @@ describe('first apply', () => {
   test('badges a shown unrated result No ratings yet', async () => {
     await load('/s?k=cable', PAGE_ONE);
     expect(state('G')).toBe('unrated');
-    expect(cardEl('G').querySelector('[data-sifter-label="badge"]')?.textContent).toBe('No ratings yet');
+    expect(cardEl('G').querySelector('[data-shortlister-label="badge"]')?.textContent).toBe('No ratings yet');
   });
 
   test('a hidden unrated result has no badge', async () => {
     await saveSettings({ showUnrated: false });
     await load('/s?k=cable', PAGE_ONE);
     expect(state('G')).toBe('hidden');
-    expect(cardEl('G').querySelector('[data-sifter-label]')).toBeNull();
+    expect(cardEl('G').querySelector('[data-shortlister-label]')).toBeNull();
     barButton('Show hidden').click();
-    expect(cardEl('G').querySelector('[data-sifter-label="reason"]')?.textContent).toBe('No ratings yet');
+    expect(cardEl('G').querySelector('[data-shortlister-label="reason"]')?.textContent).toBe('No ratings yet');
   });
 
   test('re-attaches a label the page removed', async () => {
     await saveSettings({ minResults: 5 });
     await load('/s?k=cable', PAGE_ONE);
-    cardEl('E').querySelector('[data-sifter-label]')!.remove();
+    cardEl('E').querySelector('[data-shortlister-label]')!.remove();
     pageShow(true);
     await flush();
-    expect(cardEl('E').querySelector('[data-sifter-label="badge"]')?.textContent).toBe('Best available');
+    expect(cardEl('E').querySelector('[data-shortlister-label="badge"]')?.textContent).toBe('Best available');
   });
 
   test('does not reorder a slot that is neither grid nor flex', async () => {
@@ -224,14 +224,14 @@ describe('first apply', () => {
     );
     await load('/s?k=cable', unreadable);
     expect(barText()).toBe("Couldn't read this page's ratings, so nothing is filtered");
-    expect(document.querySelectorAll('[data-sifter-state="hidden"]')).toHaveLength(0);
-    expect(sessionStorage.getItem('sifter:thresholds:/s?k=cable')).toBeNull();
+    expect(document.querySelectorAll('[data-shortlister-state="hidden"]')).toHaveLength(0);
+    expect(sessionStorage.getItem('shortlister:thresholds:/s?k=cable')).toBeNull();
   });
 
   test('a page with no cards writes no lock', async () => {
     await load('/s?k=cable', searchPage());
     expect(barText()).toBe('Showing 0 of 0');
-    expect(sessionStorage.getItem('sifter:thresholds:/s?k=cable')).toBeNull();
+    expect(sessionStorage.getItem('shortlister:thresholds:/s?k=cable')).toBeNull();
   });
 });
 
@@ -250,7 +250,7 @@ describe('restore', () => {
     await act();
     await flush();
     expect(slot().outerHTML).toBe(before);
-    expect(document.documentElement.hasAttribute('data-sifter-reveal')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-reveal')).toBe(false);
   });
 
   test('disabling removes the bar and re-enabling applies again', async () => {
@@ -266,9 +266,9 @@ describe('restore', () => {
     await load('/s?k=cable', PAGE_ONE);
     barButton('Pause').click();
     expect(barText()).toBe('Paused for this search');
-    expect(sessionStorage.getItem('sifter:paused:/s?k=cable')).not.toBeNull();
+    expect(sessionStorage.getItem('shortlister:paused:/s?k=cable')).not.toBeNull();
     barButton('Resume').click();
-    expect(sessionStorage.getItem('sifter:paused:/s?k=cable')).toBeNull();
+    expect(sessionStorage.getItem('shortlister:paused:/s?k=cable')).toBeNull();
     expect(state('A')).toBe('pass');
   });
 
@@ -322,9 +322,9 @@ describe('re-runs', () => {
 
   test('re-mounts the bar when the page removes it', async () => {
     await load('/s?k=cable', PAGE_ONE);
-    document.querySelector('sifter-status-bar')!.remove();
+    document.querySelector('shortlister-status-bar')!.remove();
     await flush();
-    expect(slot().previousElementSibling?.localName).toBe('sifter-status-bar');
+    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
     expect(barText()).toBe('Showing 4 of 8');
   });
 
@@ -333,7 +333,7 @@ describe('re-runs', () => {
     document.querySelector('#search')!.innerHTML = PAGE_TWO;
     await flush();
     expect(state('P')).not.toBeNull();
-    expect(slot().previousElementSibling?.localName).toBe('sifter-status-bar');
+    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
   });
 
   test('applies when the result slot appears after DOMContentLoaded', async () => {
@@ -392,7 +392,7 @@ describe('re-runs', () => {
     await load('/s?k=cable', PAGE_ONE);
     await saveSettings({ hideSponsored: false });
     expect(state('F')).not.toBe('hidden');
-    expect(document.querySelector('[data-component-type="s-impression-logger"]')!.hasAttribute('data-sifter-state')).toBe(
+    expect(document.querySelector('[data-component-type="s-impression-logger"]')!.hasAttribute('data-shortlister-state')).toBe(
       false,
     );
   });
@@ -406,7 +406,7 @@ describe('pause and locked thresholds across pages', () => {
     barButton('Pause').click();
     open('/s?k=cable&page=2&qid=1795986685&ref=sr_pg_2&xpid=7kdF&pd_rd_w=x&pf_rd_p=y', PAGE_TWO);
     start();
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
     await flush();
     expect(barText()).toBe('Paused for this search');
     expect(state('P')).toBeNull();
@@ -483,9 +483,9 @@ describe('anti-flicker', () => {
   test('hides cards from the first statement until the first apply', async () => {
     open('/s?k=cable', PAGE_ONE);
     start();
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(true);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(true);
     await flush();
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
   });
 
   test('clears as soon as settings resolve as disabled', async () => {
@@ -495,7 +495,7 @@ describe('anti-flicker', () => {
       open('/s?k=cable', PAGE_ONE);
       start();
       await vi.advanceTimersByTimeAsync(0);
-      expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+      expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
       expect(sift).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(document, 'readyState');
@@ -504,7 +504,7 @@ describe('anti-flicker', () => {
 
   test('clears when there is no result slot', async () => {
     await load('/s?k=cable', '<div>No results</div>');
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
     expect(barRoot()).toBeNull();
   });
 
@@ -515,7 +515,7 @@ describe('anti-flicker', () => {
     invalidate = undefined;
     await flush();
     expect(sift).not.toHaveBeenCalled();
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
   });
 
   test('the failsafe clears it after 1500 ms when main throws', async () => {
@@ -525,9 +525,9 @@ describe('anti-flicker', () => {
     open('/s?k=cable', PAGE_ONE);
     expect(start).toThrow('boom');
     await vi.advanceTimersByTimeAsync(1499);
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(true);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
-    expect(document.documentElement.hasAttribute('data-sifter-loading')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
   });
 });
 
@@ -625,7 +625,9 @@ describe('breakdowns', () => {
     intersect!([cardEl('A')]);
     await vi.advanceTimersByTimeAsync(1000);
     expect(state('A')).toBe('pass');
-    expect(cardEl('A').querySelector('[data-sifter-label="unchecked"]')?.textContent).toBe('Breakdown not checked');
+    expect(cardEl('A').querySelector('[data-shortlister-label="unchecked"]')?.textContent).toBe(
+      'Breakdown not checked',
+    );
     expect(barLines()).toContain('Rating breakdowns not checked: 1');
   });
 

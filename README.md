@@ -1,10 +1,10 @@
-# Sifter
+# Shortlister
 
-Smarter Amazon product filtering. Sifter is a browser extension for Chrome, Edge and Firefox that hides weak and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results.
+Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge and Firefox that hides weak and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results.
 
 Work in progress; see [#1](https://github.com/kamui/sifter/issues/1) for the v1 spec.
 
-Sifter collects no data; see the [privacy policy](PRIVACY.md). It is not affiliated with or endorsed by Amazon.
+Shortlister collects no data; see the [privacy policy](PRIVACY.md). It is not affiliated with or endorsed by Amazon.
 
 ## Develop
 
@@ -67,15 +67,15 @@ bun run size
 
 | Store | Upload from `.output/` |
 |---|---|
-| Chrome Web Store | `sifter-<version>-chrome.zip` |
-| Microsoft Edge Add-ons | the same `sifter-<version>-chrome.zip` |
-| Firefox Add-ons (AMO) | `sifter-<version>-firefox.zip`, with `sifter-<version>-sources.zip` as the source code |
+| Chrome Web Store | `shortlister-<version>-chrome.zip` |
+| Microsoft Edge Add-ons | the same `shortlister-<version>-chrome.zip` |
+| Firefox Add-ons (AMO) | `shortlister-<version>-firefox.zip`, with `shortlister-<version>-sources.zip` as the source code |
 
 The listing text, permission justifications, data-use answers, reviewer notes and screenshot list are in [store/listing.md](store/listing.md).
 
 ## Build from the sources zip
 
-These steps rebuild the Firefox package from `sifter-<version>-sources.zip`. You need:
+These steps rebuild the Firefox package from `shortlister-<version>-sources.zip`. You need:
 
 - Linux or macOS;
 - [Bun](https://bun.sh), the version pinned in `.bun-version`;
@@ -84,15 +84,15 @@ These steps rebuild the Firefox package from `sifter-<version>-sources.zip`. You
 In a new directory that holds only the zip:
 
 ```sh
-unzip sifter-*-sources.zip -d sifter-source
-cd sifter-source
+unzip shortlister-*-sources.zip -d shortlister-source
+cd shortlister-source
 curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"  # skip if that Bun is installed
 bun --version                  # matches .bun-version
 bun install --frozen-lockfile  # downloads the dependencies pinned in bun.lock
 bun run zip:firefox
 ```
 
-The package is `.output/sifter-<version>-firefox.zip`, and its unpacked files are in `.output/firefox-mv3/`.
+The package is `.output/shortlister-<version>-firefox.zip`, and its unpacked files are in `.output/firefox-mv3/`.
 
 ## License
 

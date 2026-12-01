@@ -35,7 +35,7 @@ export type Simulation = (typeof SIMULATIONS)[number];
 
 /** Amazon's hosts are HSTS-preloaded, so the server needs TLS; the certificate lives only for this run. */
 function selfSignedCertificate(): { cert: string; key: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'sifter-e2e-'));
+  const dir = mkdtempSync(join(tmpdir(), 'shortlister-e2e-'));
   try {
     const result = Bun.spawnSync(
       [
@@ -50,7 +50,7 @@ function selfSignedCertificate(): { cert: string; key: string } {
         '-days',
         '1',
         '-subj',
-        '/CN=sifter-e2e',
+        '/CN=shortlister-e2e',
         '-addext',
         `subjectAltName=${HOSTS.map((host) => `DNS:${host}`).join(',')}`,
         '-keyout',

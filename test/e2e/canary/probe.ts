@@ -7,7 +7,7 @@ export interface ParseProbe {
   cards: number;
   rated: number;
   withPopover: number;
-  /** Organic cards with a rating and a count: the cards Sifter can rank. */
+  /** Organic cards with a rating and a count: the cards Shortlister can rank. */
   ratedOrganic: number;
   sponsoredCards: number;
   sponsoredWidgets: number;
@@ -81,7 +81,7 @@ const api = {
 
   sifted(): { cards: number; unmarked: number; shown: number } {
     const cards = findResultCards(document);
-    const states = cards.map((card) => card.getAttribute('data-sifter-state'));
+    const states = cards.map((card) => card.getAttribute('data-shortlister-state'));
     return {
       cards: cards.length,
       unmarked: states.filter((state) => state === null).length,
@@ -89,8 +89,8 @@ const api = {
     };
   },
 
-  /** After pause: Sifter's marks are gone, and the cards read in page order. */
-  restored(): { sifterAttributes: number; inlineOrders: number; outOfOrder: number } {
+  /** After pause: Shortlister's marks are gone, and the cards read in page order. */
+  restored(): { shortlisterAttributes: number; inlineOrders: number; outOfOrder: number } {
     const slot = document.querySelector('.s-main-slot');
     const cards = findResultCards(document);
     const boxes = cards
@@ -100,8 +100,8 @@ const api = {
     const rtl = getComputedStyle(slot ?? document.documentElement).direction === 'rtl';
     const visual = [...boxes].sort((a, b) => a.top - b.top || (rtl ? b.left - a.left : a.left - b.left));
     return {
-      sifterAttributes: [...document.querySelectorAll('*')].filter((el) =>
-        el.getAttributeNames().some((name) => name.startsWith('data-sifter')),
+      shortlisterAttributes: [...document.querySelectorAll('*')].filter((el) =>
+        el.getAttributeNames().some((name) => name.startsWith('data-shortlister')),
       ).length,
       inlineOrders: [...(slot?.children ?? [])].filter((child) => (child as HTMLElement).style.order !== '').length,
       outOfOrder: visual.filter((box, position) => box.index !== boxes[position]!.index).length,
@@ -111,4 +111,4 @@ const api = {
 
 export type ProbeApi = typeof api;
 
-Object.assign(globalThis, { sifterCanary: api });
+Object.assign(globalThis, { shortlisterCanary: api });

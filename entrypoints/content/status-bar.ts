@@ -45,7 +45,7 @@ button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
 }
 `;
 
-export const STATUS_BAR_TAG = 'sifter-status-bar';
+export const STATUS_BAR_TAG = 'shortlister-status-bar';
 
 function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);

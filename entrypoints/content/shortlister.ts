@@ -8,11 +8,11 @@ import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_TAG, type StatusBarState } from './status-bar';
 
 const SLOT = '.s-main-slot';
-const LOADING = 'data-sifter-loading';
-const REVEAL = 'data-sifter-reveal';
-const STATE = 'data-sifter-state';
-const ID = 'data-sifter-id';
-const LABEL = 'data-sifter-label';
+const LOADING = 'data-shortlister-loading';
+const REVEAL = 'data-shortlister-reveal';
+const STATE = 'data-shortlister-state';
+const ID = 'data-shortlister-id';
+const LABEL = 'data-shortlister-label';
 const FAILSAFE_MS = 1500;
 const MUTATION_DEBOUNCE_MS = 150;
 const BAR_INTERVAL_MS = 500;
@@ -37,7 +37,7 @@ type Mode = 'off' | 'paused' | 'noslot' | 'active';
 
 const UNMARKED: Mark = { id: null, state: null, order: '', label: null };
 
-export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void {
+export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): void {
   const html = document.documentElement;
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -149,7 +149,8 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
 
   function run(throttleBar = false) {
     if (!started || invalidated || !settings) return;
-    if (__SIFTER_E2E__ && document.querySelector('meta[name="sifter:e2e-throw"]')) throw new Error('sifter:e2e-throw');
+    if (__SHORTLISTER_E2E__ && document.querySelector('meta[name="shortlister:e2e-throw"]'))
+      throw new Error('shortlister:e2e-throw');
     const begin = performance.now();
     const current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);
@@ -235,16 +236,16 @@ export function startSifter(ctx: { onInvalidated(cb: () => void): void }): void 
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, products, result.awaitingBreakdown);
 
-    performance.measure('sifter:run', { start: begin });
+    performance.measure('shortlister:run', { start: begin });
     if (firstApplyFrom !== undefined) {
-      performance.measure('sifter:first-apply', { start: firstApplyFrom });
+      performance.measure('shortlister:first-apply', { start: firstApplyFrom });
       firstApplyFrom = undefined;
     }
   }
 
   function parse(card: HTMLElement): CardData {
     const cached = cardData.get(card);
-    // Sifter only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
+    // Shortlister only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
     const content = card.lastElementChild;
     if (cached?.content === content && cached.data.asin === (card.getAttribute('data-asin') ?? '')) return cached.data;
     const data = readCard(card, location.href);

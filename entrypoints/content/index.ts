@@ -1,7 +1,7 @@
 import { defineContentScript } from '#imports';
 import { isSearchPath } from '../../lib/amazon';
 import { contentScriptMatches } from '../../lib/amazon-domains';
-import { startSifter } from './sifter';
+import { startShortlister } from './shortlister';
 import { listenForE2eSettings } from './e2e';
 import './style.css';
 
@@ -10,7 +10,7 @@ export default defineContentScript({
   runAt: 'document_start',
   main(ctx) {
     if (!isSearchPath(location.pathname)) return;
-    if (__SIFTER_E2E__) listenForE2eSettings();
-    startSifter(ctx);
+    if (__SHORTLISTER_E2E__) listenForE2eSettings();
+    startShortlister(ctx);
   },
 });

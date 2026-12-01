@@ -1,21 +1,21 @@
 {
   "extName": {
-    "message": "Sifter - Smarter Amazon Product Filtering"
+    "message": "Shortlister - Amazon Search, Cut to the Best"
   },
   "extDescription": {
     "message": "Hide weak and sponsored Amazon results, with thresholds that adapt to each search."
   },
   "popup_title": {
-    "message": "Sifter"
+    "message": "Shortlister"
   },
   "popup_enabled": {
     "message": "Filter Amazon searches"
   },
   "popup_tagline": {
-    "message": "Smarter Amazon product filtering"
+    "message": "Amazon search, cut to the best"
   },
   "popup_access_text": {
-    "message": "Sifter needs access to Amazon."
+    "message": "Shortlister needs access to Amazon."
   },
   "popup_access_grant": {
     "message": "Grant access to Amazon"
@@ -52,7 +52,7 @@
     "message": "Ratings: at least"
   },
   "popup_thresholds_help": {
-    "message": "Sifter hides results below either minimum, except ones it adds back as \"Best available\". Shortlist can set higher cutoffs from a search's best results."
+    "message": "Shortlister hides results below either minimum, except ones it adds back as \"Best available\". Shortlist can set higher cutoffs from a search's best results."
   },
   "popup_results": {
     "message": "Results"
@@ -68,13 +68,13 @@
     "message": "Shortlist size"
   },
   "popup_shortlist_help": {
-    "message": "On a search's first page, Sifter raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums."
+    "message": "On a search's first page, Shortlister raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums."
   },
   "popup_minResults": {
     "message": "Minimum results"
   },
   "popup_minResults_help": {
-    "message": "If fewer results than this pass, Sifter adds back the best of the hidden ones and marks them \"Best available\". Set it to 0 to never add any back."
+    "message": "If fewer results than this pass, Shortlister adds back the best of the hidden ones and marks them \"Best available\". Set it to 0 to never add any back."
   },
   "popup_breakdown": {
     "message": "Rating breakdown"
@@ -131,7 +131,7 @@
     "message": "Undo"
   },
   "bar_brand": {
-    "message": "Sifter"
+    "message": "Shortlister"
   },
   "bar_showing": {
     "message": "Showing $1 of $2",

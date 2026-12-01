@@ -186,6 +186,6 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 
 To capture them again:
 
-1. `bun run build`, then `bun run canary --headed --screenshots <dir>`. The canary captures only the filtered page.
+1. `bun run build:chrome`, then `bun run canary --headed --screenshots <dir>`. The canary captures only the filtered page.
 2. Capture the "Show hidden" and paused states from one more search with the built extension loaded, and the popup (`popup.html`) separately.
 3. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address: cover it.

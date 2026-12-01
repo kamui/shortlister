@@ -25,7 +25,6 @@ jobs:
       - run: bun run compile
       - run: bun run test
       - run: bun run build
-      - run: bun run build:firefox
       - name: Normal builds contain no e2e hooks
         # grep exits 1 for no match and 2 for an error, so only 1 passes.
         run: |
@@ -34,7 +33,6 @@ jobs:
           test "$status" -eq 1
       - run: bun run lint:firefox
       - run: bun run zip
-      - run: bun run zip:firefox
       - run: bun run size
 
   e2e:

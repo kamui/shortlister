@@ -25,7 +25,7 @@ Session storage belongs to the Amazon site, so scripts on Amazon's pages in that
 
 ## Requests to Amazon
 
-With both the 5★ and 1★ filters off, which is the default, Shortlister makes no requests.
+Both the 5★ and 1★ filters are on by default. With both off, Shortlister makes no requests.
 
 With either filter on, Shortlister requests Amazon's own rating popup for some results, to read the share of 5★ and 1★ reviews:
 

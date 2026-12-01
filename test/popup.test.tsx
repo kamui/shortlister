@@ -109,7 +109,7 @@ test('pagehide flushes a commit that is waiting out the write interval', async (
 
   window.dispatchEvent(new Event('pagehide'));
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false }));
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false }));
 });
 
 test('a trailing write waits while a field is being typed in', async () => {
@@ -127,7 +127,7 @@ test('a trailing write waits while a field is being typed in', async () => {
   await vi.advanceTimersByTimeAsync(1);
   expect(set).toHaveBeenCalledTimes(2);
   expect(set).toHaveBeenLastCalledWith(
-    saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false, shortlist: { enabled: true, size: 2 } }),
+    saved({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false, shortlist: { enabled: true, size: 2 } }),
   );
 });
 
@@ -226,11 +226,11 @@ test('rejected writes are retried after a delay that doubles up to a cap and res
     await vi.advanceTimersByTimeAsync(1);
     expect(set).toHaveBeenCalledTimes(index + 2);
   }
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: true });
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false });
 
   fireEvent.click(toggle('Show unrated results'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: true, showUnrated: false });
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, showUnrated: false });
 });
 
 test('a commit while a write is in flight waits for it to settle', async () => {
@@ -247,7 +247,7 @@ test('a commit while a write is in flight waits for it to settle', async () => {
   write.resolve();
   await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false }));
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false }));
 });
 
 test('an outside change during a write waits for it, then is read back; later ones apply at once', async () => {
@@ -258,11 +258,11 @@ test('an outside change during a write waits for it, then is read back; later on
   fireEvent.click(toggle('Sort by score'));
   await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
   expect(field('Minimum results').value).toBe('3');
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(toggle('Sort by score').checked).toBe(false);
 
   pending.resolve();
   await waitFor(() => expect(field('Minimum results').value).toBe('7'));
-  expect(toggle('Sort by score').checked).toBe(false);
+  expect(toggle('Sort by score').checked).toBe(true);
 
   await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 9 }));
   expect(field('Minimum results').value).toBe('9');
@@ -306,7 +306,7 @@ test('a read-back that lands during a new write leaves the written value alone',
   set.mockImplementationOnce(() => deferred<void>().promise);
 
   fireEvent.click(toggle('Hide sponsored results'));
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false }));
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false }));
   read.resolve();
   await vi.advanceTimersByTimeAsync(0);
 
@@ -458,17 +458,17 @@ test('a % input and its steppers are disabled while its switch is off', async ()
   await renderPopup();
   const pct = () => field('Minimum 5★ percentage');
 
-  expect(pct().disabled).toBe(true);
-  expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(true);
-  expect(stepper('Minimum 5★ percentage', 'down').disabled).toBe(true);
+  expect(pct().disabled).toBe(false);
+  expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(false);
   expect(toggle('5★ reviews at least').compareDocumentPosition(pct()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   fireEvent.click(screen.getByText('5★ reviews at least'));
 
-  expect(toggle('5★ reviews at least').checked).toBe(true);
-  expect(pct().disabled).toBe(false);
-  expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(false);
-  expect(field('Maximum 1★ percentage').disabled).toBe(true);
+  expect(toggle('5★ reviews at least').checked).toBe(false);
+  expect(pct().disabled).toBe(true);
+  expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(true);
+  expect(stepper('Minimum 5★ percentage', 'down').disabled).toBe(true);
+  expect(field('Maximum 1★ percentage').disabled).toBe(false);
 });
 
 test('the Shortlist row opens the Results card as one sentence: switch, "Shortlist the top", size, info', async () => {
@@ -689,9 +689,9 @@ test('closing the popup while undo is offered keeps the reset', async () => {
 test('an outside watchSettings change updates the controls', async () => {
   await renderPopup();
 
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, sortByScore: true, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, sortByScore: false, minResults: 7 }));
 
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(toggle('Sort by score').checked).toBe(false);
   expect(field('Minimum results').value).toBe('7');
 });
 
@@ -746,12 +746,12 @@ test('a failed load retries the read with backoff, and edits made before it succ
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
   expect(get).toHaveBeenCalledTimes(3);
   expect(field('Shortlist size').value).toBe('40');
-  expect(toggle('Sort by score').checked).toBe(false);
+  expect(toggle('Sort by score').checked).toBe(true);
   expect(set).not.toHaveBeenCalled();
 
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 }, sortByScore: true }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 }, sortByScore: false }));
 });
 
 test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
@@ -897,9 +897,9 @@ test('an info button sits between its label and control and leaves the control a
   expect(button.compareDocumentPosition(toggle('Sort by score')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   fireEvent.click(button);
-  expect(toggle('Sort by score').checked).toBe(false);
+  expect(toggle('Sort by score').checked).toBe(true);
   expect(set).not.toHaveBeenCalled();
 
   fireEvent.click(label);
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(toggle('Sort by score').checked).toBe(false);
 });

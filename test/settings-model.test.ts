@@ -6,7 +6,7 @@ const custom: Settings = {
   enabled: false,
   minStars: 3.5,
   minRatings: 10,
-  targetResults: 24,
+  shortlist: { enabled: false, size: 24 },
   minResults: 0,
   fiveStar: { enabled: true, minPct: 60 },
   oneStar: { enabled: true, maxPct: 12 },
@@ -24,7 +24,7 @@ describe('normalizeSettings', () => {
     expect(LIMITS).toEqual({
       stars: { min: 1, max: 5, step: 0.1 },
       ratings: { min: 0, max: 100000 },
-      targetResults: { min: 1, max: 60 },
+      shortlist: { min: 1, max: 60 },
       minResults: { min: 0, max: 60 },
       pct: { min: 0, max: 100 },
     });
@@ -35,7 +35,7 @@ describe('normalizeSettings', () => {
       enabled: true,
       minStars: 4.4,
       minRatings: 25,
-      targetResults: 10,
+      shortlist: { enabled: true, size: 10 },
       minResults: 3,
       fiveStar: { enabled: false, minPct: 70 },
       oneStar: { enabled: false, maxPct: 5 },
@@ -51,9 +51,9 @@ describe('normalizeSettings', () => {
   });
 
   test('fills in whatever a partial object leaves out', () => {
-    expect(normalizeSettings({ targetResults: 20, minRatings: 900, fiveStar: { enabled: true } })).toEqual({
+    expect(normalizeSettings({ shortlist: { size: 20 }, minRatings: 900, fiveStar: { enabled: true } })).toEqual({
       ...DEFAULT_SETTINGS,
-      targetResults: 20,
+      shortlist: { enabled: true, size: 20 },
       minRatings: 900,
       fiveStar: { enabled: true, minPct: 70 },
     });
@@ -71,7 +71,7 @@ describe('normalizeSettings', () => {
     const result = normalizeSettings({
       minStars: value,
       minRatings: value,
-      targetResults: value,
+      shortlist: { size: value },
       minResults: value,
       fiveStar: { minPct: value },
       oneStar: { maxPct: value },
@@ -79,7 +79,7 @@ describe('normalizeSettings', () => {
     expect(result).toMatchObject({
       minStars: LIMITS.stars[end],
       minRatings: LIMITS.ratings[end],
-      targetResults: LIMITS.targetResults[end],
+      shortlist: { size: LIMITS.shortlist[end] },
       minResults: LIMITS.minResults[end],
       fiveStar: { minPct: LIMITS.pct[end] },
       oneStar: { maxPct: LIMITS.pct[end] },
@@ -91,7 +91,7 @@ describe('normalizeSettings', () => {
       normalizeSettings({
         minStars: 4.75,
         minRatings: 99.5,
-        targetResults: 12.6,
+        shortlist: { size: 12.6 },
         minResults: 2.2,
         fiveStar: { minPct: 66.7 },
         oneStar: { maxPct: 7.5 },
@@ -99,7 +99,7 @@ describe('normalizeSettings', () => {
     ).toMatchObject({
       minStars: 4.8,
       minRatings: 100,
-      targetResults: 13,
+      shortlist: { size: 13 },
       minResults: 2,
       fiveStar: { minPct: 67 },
       oneStar: { maxPct: 8 },
@@ -111,7 +111,7 @@ describe('normalizeSettings', () => {
       normalizeSettings({
         minStars: value,
         minRatings: value,
-        targetResults: value,
+        shortlist: { size: value },
         minResults: value,
         fiveStar: { minPct: value },
         oneStar: { maxPct: value },
@@ -123,6 +123,7 @@ describe('normalizeSettings', () => {
     expect(
       normalizeSettings({
         enabled: value,
+        shortlist: { enabled: value },
         fiveStar: { enabled: value },
         oneStar: { enabled: value },
         hideSponsored: value,
@@ -133,7 +134,7 @@ describe('normalizeSettings', () => {
   });
 
   test.each([null, 4, 'x'])('replaces a group given as %o with its defaults', (value) => {
-    expect(normalizeSettings({ fiveStar: value, oneStar: value })).toEqual(
+    expect(normalizeSettings({ shortlist: value, fiveStar: value, oneStar: value })).toEqual(
       DEFAULT_SETTINGS,
     );
   });
@@ -144,6 +145,7 @@ describe('normalizeSettings', () => {
 
   test('returns objects that do not share state with the defaults', () => {
     const result = normalizeSettings(null);
+    expect(result.shortlist).not.toBe(DEFAULT_SETTINGS.shortlist);
     expect(result.fiveStar).not.toBe(DEFAULT_SETTINGS.fiveStar);
   });
 });
@@ -175,5 +177,28 @@ describe('normalizeSettings migrates the old { min, max } shape', () => {
     expect(
       normalizeSettings({ minStars: 4.0, minRatings: 100, stars: { min: 3.5, max: 4.9 }, ratings: { min: 10, max: 2000 } }),
     ).toMatchObject({ minStars: 4.0, minRatings: 100 });
+  });
+});
+
+describe('normalizeSettings migrates Target results to Shortlist', () => {
+  const { shortlist: _shortlist, ...rest } = custom;
+
+  test('keeps an old `targetResults` as the size, with the shortlist on', () => {
+    expect(normalizeSettings({ ...rest, targetResults: 24 })).toStrictEqual({
+      ...custom,
+      shortlist: { enabled: true, size: 24 },
+    });
+  });
+
+  test('normalizes an old `targetResults` like a new size', () => {
+    expect(normalizeSettings({ targetResults: 99.4 }).shortlist).toEqual({ enabled: true, size: LIMITS.shortlist.max });
+    expect(normalizeSettings({ targetResults: '5' }).shortlist).toEqual(DEFAULT_SETTINGS.shortlist);
+  });
+
+  test('prefers the new fields when both shapes are stored', () => {
+    expect(normalizeSettings({ shortlist: { enabled: false, size: 30 }, targetResults: 5 }).shortlist).toEqual({
+      enabled: false,
+      size: 30,
+    });
   });
 });

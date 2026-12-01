@@ -76,6 +76,29 @@ describe('thresholds', () => {
     expect(shownIds(result)).toEqual(ids(page.slice(5)));
   });
 
+  test('with the shortlist off, everything that meets both minimums passes', () => {
+    const page = [...Array.from({ length: 20 }, (_, i) => card(4.6 + (i % 3) / 10, 1000 + i * 937)), card(4.3, 9000)];
+    const on = sift(page, settings());
+    const off = sift(page, settings({ shortlist: { enabled: false, size: 10 } }));
+
+    expect(on.thresholds).toEqual({ stars: 4.7, ratings: 2874 });
+    expect(on.shown).toHaveLength(12);
+    expect(off.thresholds).toEqual({ stars: 4.4, ratings: 25 });
+    expect(shownIds(off)).toEqual(ids(page.slice(0, 20)));
+    expect(off.hidden).toEqual([{ id: page[20]!.id, reasons: [{ kind: 'stars', value: 4.3, threshold: 4.4 }] }]);
+  });
+
+  test('with the shortlist off, more than half the rated results can pass', () => {
+    const page = Array.from({ length: 10 }, (_, i) => card(4.7, 40 + i * 20));
+    const largest = sift(page, settings({ shortlist: { enabled: true, size: 60 } }));
+    const off = sift(page, settings({ shortlist: { enabled: false, size: 1 } }));
+
+    expect(largest.thresholds).toEqual({ stars: 4.7, ratings: 140 });
+    expect(shownIds(largest)).toEqual(ids(page.slice(5)));
+    expect(off.thresholds).toEqual({ stars: 4.4, ratings: 25 });
+    expect(shownIds(off)).toEqual(ids(page));
+  });
+
   test('a popular page rated 4.4–4.5★ keeps its six best, all rated 4.5★', () => {
     const page = Array.from({ length: 12 }, (_, i) => card(i % 2 ? 4.5 : 4.4, 2000 + i * 1000));
     const result = sift(page, settings());
@@ -106,7 +129,7 @@ describe('thresholds', () => {
     const fewer = card(5.0, 100);
     const more = card(4.5, 300);
     const page = [fewer, more, card(4.0, 300), card(3.5, 50), card(3.5, 300), card(3.5, 5000)];
-    const result = sift(page, settings({ targetResults: 1, minResults: 0 }));
+    const result = sift(page, settings({ shortlist: { enabled: true, size: 1 }, minResults: 0 }));
 
     expect(result.thresholds).toEqual({ stars: 4.5, ratings: 300 });
     expect(shownIds(result)).toEqual([more.id]);
@@ -492,7 +515,7 @@ describe('properties', () => {
     const settings = normalizeSettings({
       minStars: stars(),
       minRatings: Math.floor(10 ** (random() * 3.5)),
-      targetResults: int(1, 60),
+      shortlist: { enabled: chance(0.8), size: int(1, 60) },
       minResults: chance(0.8) ? int(0, 10) : int(0, 60),
       fiveStar: { enabled: chance(0.4), minPct: pct() },
       oneStar: { enabled: chance(0.4), maxPct: pct() },
@@ -522,7 +545,8 @@ describe('properties', () => {
   }
 
   function literalTopK(pool: { stars: number; count: number }[], settings: Settings) {
-    const k = Math.min(settings.targetResults, Math.max(1, Math.ceil(pool.length / 2)));
+    if (!settings.shortlist.enabled) return { k: 0, top: [], thresholds: null };
+    const k = Math.min(settings.shortlist.size, Math.max(1, Math.ceil(pool.length / 2)));
     const eligible = pool.filter((u) => u.stars >= t(settings.minStars) && u.count >= settings.minRatings);
     if (eligible.length < k) return { k, top: eligible, thresholds: null };
     const n = BigInt(pool.length);

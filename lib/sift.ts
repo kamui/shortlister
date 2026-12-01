@@ -211,14 +211,16 @@ function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
   return (stars, count) => (weight * mean + count * stars) / (weight + count);
 }
 
-function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRatings, targetResults }: Settings): Thresholds {
-  const k = Math.min(targetResults, Math.max(1, Math.ceil(pool.length / 2)));
+function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRatings, shortlist }: Settings): Thresholds {
+  const minimums = { stars: minStars, ratings: minRatings };
+  if (!shortlist.enabled) return minimums;
+  const k = Math.min(shortlist.size, Math.max(1, Math.ceil(pool.length / 2)));
   const top = pool
     .filter((entry) => entry.count >= minRatings && entry.tenths >= tenths(minStars))
     .map((entry) => ({ ...entry, score: score(entry.tenths / 10, entry.count) }))
     .sort((a, b) => (sameScore(a.score, b.score) ? 0 : b.score - a.score) || b.count - a.count || b.tenths - a.tenths)
     .slice(0, k);
-  if (top.length < k) return { stars: minStars, ratings: minRatings };
+  if (top.length < k) return minimums;
   return {
     stars: Math.min(...top.map((entry) => entry.tenths)) / 10,
     ratings: Math.min(...top.map((entry) => entry.count)),

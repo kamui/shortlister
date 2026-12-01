@@ -52,19 +52,26 @@
     "message": "Ratings: at least"
   },
   "popup_thresholds_help": {
-    "message": "Sifter hides results below either minimum, except ones it adds back as \"Best available\". Each search can get higher cutoffs, picked from its best results."
+    "message": "Sifter hides results below either minimum, except ones it adds back as \"Best available\". Shortlist can set higher cutoffs from a search's best results."
   },
   "popup_results": {
     "message": "Results"
   },
-  "popup_targetResults": {
-    "message": "Target results"
+  "popup_shortlist": {
+    "message": "Shortlist"
+  },
+  "popup_shortlist_rule": {
+    "message": "Shortlist the top $1",
+    "description": "$1 marks where the shortlist size field goes."
+  },
+  "popup_shortlist_size": {
+    "message": "Shortlist size"
+  },
+  "popup_shortlist_help": {
+    "message": "On a search's first page, Sifter raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums."
   },
   "popup_minResults": {
     "message": "Minimum results"
-  },
-  "popup_targetResults_help": {
-    "message": "On a search's first page, Sifter sets cutoffs so up to this many top results pass, weighing stars and ratings together. Later pages keep those cutoffs."
   },
   "popup_minResults_help": {
     "message": "If fewer results than this pass, Sifter adds back the best of the hidden ones and marks them \"Best available\". Set it to 0 to never add any back."

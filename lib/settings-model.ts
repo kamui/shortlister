@@ -7,7 +7,7 @@ export interface Settings {
   enabled: boolean;
   minStars: number;
   minRatings: number;
-  targetResults: number;
+  shortlist: { enabled: boolean; size: number };
   minResults: number;
   fiveStar: { enabled: boolean; minPct: number };
   oneStar: { enabled: boolean; maxPct: number };
@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   minStars: 4.4,
   minRatings: 25,
-  targetResults: 10,
+  shortlist: { enabled: true, size: 10 },
   minResults: 3,
   fiveStar: { enabled: false, minPct: 70 },
   oneStar: { enabled: false, maxPct: 5 },
@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
 export const LIMITS = {
   stars: { min: 1, max: 5, step: 0.1 },
   ratings: { min: 0, max: 100000 },
-  targetResults: { min: 1, max: 60 },
+  shortlist: { min: 1, max: 60 },
   minResults: { min: 0, max: 60 },
   pct: { min: 0, max: 100 },
 } as const;
@@ -63,6 +63,7 @@ export function normalizeSettings(raw: unknown): Settings {
   const input = fields(raw);
   const fiveStar = fields(input.fiveStar);
   const oneStar = fields(input.oneStar);
+  const shortlist = fields(input.shortlist);
   const defaults = DEFAULT_SETTINGS;
 
   return {
@@ -70,7 +71,11 @@ export function normalizeSettings(raw: unknown): Settings {
     // Settings stored before #44 hold `stars` and `ratings` as `{ min, max }` ranges.
     minStars: stars(input.minStars ?? fields(input.stars).min, defaults.minStars),
     minRatings: integer(input.minRatings ?? fields(input.ratings).min, defaults.minRatings, LIMITS.ratings),
-    targetResults: integer(input.targetResults, defaults.targetResults, LIMITS.targetResults),
+    // Settings stored before #46 hold the shortlist size as `targetResults`, with no way to turn it off.
+    shortlist: {
+      enabled: flag(shortlist.enabled, defaults.shortlist.enabled),
+      size: integer(shortlist.size ?? input.targetResults, defaults.shortlist.size, LIMITS.shortlist),
+    },
     minResults: integer(input.minResults, defaults.minResults, LIMITS.minResults),
     fiveStar: {
       enabled: flag(fiveStar.enabled, defaults.fiveStar.enabled),

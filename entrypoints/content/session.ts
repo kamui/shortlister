@@ -24,7 +24,8 @@ export function queryKey({ pathname, search }: { pathname: string; search: strin
 
 const pausedKey = (query: string) => `sifter:paused:${query}`;
 const lockKey = (query: string) => `sifter:thresholds:${query}`;
-const settingsKey = (s: Settings) => JSON.stringify([s.minStars, s.minRatings, s.targetResults, s.hideSponsored]);
+const settingsKey = (s: Settings) =>
+  JSON.stringify([s.minStars, s.minRatings, s.shortlist.enabled, s.shortlist.size, s.hideSponsored]);
 
 // sessionStorage throws when the browser blocks site data; Sifter then behaves as unpaused and unlocked.
 function attempt<T>(read: () => T, fallback: T): T {

@@ -4,7 +4,7 @@ import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
-import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Settings } from '../../lib/settings-model';
+import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
 /** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
@@ -184,32 +184,42 @@ function createHostAccess() {
 
 const SLOT = '\uE000';
 
-/** A switch that gates a percentage; the message decides where the field and the % sign sit in the sentence. */
-function PercentRule(props: {
+/** A switch that gates a number; the message decides where the field and any unit sit in the sentence. */
+function Rule(props: {
   id: string;
   message: string;
   switchLabel: string;
   fieldLabel: string;
   enabled: boolean;
   value: number;
+  limits: Range;
+  explainers?: Explainers;
   onToggle(checked: boolean): void;
   onValue(value: number, commit: boolean): void;
 }) {
   const parts = () => t(props.message, SLOT).split(SLOT);
   return (
-    <div class="row">
+    <div class="row" classList={{ helped: props.explainers !== undefined }}>
       <Switch id={props.id} label={props.switchLabel} checked={props.enabled} onChange={props.onToggle} />
-      <label class="label" for={props.id}>
-        {parts()[0]}
-      </label>
+      <Show when={props.explainers} fallback={<label class="label" for={props.id}>{parts()[0]}</label>}>
+        {(explainers) => (
+          <span class="label">
+            <label for={props.id}>{parts()[0]}</label>
+            <InfoButton id={props.id} explainers={explainers()} />
+          </span>
+        )}
+      </Show>
       <NumberField
         label={props.fieldLabel}
         value={props.value}
-        limits={LIMITS.pct}
+        limits={props.limits}
         disabled={!props.enabled}
         onValue={props.onValue}
       />
-      <span class="unit">{parts()[1]}</span>
+      <Show when={parts()[1]}>
+        <span class="unit">{parts()[1]}</span>
+      </Show>
+      <Show when={props.explainers}>{(explainers) => <Help id={props.id} explainers={explainers()} />}</Show>
     </div>
   );
 }
@@ -335,14 +345,18 @@ export function App() {
 
         <h2>{t('popup_results')}</h2>
         <div class="card">
-          <HelpRow id="targetResults" explainers={explainers}>
-            <NumberField
-              id="targetResults"
-              value={settings.targetResults}
-              limits={LIMITS.targetResults}
-              onValue={edit((value) => setSettings('targetResults', value))}
-            />
-          </HelpRow>
+          <Rule
+            id="shortlist"
+            message="popup_shortlist_rule"
+            switchLabel={t('popup_shortlist')}
+            fieldLabel={t('popup_shortlist_size')}
+            enabled={settings.shortlist.enabled}
+            value={settings.shortlist.size}
+            limits={LIMITS.shortlist}
+            explainers={explainers}
+            onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
+            onValue={edit((value) => setSettings('shortlist', 'size', value))}
+          />
           <HelpRow id="minResults" explainers={explainers}>
             <NumberField
               id="minResults"
@@ -355,23 +369,25 @@ export function App() {
 
         <h2>{t('popup_breakdown')}</h2>
         <div class="card">
-          <PercentRule
+          <Rule
             id="fiveStar"
             message="popup_fiveStar_rule"
             switchLabel={t('popup_fiveStar')}
             fieldLabel={t('popup_fiveStar_pct')}
             enabled={settings.fiveStar.enabled}
             value={settings.fiveStar.minPct}
+            limits={LIMITS.pct}
             onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
             onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
           />
-          <PercentRule
+          <Rule
             id="oneStar"
             message="popup_oneStar_rule"
             switchLabel={t('popup_oneStar')}
             fieldLabel={t('popup_oneStar_pct')}
             enabled={settings.oneStar.enabled}
             value={settings.oneStar.maxPct}
+            limits={LIMITS.pct}
             onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
             onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
           />

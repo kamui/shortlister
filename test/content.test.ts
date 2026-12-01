@@ -432,9 +432,10 @@ describe('pause and locked thresholds across pages', () => {
   test.each([
     { minStars: 4 },
     { minRatings: 30 },
-    { targetResults: 4 },
+    { shortlist: { enabled: false, size: 10 } },
+    { shortlist: { enabled: true, size: 4 } },
     { hideSponsored: false },
-  ])('changing %o discards the lock', async (change) => {
+  ])('changing %j discards the lock', async (change) => {
     await load('/s?k=cable', PAGE_ONE);
     await saveSettings(change);
     expect(lockArg()).toBeUndefined();
@@ -442,11 +443,11 @@ describe('pause and locked thresholds across pages', () => {
 
   test('changing a setting in the lock key discards the lock', async () => {
     await load('/s?k=cable', PAGE_ONE);
-    await saveSettings({ targetResults: 4 });
+    await saveSettings({ shortlist: { enabled: true, size: 4 } });
     expect(lockArg()).toBeUndefined();
     await load('/s?k=cable&page=2', PAGE_TWO);
     expect(lockArg()).not.toBeUndefined();
-    await saveSettings({ targetResults: 4, minResults: 1 });
+    await saveSettings({ shortlist: { enabled: true, size: 4 }, minResults: 1 });
     expect(lockArg()).toEqual(vi.mocked(sift).mock.calls.at(-2)![2]);
   });
 

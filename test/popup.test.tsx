@@ -68,22 +68,22 @@ test('typing persists once after 400 ms', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.input(field('Target results'), { target: { value: '2' } });
-  fireEvent.input(field('Target results'), { target: { value: '25' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '2' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '25' } });
   vi.advanceTimersByTime(TYPING_DEBOUNCE_MS - 1);
   expect(set).not.toHaveBeenCalled();
 
   vi.advanceTimersByTime(1);
-  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 25 }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } }));
 });
 
 test('a change event persists immediately and shows the normalised value', async () => {
   const set = await renderPopup();
 
-  fireEvent.change(field('Target results'), { target: { value: '99' } });
+  fireEvent.change(field('Shortlist size'), { target: { value: '99' } });
 
-  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 60 }));
-  expect(field('Target results').value).toBe('60');
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 60 } }));
+  expect(field('Shortlist size').value).toBe('60');
 });
 
 test('pagehide flushes a pending write', async () => {
@@ -120,14 +120,14 @@ test('a trailing write waits while a field is being typed in', async () => {
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2);
   fireEvent.click(toggle('Hide sponsored results'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2 - 100);
-  fireEvent.input(field('Target results'), { target: { value: '2' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '2' } });
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS - 1);
   expect(set).toHaveBeenCalledOnce();
 
   await vi.advanceTimersByTimeAsync(1);
   expect(set).toHaveBeenCalledTimes(2);
   expect(set).toHaveBeenLastCalledWith(
-    saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false, targetResults: 2 }),
+    saved({ ...DEFAULT_SETTINGS, sortByScore: true, hideSponsored: false, shortlist: { enabled: true, size: 2 } }),
   );
 });
 
@@ -135,64 +135,64 @@ test('an empty input is not persisted and reverts on change', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.input(field('Target results'), { target: { value: '' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '' } });
   vi.advanceTimersByTime(TYPING_DEBOUNCE_MS);
-  fireEvent.change(field('Target results'), { target: { value: '' } });
+  fireEvent.change(field('Shortlist size'), { target: { value: '' } });
   window.dispatchEvent(new Event('pagehide'));
 
   expect(set).not.toHaveBeenCalled();
-  expect(field('Target results').value).toBe('10');
+  expect(field('Shortlist size').value).toBe('10');
 });
 
 test('a typed then deleted keystroke is not persisted', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
-  field('Target results').focus();
+  field('Shortlist size').focus();
 
-  fireEvent.input(field('Target results'), { target: { value: '2' } });
-  fireEvent.input(field('Target results'), { target: { value: '' } });
-  expect(field('Target results').value).toBe('');
+  fireEvent.input(field('Shortlist size'), { target: { value: '2' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '' } });
+  expect(field('Shortlist size').value).toBe('');
   vi.advanceTimersByTime(TYPING_DEBOUNCE_MS);
   window.dispatchEvent(new Event('pagehide'));
   expect(set).not.toHaveBeenCalled();
 
-  fireEvent.change(field('Target results'), { target: { value: '' } });
-  expect(field('Target results').value).toBe('10');
+  fireEvent.change(field('Shortlist size'), { target: { value: '' } });
+  expect(field('Shortlist size').value).toBe('10');
 });
 
 test('clearing a field after its typed value was saved restores the saved value', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
-  field('Target results').focus();
+  field('Shortlist size').focus();
 
-  fireEvent.input(field('Target results'), { target: { value: '2' } });
-  fireEvent.input(field('Target results'), { target: { value: '25' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '2' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '25' } });
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
-  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 25 }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } }));
 
-  fireEvent.input(field('Target results'), { target: { value: '' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '' } });
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  fireEvent.change(field('Target results'), { target: { value: '' } });
+  fireEvent.change(field('Shortlist size'), { target: { value: '' } });
 
   expect(set).toHaveBeenCalledOnce();
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 25 });
-  expect(field('Target results').value).toBe('25');
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } });
+  expect(field('Shortlist size').value).toBe('25');
 });
 
 test('clearing a field restores a value synced in while it had focus', async () => {
   const set = await renderPopup();
-  field('Target results').focus();
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 20 }));
-  expect(field('Target results').value).toBe('20');
+  field('Shortlist size').focus();
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } }));
+  expect(field('Shortlist size').value).toBe('20');
   set.mockClear();
 
-  fireEvent.input(field('Target results'), { target: { value: '' } });
-  fireEvent.change(field('Target results'), { target: { value: '' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '' } });
+  fireEvent.change(field('Shortlist size'), { target: { value: '' } });
   await settle();
 
   expect(set).not.toHaveBeenCalled();
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 20 });
-  expect(field('Target results').value).toBe('20');
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } });
+  expect(field('Shortlist size').value).toBe('20');
 });
 
 test('commits within the write interval coalesce into one trailing write', async () => {
@@ -204,13 +204,13 @@ test('commits within the write interval coalesce into one trailing write', async
 
   // Chrome fires `change` on every ArrowUp press.
   for (let value = 11; value <= 60; value++) {
-    fireEvent.change(field('Target results'), { target: { value: String(value) } });
+    fireEvent.change(field('Shortlist size'), { target: { value: String(value) } });
     await vi.advanceTimersByTimeAsync(30);
   }
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
 
   expect(writes.map((time) => time - start)).toEqual([0, 1000, 2000]);
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, targetResults: 60 }));
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 60 } }));
 });
 
 test('rejected writes are retried after a delay that doubles up to a cap and resets on success', async () => {
@@ -292,11 +292,11 @@ async function readBackInFlight(set: Awaited<ReturnType<typeof renderPopup>>) {
 test('a read-back that lands after a new edit leaves the edit alone', async () => {
   const read = await readBackInFlight(await renderPopup());
 
-  fireEvent.input(field('Target results'), { target: { value: '25' } });
+  fireEvent.input(field('Shortlist size'), { target: { value: '25' } });
   read.resolve();
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(field('Target results').value).toBe('25');
+  expect(field('Shortlist size').value).toBe('25');
   expect(field('Minimum results').value).toBe('3');
 });
 
@@ -352,54 +352,54 @@ test('an outside change missed during an edit that ends unchanged is read back',
 
   fireEvent.input(field('Minimum results'), { target: { value: '5' } });
   fireEvent.input(field('Minimum results'), { target: { value: '3' } });
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 20 }));
-  expect(field('Target results').value).toBe('10');
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } }));
+  expect(field('Shortlist size').value).toBe('10');
 
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
 
-  expect(field('Target results').value).toBe('20');
+  expect(field('Shortlist size').value).toBe('20');
   expect(set).toHaveBeenCalledOnce();
 });
 
 test('a stepper press steps by one, holding repeats, and writes stay one per interval', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
-  const up = stepper('Target results', 'up');
+  const up = stepper('Shortlist size', 'up');
 
   fireEvent.pointerDown(up, { button: 0 });
-  expect(field('Target results').value).toBe('11');
-  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 11 }));
+  expect(field('Shortlist size').value).toBe('11');
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 11 } }));
 
   await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS);
-  expect(field('Target results').value).toBe('12');
+  expect(field('Shortlist size').value).toBe('12');
   await vi.advanceTimersByTimeAsync(HOLD_REPEAT_MS * 3);
-  expect(field('Target results').value).toBe('15');
+  expect(field('Shortlist size').value).toBe('15');
 
   fireEvent.pointerUp(up);
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
-  expect(field('Target results').value).toBe('15');
+  expect(field('Shortlist size').value).toBe('15');
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, targetResults: 15 }));
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 15 } }));
 });
 
 test.each(['pointerUp', 'pointerLeave', 'pointerCancel'] as const)('%s stops a held stepper', async (end) => {
   await renderPopup();
   vi.useFakeTimers();
-  const up = stepper('Target results', 'up');
+  const up = stepper('Shortlist size', 'up');
 
   fireEvent.pointerDown(up, { button: 0 });
   fireEvent[end](up);
   await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS * 2);
 
-  expect(field('Target results').value).toBe('11');
+  expect(field('Shortlist size').value).toBe('11');
 });
 
 test('only the primary button presses a stepper', async () => {
   const set = await renderPopup();
 
-  fireEvent.pointerDown(stepper('Target results', 'up'), { button: 2 });
+  fireEvent.pointerDown(stepper('Shortlist size', 'up'), { button: 2 });
 
-  expect(field('Target results').value).toBe('10');
+  expect(field('Shortlist size').value).toBe('10');
   expect(set).not.toHaveBeenCalled();
 });
 
@@ -407,7 +407,7 @@ test('closing the popup stops a held stepper', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.pointerDown(stepper('Target results', 'up'), { button: 0 });
+  fireEvent.pointerDown(stepper('Shortlist size', 'up'), { button: 0 });
   cleanup();
   await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS + WRITE_INTERVAL_MS * 2);
 
@@ -415,10 +415,10 @@ test('closing the popup stops a held stepper', async () => {
 });
 
 test('the up stepper is disabled at the maximum', async () => {
-  await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 60 });
+  await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 60 } });
 
-  expect(stepper('Target results', 'up').disabled).toBe(true);
-  expect(stepper('Target results', 'down').disabled).toBe(false);
+  expect(stepper('Shortlist size', 'up').disabled).toBe(true);
+  expect(stepper('Shortlist size', 'down').disabled).toBe(false);
 });
 
 test('holding a stepper stops at the bound and disables that stepper', async () => {
@@ -438,17 +438,17 @@ test('blurring the field stops a held stepper', async () => {
   await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.pointerDown(stepper('Target results', 'up'), { button: 0 });
-  field('Target results').blur();
+  fireEvent.pointerDown(stepper('Shortlist size', 'up'), { button: 0 });
+  field('Shortlist size').blur();
   await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS * 2);
 
-  expect(field('Target results').value).toBe('11');
+  expect(field('Shortlist size').value).toBe('11');
 });
 
 test('steppers stay out of the tab order and the accessibility tree', async () => {
   await renderPopup();
 
-  for (const button of [stepper('Target results', 'up'), stepper('Target results', 'down')]) {
+  for (const button of [stepper('Shortlist size', 'up'), stepper('Shortlist size', 'down')]) {
     expect(button.tabIndex).toBe(-1);
     expect(button.getAttribute('aria-hidden')).toBe('true');
   }
@@ -469,6 +469,49 @@ test('a % input and its steppers are disabled while its switch is off', async ()
   expect(pct().disabled).toBe(false);
   expect(stepper('Minimum 5★ percentage', 'up').disabled).toBe(false);
   expect(field('Maximum 1★ percentage').disabled).toBe(true);
+});
+
+test('the Shortlist row opens the Results card as one sentence: switch, "Shortlist the top", size, info', async () => {
+  await renderPopup();
+  const heading = screen.getByRole('heading', { name: 'Results' });
+  const row = toggle('Shortlist').closest('.row')!;
+  const text = screen.getByText('Shortlist the top');
+  const order = [toggle('Shortlist'), text, info('Shortlist'), field('Shortlist size')];
+
+  expect(heading.nextElementSibling!.firstElementChild).toBe(row);
+  expect(order.every((node) => row.contains(node))).toBe(true);
+  for (const [before, after] of order.slice(1).map((node, i) => [order[i]!, node] as const)) {
+    expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  expect(text.closest('label')!.htmlFor).toBe(toggle('Shortlist').id);
+  expect(toggle('Shortlist').checked).toBe(true);
+  expect(field('Shortlist size').value).toBe('10');
+});
+
+test('the shortlist size and its steppers are disabled while the Shortlist switch is off', async () => {
+  const set = await renderPopup();
+
+  fireEvent.click(toggle('Shortlist'));
+
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: false, size: 10 } }));
+  expect(field('Shortlist size').disabled).toBe(true);
+  expect(stepper('Shortlist size', 'up').disabled).toBe(true);
+  expect(stepper('Shortlist size', 'down').disabled).toBe(true);
+  expect(field('Shortlist size').value).toBe('10');
+
+  fireEvent.click(screen.getByText('Shortlist the top'));
+
+  expect(toggle('Shortlist').checked).toBe(true);
+  expect(field('Shortlist size').disabled).toBe(false);
+  expect(stepper('Shortlist size', 'up').disabled).toBe(false);
+});
+
+test('a stored shortlist that is off shows its size disabled', async () => {
+  await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: false, size: 25 } });
+
+  expect(toggle('Shortlist').checked).toBe(false);
+  expect(field('Shortlist size').value).toBe('25');
+  expect(field('Shortlist size').disabled).toBe(true);
 });
 
 test('each minimum has one slider that shows its value and writes on release', async () => {
@@ -550,15 +593,15 @@ test('an off-ladder rating shows exactly and stays until its own slider moves', 
 });
 
 test('reset writes DEFAULT_SETTINGS', async () => {
-  const set = await renderPopup({ ...DEFAULT_SETTINGS, enabled: false, targetResults: 40 });
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, enabled: false, shortlist: { enabled: true, size: 40 } });
   expect(toggle('Filter Amazon searches').checked).toBe(false);
-  expect(field('Target results').value).toBe('40');
+  expect(field('Shortlist size').value).toBe('40');
 
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
 
   expect(set).toHaveBeenCalledExactlyOnceWith(saved(DEFAULT_SETTINGS));
   expect(toggle('Filter Amazon searches').checked).toBe(true);
-  expect(field('Target results').value).toBe('10');
+  expect(field('Shortlist size').value).toBe('10');
 });
 
 test('the rating breakdown note says what turning a filter on does', async () => {
@@ -573,7 +616,7 @@ const button = (name: string) => screen.queryByRole('button', { name });
 const resetStatus = () => screen.getByRole('status').textContent;
 
 test('undo after a reset restores and saves the previous settings', async () => {
-  const previous = { ...DEFAULT_SETTINGS, enabled: false, targetResults: 40, minStars: 4.8 };
+  const previous = { ...DEFAULT_SETTINGS, enabled: false, shortlist: { enabled: true, size: 40 }, minStars: 4.8 };
   const set = await renderPopup(previous);
   vi.useFakeTimers();
 
@@ -587,13 +630,13 @@ test('undo after a reset restores and saves the previous settings', async () => 
   expect(set).toHaveBeenCalledTimes(2);
   expect(set).toHaveBeenLastCalledWith(saved(previous));
   expect(toggle('Filter Amazon searches').checked).toBe(false);
-  expect(field('Target results').value).toBe('40');
+  expect(field('Shortlist size').value).toBe('40');
   expect(resetStatus()).toBe('');
   expect(button('Reset to defaults')).toBeTruthy();
 });
 
 test('the undo offer ends after its timeout and the reset stays', async () => {
-  const set = await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
   vi.useFakeTimers();
 
   fireEvent.click(button('Reset to defaults')!);
@@ -608,7 +651,7 @@ test('the undo offer ends after its timeout and the reset stays', async () => {
 });
 
 test('another edit ends the undo offer', async () => {
-  await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
 
   fireEvent.click(button('Reset to defaults')!);
   fireEvent.click(toggle('Sort by score'));
@@ -618,7 +661,7 @@ test('another edit ends the undo offer', async () => {
 });
 
 test('typing ends the undo offer', async () => {
-  await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
 
   fireEvent.click(button('Reset to defaults')!);
   fireEvent.input(field('Minimum results'), { target: { value: '5' } });
@@ -627,7 +670,7 @@ test('typing ends the undo offer', async () => {
 });
 
 test('closing the popup while undo is offered keeps the reset', async () => {
-  const set = await renderPopup({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
   vi.useFakeTimers();
 
   fireEvent.click(toggle('Sort by score'));
@@ -663,7 +706,7 @@ test('an outside change does not overwrite a pending typed value', async () => {
 });
 
 test('the controls wait for the stored settings', async () => {
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
   const stored = await fakeBrowser.storage.sync.get('settings');
   const load = deferred<typeof stored>();
   vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => load.promise);
@@ -674,7 +717,7 @@ test('the controls wait for the stored settings', async () => {
   expect(screen.queryByRole('spinbutton')).toBeNull();
 
   load.resolve(stored);
-  expect((await screen.findByRole<HTMLInputElement>('spinbutton', { name: 'Target results' })).value).toBe('40');
+  expect((await screen.findByRole<HTMLInputElement>('spinbutton', { name: 'Shortlist size' })).value).toBe('40');
 });
 
 test('a failed load still renders the defaults', async () => {
@@ -683,11 +726,11 @@ test('a failed load still renders the defaults', async () => {
   render(() => <App />);
 
   expect(await screen.findByRole('switch', { name: 'Filter Amazon searches' })).toBeTruthy();
-  expect(field('Target results').value).toBe('10');
+  expect(field('Shortlist size').value).toBe('10');
 });
 
 test('a failed load retries the read with backoff, and edits made before it succeeds are dropped', async () => {
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
   const get = vi
     .spyOn(fakeBrowser.storage.sync, 'get')
     .mockRejectedValueOnce(new Error('storage unavailable'))
@@ -697,22 +740,22 @@ test('a failed load retries the read with backoff, and edits made before it succ
   render(() => <App />);
   await vi.advanceTimersByTimeAsync(0);
   expect(get).toHaveBeenCalledTimes(2);
-  expect(field('Target results').value).toBe('10');
+  expect(field('Shortlist size').value).toBe('10');
 
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
   expect(get).toHaveBeenCalledTimes(3);
-  expect(field('Target results').value).toBe('40');
+  expect(field('Shortlist size').value).toBe('40');
   expect(toggle('Sort by score').checked).toBe(false);
   expect(set).not.toHaveBeenCalled();
 
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, targetResults: 40, sortByScore: true }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 }, sortByScore: true }));
 });
 
 test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, targetResults: 40 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
   vi.spyOn(fakeBrowser.storage.sync, 'get')
     .mockRejectedValueOnce(new Error('storage unavailable'))
     .mockRejectedValueOnce(new Error('storage unavailable'));
@@ -720,18 +763,18 @@ test('the undo offer ends when the first read succeeds, so undo never saves unre
   vi.useFakeTimers();
   render(() => <App />);
   await vi.advanceTimersByTimeAsync(0);
-  expect(field('Target results').value).toBe('10');
+  expect(field('Shortlist size').value).toBe('10');
 
   fireEvent.click(button('Reset to defaults')!);
   expect(button('Undo')).toBeTruthy();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
-  expect(field('Target results').value).toBe('40');
+  expect(field('Shortlist size').value).toBe('40');
   expect(button('Undo')).toBeNull();
   expect(resetStatus()).toBe('');
 
   await vi.advanceTimersByTimeAsync(UNDO_MS);
   expect(set).not.toHaveBeenCalled();
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, targetResults: 40 });
+  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
 });
 
 test('the access banner shows when host access is missing and requests it on click', async () => {
@@ -790,7 +833,7 @@ test('the access banner stays hidden while access is being checked', async () =>
 
 test.each([
   ['Minimums', 'Sifter hides results below either minimum'],
-  ['Target results', 'Later pages keep those cutoffs'],
+  ['Shortlist', 'Later pages keep those cutoffs'],
   ['Minimum results', 'If fewer results than this pass'],
   ['Sort by score', 'Orders results by score'],
 ])('the %s info button toggles the explanation it controls', async (name, text) => {
@@ -810,17 +853,26 @@ test.each([
   expect(explanation(name).hidden).toBe(true);
 });
 
+test('the Shortlist explanation says how the size sets the cutoffs and what turning it off does', async () => {
+  await renderPopup();
+
+  expect(explanation('Shortlist').textContent).toBe(
+    "On a search's first page, Sifter raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums.",
+  );
+  expect(explanation('Minimums').textContent).toContain("Shortlist can set higher cutoffs from a search's best results.");
+});
+
 test('opening an explanation closes the one that was open', async () => {
   await renderPopup();
 
   fireEvent.click(info('Minimums'));
-  fireEvent.click(info('Target results'));
+  fireEvent.click(info('Shortlist'));
   expect(expanded('Minimums')).toBe('false');
-  expect(expanded('Target results')).toBe('true');
-  expect([...openExplanations()]).toEqual([explanation('Target results')]);
+  expect(expanded('Shortlist')).toBe('true');
+  expect([...openExplanations()]).toEqual([explanation('Shortlist')]);
 
   fireEvent.click(info('Sort by score'));
-  expect(expanded('Target results')).toBe('false');
+  expect(expanded('Shortlist')).toBe('false');
   expect(expanded('Sort by score')).toBe('true');
   expect([...openExplanations()]).toEqual([explanation('Sort by score')]);
 });

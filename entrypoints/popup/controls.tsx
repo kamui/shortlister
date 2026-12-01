@@ -1,12 +1,10 @@
-import { For, createMemo, createRenderEffect, createSignal, onCleanup } from 'solid-js';
+import { createRenderEffect, onCleanup } from 'solid-js';
 import type { Range } from '../../lib/settings-model';
 
 export const HOLD_DELAY_MS = 400;
 export const HOLD_REPEAT_MS = 60;
 export const TYPING_DEBOUNCE_MS = 400;
 const THUMB_PX = 16;
-
-type End = 'min' | 'max';
 
 const parse = (text: string) => (text.trim() === '' ? Number.NaN : Number(text));
 
@@ -141,36 +139,20 @@ function nearestRung(ladder: readonly number[], value: number): number {
   return best;
 }
 
-/** Two overlaid native ranges that step through `ladder`. A value off the ladder sits on its nearest rung. */
-export function RangeSlider(props: {
+/** A native range that steps through `ladder`. A value off the ladder sits on its nearest rung. */
+export function Slider(props: {
   label: string;
-  endLabels: Record<End, string>;
+  handleLabel: string;
   readout: string;
-  range: Range;
+  value: number;
   ladder: readonly number[];
   valueText(value: number): string;
-  onValue(end: End, value: number, commit: boolean): void;
+  onValue(value: number, commit: boolean): void;
 }) {
   const last = () => props.ladder.length - 1;
-  const position = (end: End) => nearestRung(props.ladder, props.range[end]);
-  const lo = createMemo(() => position('min') / last());
-  const hi = createMemo(() => position('max') / last());
-  const [hovered, setHovered] = createSignal<End>('max');
-  // Equal handles at either end can only separate one way, so that handle must be the one on top.
-  const top = (): End => {
-    if (lo() !== hi()) return hovered();
-    if (hi() === 1) return 'min';
-    return lo() === 0 ? 'max' : hovered();
-  };
-
-  const hover = (event: PointerEvent & { currentTarget: HTMLElement }) => {
-    if (event.buttons) return;
-    const { left, width } = event.currentTarget.getBoundingClientRect();
-    const centre = (f: number) => left + THUMB_PX / 2 + (width - THUMB_PX) * f;
-    setHovered(event.clientX < (centre(lo()) + centre(hi())) / 2 ? 'min' : 'max');
-  };
-  const read = (end: End, commit: boolean) => (event: Event & { currentTarget: HTMLInputElement }) =>
-    props.onValue(end, props.ladder[Number(event.currentTarget.value)]!, commit);
+  const position = () => nearestRung(props.ladder, props.value);
+  const read = (commit: boolean) => (event: Event & { currentTarget: HTMLInputElement }) =>
+    props.onValue(props.ladder[Number(event.currentTarget.value)]!, commit);
 
   return (
     <div class="row range">
@@ -178,22 +160,17 @@ export function RangeSlider(props: {
         {props.label}
         <span class="readout">{props.readout}</span>
       </div>
-      <div class="slider" style={{ '--lo': lo(), '--hi': hi(), '--thumb': `${THUMB_PX}px` }} onPointerMove={hover}>
-        <For each={['min', 'max'] as const}>
-          {(end) => (
-            <input
-              type="range"
-              classList={{ top: top() === end, aim: end === 'max' }}
-              aria-label={props.endLabels[end]}
-              aria-valuetext={props.valueText(props.range[end])}
-              min={0}
-              max={last()}
-              value={position(end)}
-              onInput={read(end, false)}
-              onChange={read(end, true)}
-            />
-          )}
-        </For>
+      <div class="slider" style={{ '--at': position() / last(), '--thumb': `${THUMB_PX}px` }}>
+        <input
+          type="range"
+          aria-label={props.handleLabel}
+          aria-valuetext={props.valueText(props.value)}
+          min={0}
+          max={last()}
+          value={position()}
+          onInput={read(false)}
+          onChange={read(true)}
+        />
       </div>
     </div>
   );

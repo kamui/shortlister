@@ -5,8 +5,8 @@ export interface Range {
 
 export interface Settings {
   enabled: boolean;
-  stars: Range;
-  ratings: Range;
+  minStars: number;
+  minRatings: number;
   targetResults: number;
   minResults: number;
   fiveStar: { enabled: boolean; minPct: number };
@@ -18,8 +18,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
-  stars: { min: 4.4, max: 4.6 },
-  ratings: { min: 25, max: 500 },
+  minStars: 4.4,
+  minRatings: 25,
   targetResults: 10,
   minResults: 3,
   fiveStar: { enabled: false, minPct: 70 },
@@ -59,13 +59,6 @@ function stars(value: unknown, fallback: number): number {
   return Math.round(clamp(value, fallback, LIMITS.stars) * stepsPerStar) / stepsPerStar;
 }
 
-function range(value: unknown, fallback: Range, normalizeEnd: (value: unknown, fallback: number) => number): Range {
-  const input = fields(value);
-  const min = normalizeEnd(input.min, fallback.min);
-  const max = normalizeEnd(input.max, fallback.max);
-  return min <= max ? { min, max } : { min: max, max: min };
-}
-
 export function normalizeSettings(raw: unknown): Settings {
   const input = fields(raw);
   const fiveStar = fields(input.fiveStar);
@@ -74,8 +67,9 @@ export function normalizeSettings(raw: unknown): Settings {
 
   return {
     enabled: flag(input.enabled, defaults.enabled),
-    stars: range(input.stars, defaults.stars, stars),
-    ratings: range(input.ratings, defaults.ratings, (value, fallback) => integer(value, fallback, LIMITS.ratings)),
+    // Settings stored before #44 hold `stars` and `ratings` as `{ min, max }` ranges.
+    minStars: stars(input.minStars ?? fields(input.stars).min, defaults.minStars),
+    minRatings: integer(input.minRatings ?? fields(input.ratings).min, defaults.minRatings, LIMITS.ratings),
     targetResults: integer(input.targetResults, defaults.targetResults, LIMITS.targetResults),
     minResults: integer(input.minResults, defaults.minResults, LIMITS.minResults),
     fiveStar: {

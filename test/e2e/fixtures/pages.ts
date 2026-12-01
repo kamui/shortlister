@@ -132,49 +132,50 @@ const pass = (asin: string, stars: number, ratings: number, rest: Partial<CardSp
   rated(asin, stars, ratings, { expect: 'pass', ...rest });
 const hidden = (asin: string, stars: number, ratings: number, reason: string) =>
   rated(asin, stars, ratings, { expect: 'hidden', reason });
-const under = (stars: number, threshold = 4.6) => `${stars.toFixed(1)}★, under ${threshold.toFixed(1)}★`;
-const few = (ratings: number, threshold = 500) => `${grouped(ratings)} ratings, under ${grouped(threshold)}`;
+const under = (stars: number, threshold = 4.7) => `${stars.toFixed(1)}★, under ${threshold.toFixed(1)}★`;
+const few = (ratings: number, threshold = 650) => `${grouped(ratings)} ratings, under ${grouped(threshold)}`;
 
 /** Spreads the cards across the page so that reordering is visible: 7 and 48 are coprime. */
 function interleave<T>(items: T[], stride = 7): T[] {
   return items.map((_, index) => items[(index * stride) % items.length]!);
 }
 
-// Defaults (4.4–4.6★, 25–500 ratings, target 10) choose 4.6★ / 500 here: more than ten cards rate ≥ 4.7★ with ≥ 500 ratings.
+// Defaults (at least 4.4★ and 25 ratings, target 10) choose 4.7★ / 650 here: the lowest stars and count among the ten best by
+// score. Six more cards clear both cutoffs, and RICH-H05 and RICH-S08 sit one step outside them.
 const RICH_CARDS: CardSpec[] = [
   pass('RICH-P01', 4.8, 12345),
   pass('RICH-P02', 4.8, 12345),
   pass('RICH-P03', 4.9, 30000),
   pass('RICH-P04', 4.7, 2400),
-  pass('RICH-P05', 4.6, 500),
-  pass('RICH-P06', 4.6, 1000),
+  pass('RICH-P05', 4.7, 1200),
+  pass('RICH-P06', 4.7, 1000),
   pass('RICH-P07', 4.7, 880),
   pass('RICH-P08', 4.9, 650),
   pass('RICH-P09', 5.0, 700),
   pass('RICH-P10', 4.8, 9100),
   pass('RICH-P11', 4.7, 5600, { legacy: true }),
-  pass('RICH-P12', 4.6, 18000),
+  pass('RICH-P12', 4.7, 18000),
   pass('RICH-P13', 4.9, 1500),
   pass('RICH-P14', 4.8, 760),
   pass('RICH-P15', 4.7, 3300),
-  pass('RICH-P16', 4.6, 2050),
-  hidden('RICH-H01', 4.9, 480, few(480)),
+  pass('RICH-P16', 4.7, 2050),
+  hidden('RICH-H01', 4.9, 180, few(180)),
   hidden('RICH-H02', 4.8, 120, few(120)),
   hidden('RICH-H03', 4.7, 60, few(60)),
   hidden('RICH-H04', 5.0, 30, few(30)),
-  hidden('RICH-H05', 4.6, 499, few(499)),
+  hidden('RICH-H05', 4.8, 649, few(649)),
   hidden('RICH-H06', 4.9, 250, few(250)),
   hidden('RICH-H07', 5.0, 3, few(3)),
   hidden('RICH-H08', 4.9, 8, few(8)),
   hidden('RICH-H09', 4.7, 20, few(20)),
   hidden('RICH-S01', 4.5, 9000, under(4.5)),
-  hidden('RICH-S02', 4.5, 600, under(4.5)),
+  hidden('RICH-S02', 4.5, 6000, under(4.5)),
   hidden('RICH-S03', 4.4, 20000, under(4.4)),
   hidden('RICH-S04', 4.3, 1500, under(4.3)),
   hidden('RICH-S05', 4.2, 700, under(4.2)),
   hidden('RICH-S06', 4.0, 3000, under(4.0)),
   hidden('RICH-S07', 3.8, 900, under(3.8)),
-  hidden('RICH-S08', 4.5, 500, under(4.5)),
+  hidden('RICH-S08', 4.6, 650, under(4.6)),
   hidden('RICH-S09', 4.5, 2500, under(4.5)),
   hidden('RICH-S10', 4.4, 800, under(4.4)),
   hidden('RICH-S11', 3.9, 5000, under(3.9)),
@@ -206,10 +207,10 @@ const rich: Fixture = {
   cardHeight: 120,
   cards: interleave(RICH_CARDS),
   widgets: RICH_WIDGETS,
-  thresholds: '≥4.6★ · 500+ ratings',
+  thresholds: '≥4.7★ · 650+ ratings',
 };
 
-// On its own this page would choose 4.5★ / 450; locked to page 1 it keeps 4.6★ / 500.
+// On its own this page would choose 4.5★ / 450; locked to page 1 it keeps 4.7★ / 650.
 const richPage2: Fixture = {
   ...rich,
   widgets: [],
@@ -223,7 +224,7 @@ const richPage2: Fixture = {
     rated('RICH2-07', 4.2, 50),
     rated('RICH2-08', 4.5, 450),
   ],
-  thresholds: '≥4.6★ · 500+ ratings',
+  thresholds: '≥4.7★ · 650+ ratings',
 };
 
 // Only THIN-1 passes 4.4★ / 25, so the fallback adds THIN-2 (step 2: ≥ 4.4★) and THIN-3 (step 3: best score).
@@ -246,7 +247,7 @@ const thin: Fixture = {
   shownOrder: ['THIN-1', 'THIN-3', 'THIN-2'],
 };
 
-// 16 unique rated cards cap k at 8. The eight 4.8–4.9★ cards then set 4.6★ / 500; an uncapped k of 10 would reach the 4.5★ cards.
+// 16 unique rated cards cap k at 8. The eight 4.8–4.9★ cards then set 4.8★ / 1,000; an uncapped k of 10 would reach the 4.5★ cards.
 // The unrated card comes first on the page but is shown last, so only reordering puts it there.
 const list: Fixture = {
   host: 'www.amazon.com',
@@ -258,10 +259,10 @@ const list: Fixture = {
     ...Array.from({ length: 16 }, (_, i) =>
       i % 2 === 0
         ? pass(`LIST-L${i / 2 + 1}`, i % 4 === 0 ? 4.9 : 4.8, 1000 + i * 137)
-        : hidden(`LIST-M${(i + 1) / 2}`, 4.5, 1100 + i * 211, under(4.5)),
+        : hidden(`LIST-M${(i + 1) / 2}`, 4.5, 1100 + i * 211, under(4.5, 4.8)),
     ),
   ],
-  thresholds: '≥4.6★ · 500+ ratings',
+  thresholds: '≥4.8★ · 1,000+ ratings',
 };
 
 const localized = (prefix: string, host: string, locale: Locale): Fixture => ({
@@ -270,16 +271,16 @@ const localized = (prefix: string, host: string, locale: Locale): Fixture => ({
   layout: 'grid',
   cardHeight: 120,
   cards: [
-    hidden(`${prefix}-1`, 4.3, 1652, under(4.3)),
+    hidden(`${prefix}-1`, 4.3, 1652, under(4.3, 4.6)),
     pass(`${prefix}-2`, 4.7, 15755),
     pass(`${prefix}-3`, 4.8, 3210),
     pass(`${prefix}-4`, 4.6, 980),
-    hidden(`${prefix}-5`, 4.9, 45, few(45)),
-    hidden(`${prefix}-6`, 4.5, 22000, under(4.5)),
-    hidden(`${prefix}-7`, 4.2, 300, `${under(4.2)} · ${few(300)}`),
+    hidden(`${prefix}-5`, 4.9, 15, few(15, 980)),
+    hidden(`${prefix}-6`, 4.5, 22000, under(4.5, 4.6)),
+    hidden(`${prefix}-7`, 4.2, 300, `${under(4.2, 4.6)} · ${few(300, 980)}`),
     pass(`${prefix}-8`, 4.7, 1200),
   ],
-  thresholds: '≥4.6★ · 500+ ratings',
+  thresholds: '≥4.6★ · 980+ ratings',
 });
 
 /** A deterministic mix for the performance scenario: no expected states, only realistic work. */
@@ -296,7 +297,8 @@ function perfCards(): CardSpec[] {
   });
 }
 
-// Tall cards keep most of the 36 passing cards out of the viewport until the test scrolls.
+// Tall cards keep most of the 36 passing cards out of the viewport until the test scrolls. They share three review pools, so
+// fewer than k pool entries meet the minimums and the cutoffs stay at 4.4★ / 25.
 const breakdown: Fixture = {
   host: 'www.amazon.com',
   locale: 'en',
@@ -305,11 +307,11 @@ const breakdown: Fixture = {
   cards: interleave(
     [
       ...Array.from({ length: 36 }, (_, i) =>
-        pass(`BD-P${String(i + 1).padStart(2, '0')}`, [4.7, 4.8, 4.9][i % 3]!, 1000 + i * 97, {
+        pass(`BD-P${String(i + 1).padStart(2, '0')}`, [4.7, 4.8, 4.9][i % 3]!, [1000, 2000, 3000][i % 3]!, {
           fiveStarPct: i % 6 === 5 ? 55 : 82,
         }),
       ),
-      ...Array.from({ length: 8 }, (_, i) => hidden(`BD-S${i + 1}`, 4.2, 2000 + i * 13, under(4.2))),
+      ...Array.from({ length: 8 }, (_, i) => hidden(`BD-S${i + 1}`, 4.2, 2000 + i * 13, under(4.2, 4.4))),
     ],
     5,
   ),

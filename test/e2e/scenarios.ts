@@ -113,15 +113,15 @@ const SORTED_BY_SCORE = [
   'RICH-A02',
   'RICH-P09',
   'RICH-P08',
+  'RICH-P12',
   'RICH-P11',
   'RICH-P15',
   'RICH-P14',
   'RICH-P04',
-  'RICH-P07',
-  'RICH-P12',
   'RICH-P16',
-  'RICH-P06',
   'RICH-P05',
+  'RICH-P06',
+  'RICH-P07',
   'RICH-U01',
   'RICH-U02',
   'RICH-U03',
@@ -238,7 +238,7 @@ export const SCENARIOS: Scenario[] = [
       await waitFor(page, 'page 2 to resume', () => document.querySelector('[data-sifter-state]') !== null);
       const page2 = (await readBar(page))!;
       assert.ok(
-        page2.lines.includes('≥4.6★ · 500+ ratings'),
+        page2.lines.includes('≥4.7★ · 650+ ratings'),
         'page 2 keeps page 1 thresholds (alone it would pick 4.5★ / 450)',
       );
 

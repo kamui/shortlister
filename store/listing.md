@@ -29,7 +29,7 @@ Sifter hides the weak and sponsored results on Amazon search pages, so the tried
 
 WHAT'S DIFFERENT
 
-• Thresholds that adapt to each search. A fixed rule such as "4.5 stars and 1,000 ratings" is too strict for a niche search and too loose for a popular one. Sifter chooses a star rating and a number of ratings for each search, within ranges you set: stricter when there are many strong results, more relaxed when there are few. They stay the same as you page through that search.
+• Thresholds that adapt to each search. A fixed rule such as "4.5 stars and 1,000 ratings" is too strict for a niche search and too loose for a popular one. On the first page of each search, Sifter ranks the results by stars and number of ratings together, then sets the cutoffs so up to your target number of the best ones pass. The cutoffs never drop below the minimums you set, and they stay the same as you page through that search.
 
 • A guaranteed minimum. If fewer than 3 results pass, Sifter adds the best of the rest and marks them "Best available". You choose the minimum. It holds whenever the page has that many rated results to pick from; hidden sponsored results don't count.
 
@@ -42,7 +42,7 @@ YOU STAY IN CONTROL
 • A bar above the results shows how many you're seeing and the thresholds in use.
 • "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
 • Pause Sifter for one search in one tab, or switch it off in the toolbar popup.
-• Set the rating ranges, the target and minimum number of results, whether unrated results show, and whether to sort by score. Changes apply right away.
+• Set the minimum star rating and number of ratings, the target and minimum number of results, whether unrated results show, and whether to sort by score. Changes apply right away.
 
 PRIVACY
 

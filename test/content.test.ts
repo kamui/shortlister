@@ -34,7 +34,7 @@ vi.mock('../entrypoints/content/status-bar', async (importOriginal) => {
 const rated = (asin: string, stars: number, ratings: number) =>
   card({ asin, ratingLabel: `${stars} out of 5 stars`, countLabel: `${ratings.toLocaleString('en-US')} ratings` });
 
-// Thresholds come out at 4.6★ / 500: A, B and C pass, G is unrated, and the rest are hidden.
+// Thresholds come out at 4.6★ / 800: A, B and C pass, G is unrated, and the rest are hidden.
 const PAGE_ONE = searchPage(
   rated('A', 4.8, 5000),
   rated('B', 4.7, 3000),
@@ -145,9 +145,9 @@ describe('first apply', () => {
     barButton('Show hidden').click();
     expect(reasons()).toEqual({
       D: '4.2★, under 4.6★',
-      E: '10 ratings, under 500',
+      E: '10 ratings, under 800',
       F: 'Sponsored',
-      H: '4.5★, under 4.6★',
+      H: '4.5★, under 4.6★ · 600 ratings, under 800',
     });
     barButton('Hide again').click();
     expect(reasons()).toEqual({});
@@ -417,8 +417,8 @@ describe('pause and locked thresholds across pages', () => {
     await load('/s?k=cable', PAGE_ONE);
     expect(lockArg()).toBeUndefined();
     await load('/s?page=2&k=cable&qid=1&ref=sr_pg_2', PAGE_TWO);
-    expect(lockArg()).toEqual({ stars: 4.6, ratings: 500 });
-    expect(barLines()).toContain('≥4.6★ · 500+ ratings');
+    expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
+    expect(barLines()).toContain('≥4.6★ · 800+ ratings');
   });
 
   test('a different query is unpaused and unlocked', async () => {
@@ -430,8 +430,8 @@ describe('pause and locked thresholds across pages', () => {
   });
 
   test.each([
-    { stars: { min: 4, max: 4.6 } },
-    { ratings: { min: 25, max: 400 } },
+    { minStars: 4 },
+    { minRatings: 30 },
     { targetResults: 4 },
     { hideSponsored: false },
   ])('changing %o discards the lock', async (change) => {
@@ -474,7 +474,7 @@ describe('pause and locked thresholds across pages', () => {
   test.each(SAME_QUERY)('page 2 keeps the lock across %s', async (_, one, two) => {
     await load(one, PAGE_ONE);
     await load(two, PAGE_TWO);
-    expect(lockArg()).toEqual({ stars: 4.6, ratings: 500 });
+    expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
   });
 });
 
@@ -664,7 +664,7 @@ describe('breakdowns', () => {
     await load('/s?k=cable', PAGE_ONE);
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
 
-    await saveSettings({ ...FIVE_STAR, stars: { min: 4.8, max: 4.8 } });
+    await saveSettings({ ...FIVE_STAR, minStars: 4.8 });
     await flush();
 
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A']);

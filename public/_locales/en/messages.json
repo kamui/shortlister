@@ -21,11 +21,11 @@
     "message": "Grant access to Amazon"
   },
   "popup_thresholds": {
-    "message": "Cutoffs"
+    "message": "Minimums"
   },
-  "popup_cutoffs": {
-    "message": "At least $1, aims for $2",
-    "description": "A slider readout: $1 is the lowest cutoff Sifter relaxes to, $2 is the cutoff it starts at."
+  "popup_at_least": {
+    "message": "At least $1",
+    "description": "A slider readout: $1 is the minimum star rating or number of ratings."
   },
   "popup_stars": {
     "message": "Star rating"
@@ -41,9 +41,6 @@
   "popup_stars_min": {
     "message": "Stars: at least"
   },
-  "popup_stars_max": {
-    "message": "Stars: aim for"
-  },
   "popup_ratings": {
     "message": "Number of ratings"
   },
@@ -54,11 +51,8 @@
   "popup_ratings_min": {
     "message": "Ratings: at least"
   },
-  "popup_ratings_max": {
-    "message": "Ratings: aim for"
-  },
   "popup_thresholds_help": {
-    "message": "For each search, Sifter starts at \"Aim for\" and relaxes toward \"At least\" until about the target number of results pass."
+    "message": "Sifter hides results below either minimum, except ones it adds back as \"Best available\". Each search can get higher cutoffs, picked from its best results."
   },
   "popup_results": {
     "message": "Results"
@@ -70,7 +64,7 @@
     "message": "Minimum results"
   },
   "popup_targetResults_help": {
-    "message": "Sifter sets each search's cutoffs so about this many results pass. It never aims for more than half the rated results on a page."
+    "message": "Sifter sets each search's cutoffs on its first page so up to this many top results pass, weighing stars and ratings together. A few more may pass too."
   },
   "popup_minResults_help": {
     "message": "If fewer results than this pass, Sifter adds back the best of the hidden ones and marks them \"Best available\". Set it to 0 to never add any back."

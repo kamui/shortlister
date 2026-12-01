@@ -4,8 +4,8 @@ import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
 import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
-import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
-import { NumberField, RangeSlider, Switch, TYPING_DEBOUNCE_MS } from './controls';
+import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Settings } from '../../lib/settings-model';
+import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
 /** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
 export const WRITE_INTERVAL_MS = 1000;
@@ -182,11 +182,6 @@ function createHostAccess() {
   return { granted, request };
 }
 
-/** Moving one end past the other drags the other along, so the end the user moved keeps its value. */
-function pushBound(range: Range, end: keyof Range, value: number): Range {
-  return end === 'min' ? { min: value, max: Math.max(range.max, value) } : { min: Math.min(range.min, value), max: value };
-}
-
 const SLOT = '\uE000';
 
 /** A switch that gates a percentage; the message decides where the field and the % sign sit in the sentence. */
@@ -284,8 +279,6 @@ export function App() {
     apply(checked);
     commit();
   };
-  const editRange = (key: 'stars' | 'ratings') => (end: keyof Range, value: number, done: boolean) =>
-    edit((next) => setSettings(key, pushBound(settings[key], end, next)))(value, done);
 
   return (
     <>
@@ -320,27 +313,23 @@ export function App() {
         </div>
         <Help id="thresholds" explainers={explainers} />
         <div class="card">
-          <RangeSlider
+          <Slider
             label={t('popup_stars')}
-            endLabels={{ min: t('popup_stars_min'), max: t('popup_stars_max') }}
-            readout={t('popup_cutoffs', stars(settings.stars.min), stars(settings.stars.max))}
-            range={settings.stars}
+            handleLabel={t('popup_stars_min')}
+            readout={t('popup_at_least', stars(settings.minStars))}
+            value={settings.minStars}
             ladder={STARS_LADDER}
             valueText={(value) => t('popup_stars_valuetext', starFormat.format(value))}
-            onValue={editRange('stars')}
+            onValue={edit((value) => setSettings('minStars', value))}
           />
-          <RangeSlider
+          <Slider
             label={t('popup_ratings')}
-            endLabels={{ min: t('popup_ratings_min'), max: t('popup_ratings_max') }}
-            readout={t(
-              'popup_cutoffs',
-              countFormat.format(settings.ratings.min),
-              countFormat.format(settings.ratings.max),
-            )}
-            range={settings.ratings}
+            handleLabel={t('popup_ratings_min')}
+            readout={t('popup_at_least', countFormat.format(settings.minRatings))}
+            value={settings.minRatings}
             ladder={RATINGS_LADDER}
             valueText={(value) => t('popup_ratings_valuetext', countFormat.format(value))}
-            onValue={editRange('ratings')}
+            onValue={edit((value) => setSettings('minRatings', value))}
           />
         </div>
 

@@ -8,7 +8,7 @@ This policy covers Shortlister - Amazon Search, Cut to the Best, a browser exten
 
 ## What Shortlister reads
 
-On the search results pages of the [Amazon stores it supports](https://github.com/kamui/sifter/blob/main/lib/amazon-domains.ts), Shortlister reads:
+On the search results pages of the [Amazon stores it supports](https://github.com/kamui/shortlister/blob/main/lib/amazon-domains.ts), Shortlister reads:
 
 - the page address, to recognise a search page and to tell one search from another;
 - for each result, its product ID (ASIN), star rating, number of ratings, whether it's sponsored, and the address of Amazon's rating popup;
@@ -55,6 +55,6 @@ Shortlister's use of information complies with the [Chrome Web Store User Data P
 
 ## Changes and contact
 
-Changes to this policy are made in this file, and its [history](https://github.com/kamui/sifter/commits/main/PRIVACY.md) is public. Questions go to [GitHub issues](https://github.com/kamui/sifter/issues).
+Changes to this policy are made in this file, and its [history](https://github.com/kamui/shortlister/commits/main/PRIVACY.md) is public. Questions go to [GitHub issues](https://github.com/kamui/shortlister/issues).
 
 Shortlister is not affiliated with or endorsed by Amazon.

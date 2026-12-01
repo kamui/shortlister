@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "sifter",
+      "name": "shortlister",
       "dependencies": {
         "solid-js": "^1.9.20",
       },

@@ -57,7 +57,7 @@ WHERE IT WORKS
 • Pages in any language. Shortlister's own text is in English.
 • Desktop Chrome, Edge and Firefox 140 or later.
 
-Free and open source (MIT) by Jack Chu, with no ads and no affiliate links: https://github.com/kamui/sifter
+Free and open source (MIT) by Jack Chu, with no ads and no affiliate links: https://github.com/kamui/shortlister
 
 Shortlister is not affiliated with or endorsed by Amazon.
 ```
@@ -95,7 +95,7 @@ What the code does, behind every answer below:
 
 Shortlister sends nothing to its developer, and has no analytics, ads or servers.
 
-**Privacy policy URL:** `https://github.com/kamui/sifter/blob/main/PRIVACY.md`
+**Privacy policy URL:** `https://github.com/kamui/shortlister/blob/main/PRIVACY.md`
 
 ### Chrome Web Store
 
@@ -132,7 +132,7 @@ Why Shortlister requests Amazon's rating popup: search results show only the ave
 - after a 429, a 503 or a captcha page, checks stop for 30 minutes.
 The response is parsed with DOMParser to read two numbers. It is not inserted into the page, and nothing in it runs.
 
-There is no background script, no remote code, no analytics and no server of our own. Source: https://github.com/kamui/sifter
+There is no background script, no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
 ```
 
 AMO also gets:
@@ -166,8 +166,8 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 | Category | Shopping |
 | Language | English |
 | Price | Free |
-| Website | `https://github.com/kamui/sifter` |
-| Support | `https://github.com/kamui/sifter/issues` |
+| Website | `https://github.com/kamui/shortlister` |
+| Support | `https://github.com/kamui/shortlister/issues` |
 | License (AMO) | MIT |
 | Platforms (AMO) | Firefox for desktop only. Leave Firefox for Android unchecked. |
 | Icon | `public/icon/128.png` ([Chrome](https://developer.chrome.com/docs/webstore/images) requires 128×128; [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) accepts it and recommends 300×300) |

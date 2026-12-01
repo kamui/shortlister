@@ -1,6 +1,6 @@
 {
-  "name": "sifter",
-  "description": "Smarter Amazon product filtering",
+  "name": "shortlister",
+  "description": "Amazon search, cut to the best",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -11,7 +11,7 @@
     "build": "bun run build:chrome && bun run build:firefox",
     "build:chrome": "wxt build -b chrome",
     "build:firefox": "wxt build -b firefox",
-    "build:e2e": "SIFTER_E2E=1 wxt build",
+    "build:e2e": "SHORTLISTER_E2E=1 wxt build",
     "zip": "bun run zip:chrome && bun run zip:firefox",
     "zip:chrome": "wxt zip -b chrome",
     "zip:firefox": "wxt zip -b firefox",

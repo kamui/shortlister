@@ -149,7 +149,7 @@ async function sleepUntil(time: number) {
   if (wait > 0) await Bun.sleep(wait);
 }
 
-type Api = { sifterCanary: ProbeApi };
+type Api = { shortlisterCanary: ProbeApi };
 
 async function attempt(
   name: BrowserName,
@@ -231,7 +231,7 @@ async function settle(page: Page, first: number | null): Promise<Pick<Attempt, '
       const kind =
         isBlockStatus(status)
           ? 'blocked'
-          : await page.evaluate(() => (globalThis as unknown as Api).sifterCanary.classify()).catch(() => null);
+          : await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.classify()).catch(() => null);
       if (kind === 'results' || kind === 'blocked' || Date.now() > deadline) return { status, kind: kind ?? 'other' };
       await Bun.sleep(500);
     }
@@ -243,7 +243,7 @@ async function settle(page: Page, first: number | null): Promise<Pick<Attempt, '
 async function checkResults(page: Page, status: number | null, stem: string): Promise<Attempt> {
   const checks: Check[] = [{ name: 'page', ok: true, detail: `HTTP ${status}` }];
   const warnings: string[] = [];
-  const bar = await page.waitForSelector('sifter-status-bar', { timeout: WAIT_MS }).then(
+  const bar = await page.waitForSelector('shortlister-status-bar', { timeout: WAIT_MS }).then(
     () => true,
     () => false,
   );
@@ -251,7 +251,7 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
     .waitForFunction(
       () => {
         const cards = document.querySelectorAll('.s-main-slot > [data-component-type="s-search-result"]');
-        return cards.length > 0 && [...cards].every((card) => card.hasAttribute('data-sifter-state'));
+        return cards.length > 0 && [...cards].every((card) => card.hasAttribute('data-shortlister-state'));
       },
       { timeout: bar ? WAIT_MS : 1, polling: 100 },
     )
@@ -259,8 +259,8 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
       () => true,
       () => false,
     );
-  const parsed = await page.evaluate(() => (globalThis as unknown as Api).sifterCanary.parse());
-  const sifted = await page.evaluate(() => (globalThis as unknown as Api).sifterCanary.sifted());
+  const parsed = await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.parse());
+  const sifted = await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.sifted());
   await screenshot(page, stem);
   if (parsed.unparsed.length > 0) {
     writeFileSync(join(out, 'cards', `${stem}.html`), `${parsed.unparsed.join('\n\n<!-- next card -->\n\n')}\n`);
@@ -289,7 +289,7 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
   const breakdowns = [];
   for (const [index, sample] of parsed.samples.entries()) {
     if (index > 0) await Bun.sleep(POPOVER_SPACING_MS);
-    breakdowns.push(await page.evaluate((u) => (globalThis as unknown as Api).sifterCanary.breakdown(u), sample));
+    breakdowns.push(await page.evaluate((u) => (globalThis as unknown as Api).shortlisterCanary.breakdown(u), sample));
   }
   if (breakdowns.some((b) => b.blocked)) {
     const codes = breakdowns.map((b) => b.status).join(', ');
@@ -327,13 +327,13 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
 async function checkPause(page: Page): Promise<Check> {
   try {
     await clickBarButton(page, 'pause');
-    await page.waitForFunction(() => document.querySelector('[data-sifter-state]') === null, {
+    await page.waitForFunction(() => document.querySelector('[data-shortlister-state]') === null, {
       timeout: WAIT_MS,
       polling: 50,
     });
-    const restored = await page.evaluate(() => (globalThis as unknown as Api).sifterCanary.restored());
+    const restored = await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.restored());
     const problems = [
-      restored.sifterAttributes > 0 ? `${restored.sifterAttributes} elements keep data-sifter-*` : '',
+      restored.shortlisterAttributes > 0 ? `${restored.shortlisterAttributes} elements keep data-shortlister-*` : '',
       restored.inlineOrders > 0 ? `${restored.inlineOrders} inline orders` : '',
       restored.outOfOrder > 0 ? `${restored.outOfOrder} cards out of page order` : '',
     ].filter(Boolean);

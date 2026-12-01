@@ -832,7 +832,7 @@ test('the access banner stays hidden while access is being checked', async () =>
 });
 
 test.each([
-  ['Minimums', 'Sifter hides results below either minimum'],
+  ['Minimums', 'Shortlister hides results below either minimum'],
   ['Shortlist', 'Later pages keep those cutoffs'],
   ['Minimum results', 'If fewer results than this pass'],
   ['Sort by score', 'Orders results by score'],
@@ -857,7 +857,7 @@ test('the Shortlist explanation says how the size sets the cutoffs and what turn
   await renderPopup();
 
   expect(explanation('Shortlist').textContent).toBe(
-    "On a search's first page, Sifter raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums.",
+    "On a search's first page, Shortlister raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums.",
   );
   expect(explanation('Minimums').textContent).toContain("Shortlist can set higher cutoffs from a search's best results.");
 });

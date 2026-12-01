@@ -22,12 +22,12 @@ export function queryKey({ pathname, search }: { pathname: string; search: strin
   return `${pathname.replace(/^\/-\/[^/]+(?=\/)/, '')}?${new URLSearchParams(params)}`;
 }
 
-const pausedKey = (query: string) => `sifter:paused:${query}`;
-const lockKey = (query: string) => `sifter:thresholds:${query}`;
+const pausedKey = (query: string) => `shortlister:paused:${query}`;
+const lockKey = (query: string) => `shortlister:thresholds:${query}`;
 const settingsKey = (s: Settings) =>
   JSON.stringify([s.minStars, s.minRatings, s.shortlist.enabled, s.shortlist.size, s.hideSponsored]);
 
-// sessionStorage throws when the browser blocks site data; Sifter then behaves as unpaused and unlocked.
+// sessionStorage throws when the browser blocks site data; Shortlister then behaves as unpaused and unlocked.
 function attempt<T>(read: () => T, fallback: T): T {
   try {
     return read();

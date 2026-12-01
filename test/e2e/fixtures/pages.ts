@@ -14,7 +14,7 @@ interface CardSpec {
   asin: string;
   stars?: number;
   ratings?: number;
-  /** A rating with no count, which Sifter can't read. */
+  /** A rating with no count, which Shortlister can't read. */
   noCount?: boolean;
   sponsored?: 'AdHolder' | 'label' | 'info-icon' | 'sspa-link';
   legacy?: boolean;
@@ -105,7 +105,7 @@ export function renderFixture(fixture: Fixture, query: string): string {
 <html lang="${lang}" dir="${dir}">
 <head>
 <meta charset="utf-8">
-${fixture.throwFlag ? '<meta name="sifter:e2e-throw">' : ''}
+${fixture.throwFlag ? '<meta name="shortlister:e2e-throw">' : ''}
 <title>Amazon fixture : ${escapeHtml(query)}</title>
 <style>
   body { margin: 0; font: 14px/1.4 sans-serif; }

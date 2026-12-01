@@ -29,7 +29,7 @@ jobs:
         # grep exits 1 for no match and 2 for an error, so only 1 passes.
         run: |
           status=0
-          grep -rqE 'sifter:e2e|__SIFTER_E2E__' .output || status=$?
+          grep -rqE 'shortlister:e2e|__SHORTLISTER_E2E__' .output || status=$?
           test "$status" -eq 1
       - run: bun run lint:firefox
       - run: bun run zip
@@ -66,8 +66,8 @@ jobs:
       - run: bun run test:e2e --browser ${{ matrix.browser }}
         timeout-minutes: 8
         env:
-          # Shared runners run Sifter about 1.7x slower than a developer machine; see MEDIAN_BUDGET_SCALE in test/e2e/scenarios.ts.
-          SIFTER_PERF_BUDGET_SCALE: '2'
+          # Shared runners run Shortlister about 1.7x slower than a developer machine; see MEDIAN_BUDGET_SCALE in test/e2e/scenarios.ts.
+          SHORTLISTER_PERF_BUDGET_SCALE: '2'
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

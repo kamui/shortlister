@@ -21,7 +21,7 @@ const only = values.only?.split(',').map(Number);
 
 const extensionDir = join(OUT, 'output', name === 'firefox' ? 'firefox-mv3' : 'chrome-mv3');
 const contentScript = join(extensionDir, 'content-scripts', 'content.js');
-if (!existsSync(contentScript) || !readFileSync(contentScript, 'utf8').includes('sifter:e2e-set')) {
+if (!existsSync(contentScript) || !readFileSync(contentScript, 'utf8').includes('shortlister:e2e-set')) {
   console.error(
     `No e2e build in ${extensionDir}. Run \`bun run build:e2e${name === 'firefox' ? ' -b firefox' : ''}\` first.`,
   );
@@ -178,7 +178,7 @@ if (perf) {
     `| parse + sift + apply, max | ${d.runMaxMs} ms | |`,
     `| first apply after DOMContentLoaded, median | ${d.firstApplyMedianMs} ms | |`,
     `| first apply after DOMContentLoaded, max | ${d.firstApplyMaxMs} ms | ≤ 100 ms |`,
-    `| long tasks attributable to Sifter | ${(d.sifterLongTasks as number[]).length} | 0 over 50 ms |`,
+    `| long tasks attributable to Shortlister | ${(d.shortlisterLongTasks as number[]).length} | 0 over 50 ms |`,
     '',
   );
 }

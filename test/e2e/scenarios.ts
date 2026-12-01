@@ -42,7 +42,7 @@ const urlOf = (fixture: Fixture, query: string, params = '') => searchUrl(fixtur
 async function assertSifted(page: Page, fixture: Fixture): Promise<void> {
   const cards = await readCards(page);
   assert.equal(cards.length, fixture.cards.length, 'card count');
-  for (const card of cards) assert.notEqual(card.state, null, `${card.asin} has no data-sifter-state`);
+  for (const card of cards) assert.notEqual(card.state, null, `${card.asin} has no data-shortlister-state`);
   const states = Object.fromEntries(cards.map((card) => [card.asin, card.state]));
   const expected = Object.fromEntries(fixture.cards.filter((c) => c.expect).map((c) => [c.asin, c.expect]));
   assert.deepEqual(
@@ -58,7 +58,7 @@ async function assertSifted(page: Page, fixture: Fixture): Promise<void> {
 
 async function reveal(page: Page): Promise<void> {
   await clickBarButton(page, 'reveal');
-  await waitFor(page, 'reveal mode', () => document.documentElement.hasAttribute('data-sifter-reveal'));
+  await waitFor(page, 'reveal mode', () => document.documentElement.hasAttribute('data-shortlister-reveal'));
 }
 
 async function assertReasons(page: Page, fixture: Fixture): Promise<void> {
@@ -76,7 +76,7 @@ async function assertReasons(page: Page, fixture: Fixture): Promise<void> {
 /** Breakdowns resolve card by card, so the page settles once no pending card is inside the observer's 300px margin. */
 async function settleBreakdowns(page: Page): Promise<void> {
   await waitFor(page, 'breakdowns near the viewport to resolve', () =>
-    [...document.querySelectorAll('[data-sifter-state="pending"]')].every((card) => {
+    [...document.querySelectorAll('[data-shortlister-state="pending"]')].every((card) => {
       const rect = card.getBoundingClientRect();
       return rect.top >= innerHeight + 300 || rect.bottom <= -300;
     }),
@@ -222,11 +222,11 @@ export const SCENARIOS: Scenario[] = [
 
       await clickBarButton(page, 'pause');
       await waitFor(page, 'the paused bar', () => {
-        const root = document.querySelector('sifter-status-bar')?.shadowRoot;
+        const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
         return root?.querySelector('[role="status"]')?.textContent === 'Paused for this search';
       });
       const restored = await pageMatchesOriginal(page);
-      assert.deepEqual(restored, { slot: true, inlineOrders: 0, sifterAttributes: [] }, 'pause restores the page');
+      assert.deepEqual(restored, { slot: true, inlineOrders: 0, shortlisterAttributes: [] }, 'pause restores the page');
 
       await openSearch(page, urlOf(FIXTURES.richPage2, 'rich', '&page=2&qid=1764460000&ref=sr_pg_2'));
       assert.equal((await readBar(page))!.summary, 'Paused for this search', 'page 2 stays paused');
@@ -235,7 +235,7 @@ export const SCENARIOS: Scenario[] = [
         'page 2 is untouched while paused',
       );
       await clickBarButton(page, 'pause');
-      await waitFor(page, 'page 2 to resume', () => document.querySelector('[data-sifter-state]') !== null);
+      await waitFor(page, 'page 2 to resume', () => document.querySelector('[data-shortlister-state]') !== null);
       const page2 = (await readBar(page))!;
       assert.ok(
         page2.lines.includes('≥4.7★ · 650+ ratings'),
@@ -255,7 +255,7 @@ export const SCENARIOS: Scenario[] = [
       const { page } = session;
       const fixture = FIXTURES.rich;
       await openSearch(page, urlOf(fixture, 'rich'));
-      await page.evaluate(() => Object.assign(window, { sifterE2eDocument: true }));
+      await page.evaluate(() => Object.assign(window, { shortlisterE2eDocument: true }));
       const via = await changeSettingInPopup(
         session,
         browser,
@@ -265,10 +265,10 @@ export const SCENARIOS: Scenario[] = [
       );
       await waitFor(page, 'sponsored cards to be shown', () =>
         [...document.querySelectorAll('.AdHolder[data-component-type="s-search-result"]')].every(
-          (card) => card.getAttribute('data-sifter-state') === 'pass',
+          (card) => card.getAttribute('data-shortlister-state') === 'pass',
         ),
       );
-      assert.equal(await page.evaluate(() => 'sifterE2eDocument' in window), true, 'no reload');
+      assert.equal(await page.evaluate(() => 'shortlisterE2eDocument' in window), true, 'no reload');
       const cards = await readCards(page);
       for (const asin of ['RICH-A01', 'RICH-A02', 'RICH-A03', 'RICH-A04']) {
         assert.equal(cards.find((c) => c.asin === asin)?.state, 'pass', asin);
@@ -289,12 +289,12 @@ export const SCENARIOS: Scenario[] = [
         page,
       );
       await waitFor(page, 'the cards to be reordered', () => {
-        const first = [...document.querySelectorAll<HTMLElement>('[data-sifter-state="pass"]')].sort(
+        const first = [...document.querySelectorAll<HTMLElement>('[data-shortlister-state="pass"]')].sort(
           (a, b) => Number(a.style.order) - Number(b.style.order),
         )[0];
         return first !== undefined && first.dataset.asin !== 'RICH-P01';
       });
-      assert.equal(await page.evaluate(() => 'sifterE2eDocument' in window), true, 'no reload');
+      assert.equal(await page.evaluate(() => 'shortlisterE2eDocument' in window), true, 'no reload');
       assert.deepEqual(visualOrder(await readCards(page)), SORTED_BY_SCORE, 'visual order sorted by score');
       Object.assign(details, { via, sortVia, bar });
     },
@@ -331,7 +331,7 @@ export const SCENARIOS: Scenario[] = [
 
       for (;;) {
         const scrolled = await page.evaluate(() => {
-          const card = document.querySelector('[data-sifter-state="pending"]');
+          const card = document.querySelector('[data-shortlister-state="pending"]');
           card?.scrollIntoView({ block: 'center' });
           return card !== null;
         });
@@ -363,7 +363,9 @@ export const SCENARIOS: Scenario[] = [
       await presetSettings(fresh.page, { fiveStar: { enabled: true, minPct: 70 } });
       await openSearch(fresh.page, urlOf(fixture, 'breakdown'));
       await waitFor(fresh.page, 'the rate-limited notice', () => {
-        const warning = document.querySelector('sifter-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.warning');
+        const warning = document
+          .querySelector('shortlister-status-bar')
+          ?.shadowRoot?.querySelector<HTMLElement>('.warning');
         return warning !== null && warning !== undefined && !warning.hidden;
       });
       const limited = server.popovers.length;
@@ -379,8 +381,8 @@ export const SCENARIOS: Scenario[] = [
       const { page } = session;
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
       const via = await changeSettingInPopup(session, browser, 'Filter Amazon searches', { enabled: false }, page);
-      await waitFor(page, 'the bar to go', () => document.querySelector('sifter-status-bar') === null);
-      assert.deepEqual(await pageMatchesOriginal(page), { slot: true, inlineOrders: 0, sifterAttributes: [] });
+      await waitFor(page, 'the bar to go', () => document.querySelector('shortlister-status-bar') === null);
+      assert.deepEqual(await pageMatchesOriginal(page), { slot: true, inlineOrders: 0, shortlisterAttributes: [] });
       Object.assign(details, { via });
     },
   },
@@ -390,9 +392,9 @@ export const SCENARIOS: Scenario[] = [
     async run({ session: { page }, details }) {
       await page.evaluateOnNewDocument(() => {
         const log: Record<string, unknown> = {};
-        Object.assign(window, { sifterE2eFlash: log });
+        Object.assign(window, { shortlisterE2eFlash: log });
         // Preload scripts run before the parser creates <html>, so look it up each time.
-        const loading = () => document.documentElement.hasAttribute('data-sifter-loading');
+        const loading = () => document.documentElement.hasAttribute('data-shortlister-loading');
         const firstCard = () => document.querySelector('[data-component-type="s-search-result"]');
         new MutationObserver((_, observer) => {
           const card = firstCard();
@@ -405,19 +407,21 @@ export const SCENARIOS: Scenario[] = [
           const cards = [...document.querySelectorAll('[data-component-type="s-search-result"]')];
           log.cleared = {
             at: performance.now(),
-            allSifted: cards.length > 0 && cards.every((c) => c.hasAttribute('data-sifter-state')),
+            allSifted: cards.length > 0 && cards.every((c) => c.hasAttribute('data-shortlister-state')),
           };
-        }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-sifter-loading'] });
+        }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-shortlister-loading'] });
         document.addEventListener('DOMContentLoaded', () => {
           const card = firstCard();
           log.domContentLoaded = { loading: loading(), visibility: card && getComputedStyle(card).visibility };
         });
       });
       const read = () =>
-        page.evaluate(() => (window as unknown as { sifterE2eFlash: Record<string, unknown> }).sifterE2eFlash);
+        page.evaluate(
+          () => (window as unknown as { shortlisterE2eFlash: Record<string, unknown> }).shortlisterE2eFlash,
+        );
 
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
-      await waitFor(page, 'the first apply', () => !document.documentElement.hasAttribute('data-sifter-loading'));
+      await waitFor(page, 'the first apply', () => !document.documentElement.hasAttribute('data-shortlister-loading'));
       const normal = await read();
       assert.deepEqual(normal.firstCard, { loading: true, visibility: 'hidden' }, 'cards are hidden as they parse');
       assert.equal(
@@ -427,7 +431,7 @@ export const SCENARIOS: Scenario[] = [
       );
 
       await page.goto(urlOf(FIXTURES.throw, 'throw'), { waitUntil: 'load' });
-      await waitFor(page, 'the failsafe', () => !document.documentElement.hasAttribute('data-sifter-loading'));
+      await waitFor(page, 'the failsafe', () => !document.documentElement.hasAttribute('data-shortlister-loading'));
       const failsafe = await read();
       assert.deepEqual(failsafe.firstCard, { loading: true, visibility: 'hidden' }, 'content script ran');
       assert.deepEqual(
@@ -443,7 +447,7 @@ export const SCENARIOS: Scenario[] = [
         cards.every((card) => card.visibility === 'visible'),
         'cards are visible after the failsafe',
       );
-      assert.equal(await page.$('sifter-status-bar'), null);
+      assert.equal(await page.$('shortlister-status-bar'), null);
       Object.assign(details, { failsafeMs: Math.round(cleared.at) });
     },
   },
@@ -454,7 +458,7 @@ export const SCENARIOS: Scenario[] = [
     async run({ session: { page }, details }) {
       await page.evaluateOnNewDocument(() => {
         const longTasks: { start: number; duration: number }[] = [];
-        Object.assign(window, { sifterE2eLongTasks: longTasks });
+        Object.assign(window, { shortlisterE2eLongTasks: longTasks });
         new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) longTasks.push({ start: entry.startTime, duration: entry.duration });
         }).observe({ type: 'longtask', buffered: true });
@@ -465,24 +469,24 @@ export const SCENARIOS: Scenario[] = [
         await waitFor(
           page,
           'the first-apply measure',
-          () => performance.getEntriesByName('sifter:first-apply').length > 0,
+          () => performance.getEntriesByName('shortlister:first-apply').length > 0,
         );
         loads.push(
           await page.evaluate(async () => {
             // Long-task entries arrive in a later task, so let the queue drain before reading them.
             await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 1000 }));
-            const runs = performance.getEntriesByName('sifter:run');
-            const longTasks = (window as unknown as { sifterE2eLongTasks: { start: number; duration: number }[] })
-              .sifterE2eLongTasks;
-            const overlapsSifter = (task: { start: number; duration: number }) =>
+            const runs = performance.getEntriesByName('shortlister:run');
+            const longTasks = (window as unknown as { shortlisterE2eLongTasks: { start: number; duration: number }[] })
+              .shortlisterE2eLongTasks;
+            const overlapsShortlister = (task: { start: number; duration: number }) =>
               runs.some(
                 (run) => task.start < run.startTime + run.duration && run.startTime < task.start + task.duration,
               );
             return {
               run: runs[0]!.duration,
-              firstApply: performance.getEntriesByName('sifter:first-apply')[0]!.duration,
+              firstApply: performance.getEntriesByName('shortlister:first-apply')[0]!.duration,
               longTasks: [
-                ...longTasks.filter(overlapsSifter).map((task) => task.duration),
+                ...longTasks.filter(overlapsShortlister).map((task) => task.duration),
                 ...runs.map((run) => run.duration).filter((d) => d > 50),
               ],
             };
@@ -500,7 +504,7 @@ export const SCENARIOS: Scenario[] = [
         runMaxMs: round(Math.max(...runs)),
         firstApplyMedianMs: round(median(firstApplies)),
         firstApplyMaxMs: round(Math.max(...firstApplies)),
-        sifterLongTasks: loads.flatMap((load) => load.longTasks).map(round),
+        shortlisterLongTasks: loads.flatMap((load) => load.longTasks).map(round),
         runMedianBudgetScale: MEDIAN_BUDGET_SCALE,
       };
       Object.assign(details, stats);
@@ -514,7 +518,7 @@ export const SCENARIOS: Scenario[] = [
         stats.firstApplyMaxMs <= 100,
         `first apply ${stats.firstApplyMaxMs} ms after DOMContentLoaded > 100 ms`,
       );
-      assert.deepEqual(stats.sifterLongTasks, [], 'long tasks attributable to Sifter');
+      assert.deepEqual(stats.shortlisterLongTasks, [], 'long tasks attributable to Shortlister');
     },
   },
 ];
@@ -533,6 +537,6 @@ export const MEDIAN_WARN_MS = 7;
  * #1's 5 ms median run budget holds on a developer machine (about 3 ms), but shared CI runners measure about 1.7× slower
  * and land near 5 ms. ci.yml sets this to 2 for the median only; the p95, first-apply and long-task limits never scale.
  */
-const MEDIAN_BUDGET_SCALE = Number(process.env.SIFTER_PERF_BUDGET_SCALE ?? '1');
+const MEDIAN_BUDGET_SCALE = Number(process.env.SHORTLISTER_PERF_BUDGET_SCALE ?? '1');
 
 const round = (ms: number) => Math.round(ms * 100) / 100;

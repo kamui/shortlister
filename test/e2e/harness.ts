@@ -87,7 +87,7 @@ export async function launch(
     };
   } else {
     // Chrome takes Accept-Language from the profile, not from --lang.
-    profile = mkdtempSync(join(tmpdir(), 'sifter-profile-'));
+    profile = mkdtempSync(join(tmpdir(), 'shortlister-profile-'));
     mkdirSync(join(profile, 'Default'));
     writeFileSync(
       join(profile, 'Default', 'Preferences'),
@@ -136,15 +136,15 @@ export const searchUrl = (host: string, query: string, params = '') =>
 export async function openSearch(page: Page, url: string): Promise<void> {
   await page.goto(url, { waitUntil: 'load' });
   try {
-    await page.waitForSelector('sifter-status-bar', { timeout: WAIT_MS });
+    await page.waitForSelector('shortlister-status-bar', { timeout: WAIT_MS });
   } catch {
     const state = await page
       .evaluate(() => ({
         url: location.href,
         readyState: document.readyState,
-        loading: document.documentElement.hasAttribute('data-sifter-loading'),
+        loading: document.documentElement.hasAttribute('data-shortlister-loading'),
         cards: document.querySelectorAll('[data-component-type="s-search-result"]').length,
-        sifted: document.querySelectorAll('[data-sifter-state]').length,
+        sifted: document.querySelectorAll('[data-shortlister-state]').length,
       }))
       .catch((error: unknown) => String(error));
     throw new Error(`content script did not run on ${url}: ${JSON.stringify(state)}`);
@@ -166,18 +166,18 @@ export async function setSettings(page: Page, changes: Partial<Settings>): Promi
     (detail, timeout) =>
       new Promise<void>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(new Error('the settings bridge did not answer; is this a SIFTER_E2E=1 build?')),
+          () => reject(new Error('the settings bridge did not answer; is this a SHORTLISTER_E2E=1 build?')),
           timeout,
         );
         document.addEventListener(
-          'sifter:e2e-done',
+          'shortlister:e2e-done',
           () => {
             clearTimeout(timer);
             resolve();
           },
           { once: true },
         );
-        document.dispatchEvent(new CustomEvent('sifter:e2e-set', { detail }));
+        document.dispatchEvent(new CustomEvent('shortlister:e2e-set', { detail }));
       }),
     json,
     WAIT_MS,
@@ -219,7 +219,9 @@ export async function changeSettingInPopup(
 
 export async function clickBarButton(page: Page, which: 'reveal' | 'pause'): Promise<void> {
   const selector =
-    which === 'reveal' ? 'sifter-status-bar >>> button.reveal' : 'sifter-status-bar >>> .actions button:not(.reveal)';
+    which === 'reveal'
+      ? 'shortlister-status-bar >>> button.reveal'
+      : 'shortlister-status-bar >>> .actions button:not(.reveal)';
   const button = await page.waitForSelector(selector, { visible: true, timeout: WAIT_MS });
   await button!.click();
 }
@@ -232,7 +234,7 @@ export interface BarView {
 
 export function readBar(page: Page): Promise<BarView | null> {
   return page.evaluate(() => {
-    const root = document.querySelector('sifter-status-bar')?.shadowRoot;
+    const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
     if (!root) return null;
     const visible = (selector: string) =>
       [...root.querySelectorAll<HTMLElement>(selector)].filter((el) => !el.hidden).map((el) => el.textContent ?? '');
@@ -260,13 +262,13 @@ export function readCards(page: Page): Promise<CardView[]> {
       (card) => {
         const style = getComputedStyle(card);
         const rect = card.getBoundingClientRect();
-        const label = card.querySelector<HTMLElement>('[data-sifter-label]');
+        const label = card.querySelector<HTMLElement>('[data-shortlister-label]');
         return {
           asin: card.dataset.asin ?? '',
-          state: card.getAttribute('data-sifter-state'),
+          state: card.getAttribute('data-shortlister-state'),
           displayed: style.display !== 'none',
           visibility: style.visibility,
-          label: label ? { kind: label.dataset.sifterLabel ?? '', text: label.textContent ?? '' } : null,
+          label: label ? { kind: label.dataset.shortlisterLabel ?? '', text: label.textContent ?? '' } : null,
           top: Math.round(rect.top + scrollY),
           left: Math.round(rect.left),
         };
@@ -294,17 +296,17 @@ export function readWidgets(page: Page): Promise<WidgetView[]> {
     [...document.querySelectorAll<HTMLElement>('.s-main-slot > :not([data-component-type="s-search-result"])')].map(
       (widget) => ({
         type: widget.dataset.componentType ?? '',
-        state: widget.getAttribute('data-sifter-state'),
+        state: widget.getAttribute('data-shortlister-state'),
         displayed: getComputedStyle(widget).display !== 'none',
       }),
     ),
   );
 }
 
-/** Compares the live page with a fresh parse of the same response, so "original" never depends on Sifter's timing. */
+/** Compares the live page with a fresh parse of the same response, so "original" never depends on Shortlister's timing. */
 export function pageMatchesOriginal(
   page: Page,
-): Promise<{ slot: boolean; inlineOrders: number; sifterAttributes: string[] }> {
+): Promise<{ slot: boolean; inlineOrders: number; shortlisterAttributes: string[] }> {
   return page.evaluate(async () => {
     const response = await fetch(location.href, { credentials: 'omit' });
     const original = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -312,8 +314,8 @@ export function pageMatchesOriginal(
     return {
       slot: live?.outerHTML === original.querySelector('.s-main-slot')?.outerHTML,
       inlineOrders: [...(live?.children ?? [])].filter((child) => (child as HTMLElement).style.order !== '').length,
-      sifterAttributes: [...document.querySelectorAll('*')].flatMap((el) =>
-        el.getAttributeNames().filter((attribute) => attribute.startsWith('data-sifter')),
+      shortlisterAttributes: [...document.querySelectorAll('*')].flatMap((el) =>
+        el.getAttributeNames().filter((attribute) => attribute.startsWith('data-shortlister')),
       ),
     };
   });

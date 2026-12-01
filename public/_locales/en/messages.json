@@ -52,7 +52,7 @@
     "message": "Ratings: at least"
   },
   "popup_thresholds_help": {
-    "message": "Sifter hides results below either minimum, except ones it adds back as \"Best available\". With Shortlist on, each search can get higher cutoffs, picked from its best results."
+    "message": "Sifter hides results below either minimum, except ones it adds back as \"Best available\". Shortlist can set higher cutoffs from a search's best results."
   },
   "popup_results": {
     "message": "Results"

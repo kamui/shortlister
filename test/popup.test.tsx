@@ -859,7 +859,7 @@ test('the Shortlist explanation says how the size sets the cutoffs and what turn
   expect(explanation('Shortlist').textContent).toBe(
     "On a search's first page, Sifter raises the cutoffs above your minimums until about this many of the best results pass, weighing stars and ratings together. Later pages keep those cutoffs. Turn it off to see everything that meets your minimums.",
   );
-  expect(explanation('Minimums').textContent).toContain('With Shortlist on, each search can get higher cutoffs');
+  expect(explanation('Minimums').textContent).toContain("Shortlist can set higher cutoffs from a search's best results.");
 });
 
 test('opening an explanation closes the one that was open', async () => {

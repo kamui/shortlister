@@ -125,6 +125,7 @@ Build the store packages from a clean checkout of the release commit, because th
 ```sh
 bun install --frozen-lockfile
 bun run package
+bun run build:safari  # bun run size checks Safari too, and package doesn't build it
 bun run size
 ```
 

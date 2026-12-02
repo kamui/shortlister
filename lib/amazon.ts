@@ -28,6 +28,10 @@ export function findSponsoredWidgets(root: ParentNode): HTMLElement[] {
   );
 }
 
+export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
+  return Array.from(root.querySelectorAll<HTMLAnchorElement>('a.s-pagination-previous, a.s-pagination-next'));
+}
+
 export function readCard(el: Element, baseUrl: string): CardData {
   const ratingText =
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??

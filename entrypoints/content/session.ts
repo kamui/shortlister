@@ -40,11 +40,20 @@ export function isPaused(query: string): boolean {
   return attempt(() => sessionStorage.getItem(pausedKey(query)) !== null, false);
 }
 
-export function setPaused(query: string, paused: boolean): void {
+// Page 2 of an autocorrected search links only to the corrected query, so each pause records its whole group
+// for resume to reach page 1's original query.
+export function setPaused(queries: readonly string[], paused: boolean): void {
   attempt(() => {
-    if (paused) sessionStorage.setItem(pausedKey(query), '1');
-    else sessionStorage.removeItem(pausedKey(query));
+    if (paused) for (const query of queries) sessionStorage.setItem(pausedKey(query), JSON.stringify(queries));
+    else for (const query of [...queries, ...queries.flatMap(pausedWith)]) sessionStorage.removeItem(pausedKey(query));
   }, undefined);
+}
+
+function pausedWith(query: string): string[] {
+  return attempt(() => {
+    const group: unknown = JSON.parse(sessionStorage.getItem(pausedKey(query)) ?? '[]');
+    return Array.isArray(group) ? group.filter((other): other is string => typeof other === 'string') : [];
+  }, []);
 }
 
 export function readLock(query: string, settings: Settings): Thresholds | undefined {
@@ -57,8 +66,9 @@ export function readLock(query: string, settings: Settings): Thresholds | undefi
   }, undefined);
 }
 
-export function writeLock(query: string, settings: Settings, { stars, ratings }: Thresholds): void {
+export function writeLock(queries: readonly string[], settings: Settings, { stars, ratings }: Thresholds): void {
   attempt(() => {
-    sessionStorage.setItem(lockKey(query), JSON.stringify({ stars, ratings, settingsKey: settingsKey(settings) }));
+    const lock = JSON.stringify({ stars, ratings, settingsKey: settingsKey(settings) });
+    for (const query of queries) sessionStorage.setItem(lockKey(query), lock);
   }, undefined);
 }

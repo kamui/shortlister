@@ -26,6 +26,8 @@ export interface Context {
   session: Session;
   /** A fresh browser and profile, for steps that must not share storage with earlier ones. */
   newSession(): Promise<Session>;
+  /** A fresh browser with the base commit's e2e build instead, when run.ts was given `--baseline`. */
+  newBaselineSession?(): Promise<Session>;
   /** Goes into the report whether or not the scenario passes. */
   details: Record<string, unknown>;
 }
@@ -455,44 +457,18 @@ export const SCENARIOS: Scenario[] = [
     id: 10,
     name: 'Performance (60 cards, 20 loads)',
     browsers: ['chrome'],
-    async run({ session: { page }, details }) {
-      await page.evaluateOnNewDocument(() => {
-        const longTasks: { start: number; duration: number }[] = [];
-        Object.assign(window, { shortlisterE2eLongTasks: longTasks });
-        new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) longTasks.push({ start: entry.startTime, duration: entry.duration });
-        }).observe({ type: 'longtask', buffered: true });
-      });
-      const loads: { run: number; firstApply: number; longTasks: number[] }[] = [];
+    async run({ session, newBaselineSession, details }) {
+      // Alternating loads with the base commit's build on the same runner cancels out the runner's speed.
+      const builds = [{ page: session.page, loads: [] as Load[] }];
+      if (newBaselineSession) builds.push({ page: (await newBaselineSession()).page, loads: [] });
+      for (const { page } of builds) await page.evaluateOnNewDocument(observeLongTasks);
       for (let i = 0; i < 20; i++) {
-        await openSearch(page, searchUrl('www.amazon.com', `perf ${i}`));
-        await waitFor(
-          page,
-          'the first-apply measure',
-          () => performance.getEntriesByName('shortlister:first-apply').length > 0,
-        );
-        loads.push(
-          await page.evaluate(async () => {
-            // Long-task entries arrive in a later task, so let the queue drain before reading them.
-            await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 1000 }));
-            const runs = performance.getEntriesByName('shortlister:run');
-            const longTasks = (window as unknown as { shortlisterE2eLongTasks: { start: number; duration: number }[] })
-              .shortlisterE2eLongTasks;
-            const overlapsShortlister = (task: { start: number; duration: number }) =>
-              runs.some(
-                (run) => task.start < run.startTime + run.duration && run.startTime < task.start + task.duration,
-              );
-            return {
-              run: runs[0]!.duration,
-              firstApply: performance.getEntriesByName('shortlister:first-apply')[0]!.duration,
-              longTasks: [
-                ...longTasks.filter(overlapsShortlister).map((task) => task.duration),
-                ...runs.map((run) => run.duration).filter((d) => d > 50),
-              ],
-            };
-          }),
-        );
+        // Swapping which build loads first in each pair keeps either from always running after the other.
+        for (const build of i % 2 === 0 ? builds : builds.toReversed()) {
+          build.loads.push(await measureLoad(build.page, `perf ${i}`));
+        }
       }
+      const [{ loads }, baseline] = [builds[0]!, builds[1]];
       const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
       const median = (values: number[]) => sorted(values)[Math.floor(values.length / 2)]!;
       const p95 = (values: number[]) => sorted(values)[Math.ceil(values.length * 0.95) - 1]!;
@@ -508,6 +484,15 @@ export const SCENARIOS: Scenario[] = [
         runMedianBudgetScale: MEDIAN_BUDGET_SCALE,
       };
       Object.assign(details, stats);
+      if (baseline) {
+        const baselineMedian = median(baseline.loads.map((load) => load.run));
+        const ratio = median(runs) / baselineMedian;
+        Object.assign(details, { baselineMedianMs: round(baselineMedian), baselineRatio: round(ratio) });
+        assert.ok(
+          ratio <= BASELINE_RATIO_LIMIT,
+          `parse + sift + apply median ${stats.runMedianMs} ms is ${round(ratio)}× the base commit's ${round(baselineMedian)} ms (limit ${BASELINE_RATIO_LIMIT}×)`,
+        );
+      }
       const medianBudget = MEDIAN_BUDGET_MS * MEDIAN_BUDGET_SCALE;
       assert.ok(
         stats.runMedianMs <= medianBudget,
@@ -527,11 +512,10 @@ export const SCENARIOS: Scenario[] = [
 export const MEDIAN_BUDGET_MS = 5;
 
 /**
- * Green CI runs measure 3.1–5.5 ms raw, so warning at the unscaled 5 ms fired on most of them. A 4 ms-per-run regression
- * lands at 7.3–9.5 ms on the same runners, under the ×2 gate, so run.ts warns above this instead. #26 replaces both
- * with a same-runner baseline.
+ * The scaled budget can't see a regression that stays under it, such as 4 ms more per run (#26). With `--baseline`, the
+ * median also fails above this multiple of the base commit's median, measured in the same job.
  */
-export const MEDIAN_WARN_MS = 7;
+export const BASELINE_RATIO_LIMIT = 1.5;
 
 /**
  * #1's 5 ms median run budget holds on a developer machine (about 3 ms), but shared CI runners measure about 1.7× slower
@@ -540,3 +524,43 @@ export const MEDIAN_WARN_MS = 7;
 const MEDIAN_BUDGET_SCALE = Number(process.env.SHORTLISTER_PERF_BUDGET_SCALE ?? '1');
 
 const round = (ms: number) => Math.round(ms * 100) / 100;
+
+interface Load {
+  run: number;
+  firstApply: number;
+  longTasks: number[];
+}
+
+function observeLongTasks() {
+  const longTasks: { start: number; duration: number }[] = [];
+  Object.assign(window, { shortlisterE2eLongTasks: longTasks });
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) longTasks.push({ start: entry.startTime, duration: entry.duration });
+  }).observe({ type: 'longtask', buffered: true });
+}
+
+async function measureLoad(page: Page, query: string): Promise<Load> {
+  await openSearch(page, searchUrl('www.amazon.com', query));
+  await waitFor(
+    page,
+    'the first-apply measure',
+    () => performance.getEntriesByName('shortlister:first-apply').length > 0,
+  );
+  return page.evaluate(async () => {
+    // Long-task entries arrive in a later task, so let the queue drain before reading them.
+    await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 1000 }));
+    const runs = performance.getEntriesByName('shortlister:run');
+    const longTasks = (window as unknown as { shortlisterE2eLongTasks: { start: number; duration: number }[] })
+      .shortlisterE2eLongTasks;
+    const overlapsShortlister = (task: { start: number; duration: number }) =>
+      runs.some((run) => task.start < run.startTime + run.duration && run.startTime < task.start + task.duration);
+    return {
+      run: runs[0]!.duration,
+      firstApply: performance.getEntriesByName('shortlister:first-apply')[0]!.duration,
+      longTasks: [
+        ...longTasks.filter(overlapsShortlister).map((task) => task.duration),
+        ...runs.map((run) => run.duration).filter((d) => d > 50),
+      ],
+    };
+  });
+}

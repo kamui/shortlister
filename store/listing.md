@@ -182,11 +182,11 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 | `shortlister-2-show-hidden.png` | "Show hidden", with the reason on each hidden result | See what was hidden, and why | Extra capture after "Show hidden" |
 | `shortlister-3-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, minimum results and filters | Popup capture on a plain canvas |
 | `shortlister-4-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
-| `shortlister-5-adapts.png` | Different cutoffs on a "stainless steel mixing bowls" search | Cutoffs adapt to each search | The top of the filtered page |
+| `shortlister-5-popup.png` | The toolbar popup open over a "stainless steel mixing bowls" search | Change settings without leaving the search | Popup capture placed where Chrome opens it, over the top of the filtered page |
 
 To capture them again:
 
 1. `bun run build:chrome`, then load `dist/chrome` in Chrome with a 1280×800 window.
 2. Scroll each search to the end and back before capturing, so the rating breakdowns finish and the bar shows no "Checking" count.
-3. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
+3. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas. For shot 5, place the light capture at the top right of a filtered search page, where Chrome opens it.
 4. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address: cover it. Pick searches for plain physical products, without book, film or game cover art or brand banner ads.

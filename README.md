@@ -1,6 +1,6 @@
 # Shortlister
 
-Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge and Firefox that hides weak and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results.
+Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge, Firefox and Safari that hides weak and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results. For now, Safari on a Mac, iPhone or iPad needs a [local build](#safari).
 
 Work in progress; see [#1](https://github.com/kamui/shortlister/issues/1) for the v1 spec.
 
@@ -56,13 +56,67 @@ A local run opens no issues. It exits with 1 only when a page fails, and with 0 
 bun run build          # every browser
 bun run build:chrome   # dist/chrome, also used for Edge
 bun run build:firefox  # dist/firefox
+bun run build:safari   # dist/safari, which bun run safari wraps in an app
 bun run lint:firefox   # needs build:firefox
 bun run zip            # unversioned zips for testing, in dist/
 bun run zip:chrome     # dist/shortlister.zip, also used for Edge
 bun run zip:firefox    # dist/shortlister-firefox.zip and dist/shortlister-sources.zip
-bun run size           # checks the size budget; needs both zips
+bun run size           # checks the size budget; needs both zips and build:safari
 bun run package        # the versioned release zips, in release/
 ```
+
+## Safari
+
+Safari extensions ship inside a Mac or iOS app. `bun run safari` builds `dist/safari`, turns it into an Xcode project with Mac and iOS targets using Apple's `safari-web-extension-converter`, and builds the app. It needs a Mac with Xcode, not just the Command Line Tools; open Xcode once after installing it, and point the developer tools at it:
+
+```sh
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+```
+
+None of this needs a paid Apple Developer Program membership. The project goes to `dist/xcode/Shortlister/Shortlister.xcodeproj` and is made again on every run, so don't edit it by hand: anything you change there, including the signing team, is lost the next time. The app is named Shortlister, its bundle identifier is `io.github.kamui.shortlister` (the extension's adds `.Extension`), and its icon is drawn from `assets/icon.svg`.
+
+There's no Safari zip: Safari installs the app, not a zip, so `bun run zip` and `bun run package` stay Chrome and Firefox only.
+
+### On a Mac
+
+```sh
+bun run safari   # dist/xcode/build/Build/Products/Debug/Shortlister.app, ad-hoc signed
+```
+
+1. Open `Shortlister.app` once, so Safari finds the extension.
+2. In Safari, turn on **Settings > Advanced > Show features for web developers**.
+3. Turn on **Settings > Developer > Allow unsigned extensions**. Safari asks for your password, and turns this off again each time it quits.
+4. Turn on Shortlister in **Settings > Extensions**, and allow it on Amazon. Until you do, it does nothing on the page.
+
+### On an iPhone or iPad
+
+A free personal team signs the app for your own devices. Add your Apple ID in **Xcode > Settings > Accounts**. A personal team can't use a bundle identifier that another account has registered, so pick your own if `io.github.kamui.shortlister` is taken:
+
+```sh
+bun run safari --ios --bundle-id com.example.shortlister   # also builds the app for the Simulator
+open dist/xcode/Shortlister/Shortlister.xcodeproj
+```
+
+1. In Xcode, choose your personal team under **Signing & Capabilities** for both iOS targets, the app and its extension.
+2. Connect the device, pick it and the **Shortlister (iOS)** scheme, and choose **Product > Run**. The first time, turn on **Developer Mode** in the device's **Settings > Privacy & Security**, and trust your certificate in **Settings > General > VPN & Device Management**.
+3. On the device, turn on Shortlister in **Settings > Apps > Safari > Extensions**, and allow it on Amazon.
+
+Once the device is registered with your team, the command line can sign and install the app too. Your team ID is the `DEVELOPMENT_TEAM` that Xcode shows in the targets' build settings once you've picked the team:
+
+```sh
+bun run safari --ios --team <team ID> --bundle-id com.example.shortlister
+xcrun devicectl device install app --device <device name or UDID> dist/xcode/build/Build/Products/Debug-iphoneos/Shortlister.app
+```
+
+Apps signed with a personal team stop opening after 7 days; build and install again to renew them.
+
+For the Simulator, `bun run safari --ios` is enough: boot a device in Simulator.app, then run `xcrun simctl install booted dist/xcode/build/Build/Products/Debug-iphonesimulator/Shortlister.app`.
+
+### How Safari differs
+
+- **Settings stay on each device.** Safari keeps `storage.sync` on the device and doesn't sync it, unlike Chrome, Edge and Firefox.
+- **iPhones get Amazon's mobile site**, which Shortlister reads as well as the desktop one. iPads ask for the desktop site.
+- **No automated browser tests.** Puppeteer can't drive Safari, and `safaridriver` has no way to install an extension, so the e2e suite skips Safari and it is tested by hand.
 
 ## Release
 

@@ -485,6 +485,47 @@ describe('pause and locked thresholds across pages', () => {
     await load(two, PAGE_TWO);
     expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
   });
+
+  describe('when Amazon autocorrects the query', () => {
+    const linking = (page: string, href: string) => page.replace('/s?k=x&page=2', href);
+    const ONE = '/s?k=usb+c+cable';
+    const TWO = '/-/en/s?k=usb+c+able&page=2&qid=1&ref=sr_pg_2';
+    const AUTOCORRECTED_ONE = linking(PAGE_ONE, TWO);
+    const CORRECTED_TWO = linking(PAGE_TWO, '/-/en/s?k=usb+c+able&page=3&qid=1&ref=sr_pg_3');
+
+    test('page 2 keeps the pause', async () => {
+      await load(ONE, AUTOCORRECTED_ONE);
+      barButton('Pause').click();
+      await load(TWO, CORRECTED_TWO);
+      expect(barText()).toBe('Paused for this search');
+      expect(state('P')).toBeNull();
+    });
+
+    test('page 2 reuses the lock', async () => {
+      await load(ONE, AUTOCORRECTED_ONE);
+      await load(TWO, CORRECTED_TWO);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
+    });
+
+    test('resuming on page 1 leaves page 2 unpaused', async () => {
+      await load(ONE, AUTOCORRECTED_ONE);
+      barButton('Pause').click();
+      barButton('Resume').click();
+      await load(TWO, CORRECTED_TWO);
+      expect(state('P')).not.toBeNull();
+    });
+
+    test('resuming on page 2 and going back leaves page 1 unpaused', async () => {
+      await load(ONE, AUTOCORRECTED_ONE);
+      barButton('Pause').click();
+      await load(TWO, CORRECTED_TWO);
+      barButton('Resume').click();
+      expect(state('P')).not.toBeNull();
+      await load(ONE, AUTOCORRECTED_ONE);
+      expect(barText()).toBe('Showing 4 of 8');
+      expect(state('A')).toBe('pass');
+    });
+  });
 });
 
 describe('anti-flicker', () => {

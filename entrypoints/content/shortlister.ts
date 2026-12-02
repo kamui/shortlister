@@ -1,4 +1,4 @@
-import { findResultCards, findSponsoredWidgets, readCard, type CardData } from '../../lib/amazon';
+import { findPaginationLinks, findResultCards, findSponsoredWidgets, readCard, type CardData } from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
 import { t } from '../../lib/i18n';
 import { loadSettings, watchSettings } from '../../lib/settings';
@@ -195,7 +195,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (filtering) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
     const result = sift(products, current, locked);
-    if (!locked && result.thresholds && products.length > 0) writeLock(key, current, result.thresholds);
+    if (!locked && result.thresholds && products.length > 0) writeLock(searchKeys(key), current, result.thresholds);
 
     const marks = new Map<Element, Mark>();
     const indexOf = new Map(products.map((product, index) => [product.id, index]));
@@ -388,7 +388,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function togglePause() {
-    setPaused(lastKey, !isPaused(lastKey));
+    setPaused(searchKeys(lastKey), !isPaused(lastKey));
     run();
   }
 
@@ -435,6 +435,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     intersections = undefined;
     watched.clear();
   }
+}
+
+// Amazon may autocorrect the query, and page 2 keys on the corrected query its pagination links carry.
+function searchKeys(key: string): string[] {
+  return [...new Set([key, ...findPaginationLinks(document).map(queryKey)])];
 }
 
 function setAttribute(element: Element, name: string, value: string | null) {

@@ -48,7 +48,7 @@ function requireFile(path: string, hint: string): string {
   return path;
 }
 
-async function checkBuild(browser: 'chrome' | 'firefox') {
+async function checkBuild(browser: 'chrome' | 'firefox' | 'safari') {
   const dir = join(OUTPUT, browser);
   const manifest: Manifest = await Bun.file(requireFile(join(dir, 'manifest.json'), `bun run build:${browser}`)).json();
   const popup = manifest.action?.default_popup;
@@ -57,21 +57,30 @@ async function checkBuild(browser: 'chrome' | 'firefox') {
 
   const sizeOf = (files: Iterable<string>) =>
     [...new Set(files)].reduce((total, file) => total + statSync(join(dir, file)).size, 0);
-  const zip = requireFile(
-    join(OUTPUT, browser === 'chrome' ? `${packageJson.name}.zip` : `${packageJson.name}-${browser}.zip`),
-    `bun run zip:${browser}`,
-  );
+  // Safari ships inside an app, not a zip, so its unpacked files stand in; they are larger than a zip of them.
+  const shipped =
+    browser === 'safari'
+      ? { item: 'Extension files', bytes: sizeOf(new Bun.Glob('**').scanSync(dir)) }
+      : {
+          item: 'Extension zip',
+          bytes: statSync(
+            requireFile(
+              join(OUTPUT, browser === 'chrome' ? `${packageJson.name}.zip` : `${packageJson.name}-${browser}.zip`),
+              `bun run zip:${browser}`,
+            ),
+          ).size,
+        };
 
   const items = [
     { item: 'Content-script JS', bytes: sizeOf(manifest.content_scripts.flatMap((s) => s.js ?? [])), limit: 30 * KB },
     { item: 'Content CSS', bytes: sizeOf(manifest.content_scripts.flatMap((s) => s.css ?? [])), limit: 4 * KB },
     { item: 'Popup JS + CSS', bytes: sizeOf(await popupFiles(dir, popup)), limit: 44 * KB },
-    { item: 'Extension zip', bytes: statSync(zip).size, limit: 150 * KB },
+    { ...shipped, limit: 150 * KB },
   ];
   return items.map((entry) => ({ browser, ...entry }));
 }
 
-const results = [...(await checkBuild('chrome')), ...(await checkBuild('firefox'))];
+const results = [...(await checkBuild('chrome')), ...(await checkBuild('firefox')), ...(await checkBuild('safari'))];
 const inKB = (bytes: number) => `${(bytes / KB).toFixed(2)} KB`;
 
 console.table(

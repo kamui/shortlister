@@ -8,9 +8,10 @@
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",
-    "build": "bun run build:chrome && bun run build:firefox",
+    "build": "bun run build:chrome && bun run build:firefox && bun run build:safari",
     "build:chrome": "wxt build -b chrome",
     "build:firefox": "wxt build -b firefox",
+    "build:safari": "wxt build -b safari",
     "build:e2e": "SHORTLISTER_E2E=1 wxt build",
     "zip": "bun run zip:chrome && bun run zip:firefox",
     "zip:chrome": "wxt zip -b chrome",
@@ -23,7 +24,8 @@
     "lint:firefox": "web-ext lint --source-dir dist/firefox",
     "postinstall": "wxt prepare",
     "icons": "bun scripts/render-icons.ts",
-    "size": "bun scripts/check-size.ts"
+    "size": "bun scripts/check-size.ts",
+    "safari": "bun scripts/safari.ts"
   },
   "dependencies": {
     "solid-js": "^1.9.20"

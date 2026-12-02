@@ -116,7 +116,7 @@ export function decide(s: Situation): Decision {
   if (verdict === 'fail') {
     const body = `${failureReport(s.pages, s.runUrl)}${drillNote}`;
     const intro =
-      'The weekly canary found Amazon search pages that Shortlister no longer reads correctly. Later failing runs comment here, and the next passing run closes this issue.\n\n';
+      'The canary found Amazon search pages that Shortlister no longer reads correctly. Later failing runs comment here, and the next passing run closes this issue.\n\n';
     writes.push(
       markup ? { action: 'comment', issue: markup, body } : { action: 'create', ...scope.markup, body: intro + body },
     );

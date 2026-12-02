@@ -5,7 +5,7 @@ import { decide, SCOPES, type OpenIssue, type PastRun } from './decide';
 import { runWarnings, summary, uncheckedSearches, type Report, type Target } from './verdict';
 
 const LABELS: Record<string, { color: string; description: string }> = {
-  canary: { color: 'b60205', description: 'Weekly live Amazon canary' },
+  canary: { color: 'b60205', description: 'Live Amazon canary' },
   'canary-blocked': { color: 'fbca04', description: 'Canary blocked on GitHub runners' },
   'canary-drill': { color: 'c5def5', description: 'Canary drill against the e2e fixture server' },
 };

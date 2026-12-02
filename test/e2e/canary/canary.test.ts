@@ -373,7 +373,7 @@ describe('decide', () => {
     const runName = /^run-name: (.+)$/m.exec(workflow)?.[1];
     expect(runName).toBeDefined();
     for (const target of ['live', 'fixtures'] as const) {
-      expect(runName!.replace("${{ inputs.target || 'live' }}", target)).toBe(SCOPES[target].runName);
+      expect(runName!.replace('${{ inputs.target }}', target)).toBe(SCOPES[target].runName);
     }
   });
 });

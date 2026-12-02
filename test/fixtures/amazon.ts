@@ -80,6 +80,81 @@ export function searchPage(...children: string[]): string {
     </div>`;
 }
 
+interface MobileCardOptions {
+  asin?: string;
+  ratingLabel?: string;
+  countLabel?: string;
+  /** amazon.com wraps the count in the ratings-count component; co.jp puts it right after the stars. */
+  countShape?: 'component' | 'bare';
+  sponsored?: boolean;
+}
+
+/** Trimmed from amazon.com and amazon.co.jp search pages served to iPhone Safari in December 2026. */
+export function mobileCard({
+  asin = 'B000000001',
+  ratingLabel,
+  countLabel,
+  countShape = 'component',
+  sponsored = false,
+}: MobileCardOptions = {}): string {
+  const detail = `/Product/dp/${asin}/ref=mp_s_a_1_3`;
+  const count =
+    countLabel === undefined
+      ? ''
+      : countShape === 'bare'
+        ? `<span aria-label="${countLabel}" class="a-size-mini a-color-secondary puis-normal-weight-text">(2.1万)</span>`
+        : `<span data-component-type="s-client-side-analytics" class="rush-component"><div style="display: inline-block" class="s-csa-instrumentation-wrapper alf-search-csa-instrumentation-wrapper" data-csa-c-type="alf-af-component" data-csa-c-content-id="alf-customer-ratings-count-component" data-csa-c-slot-id="alf-reviews" data-csa-c-layout="LIST" data-csa-c-asin="${asin}"><span aria-label="${countLabel}" class="a-size-mini a-color-secondary puis-normal-weight-text">(92.3K)</span></div></span>`;
+  const reviews =
+    ratingLabel === undefined
+      ? ''
+      : `<div data-cy="reviews-block" class="a-section a-spacing-none a-spacing-top-micro"><span class="a-declarative" data-action="detail-page-link-tap"><a class="a-link-normal s-faceout-link aok-block a-text-normal" href="${detail}" role="link">
+          <div class="a-row a-size-mini"><span aria-hidden="true" class="a-size-mini a-color-base">4.7</span><i data-cy="reviews-ratings-slot" aria-label="${ratingLabel}" class="a-icon a-icon-star-mini a-star-mini-4-5 mvt-review-star-mini aok-align-bottom"><span class="a-icon-alt">${ratingLabel}</span></i> ${count}</div>
+          <div class="a-row a-size-mini"><span class="a-size-mini a-color-secondary">10K+ bought in past month</span></div>
+        </a></span></div>`;
+  const label = sponsored
+    ? '<div class="aok-inline-block s-ad-feedback-label puis-sponsored-label-text"><span aria-label="View Sponsored information or leave ad feedback" class="a-color-secondary">Sponsored</span></div>'
+    : '';
+  const classes = ['s-result-item', 's-asin', ...(sponsored ? ['AdHolder'] : []), 'sg-col', 'sg-col-12-of-12'];
+  return `
+    <div role="listitem" data-asin="${asin}" data-index="6" data-component-type="s-search-result" class="${classes.join(' ')}">
+      <div class="sg-col-inner"><div class="s-widget-container s-spacing-small celwidget" data-csa-c-type="item" data-csa-c-item-id="amzn1.asin.1.${asin}">
+        <div class="puis-card-container puis-overflow-hidden s-card-container aok-relative mobile-list-view" data-cy="asin-faceout-container">
+          <div data-cy="title-recipe" class="a-section a-spacing-none s-title-instructions-style">
+            ${label}
+            <a class="a-link-normal s-faceout-link aok-block a-text-normal" href="${detail}" role="link"><h2 class="a-size-small a-spacing-none a-color-base s-line-clamp-2 a-text-normal"><span>Product ${asin}</span></h2></a>
+          </div>
+          ${reviews}
+          <div data-cy="price-recipe" class="a-section a-spacing-none a-spacing-top-micro"><span class="a-price"><span class="a-offscreen">$9.99</span></span></div>
+        </div>
+      </div></div>
+    </div>`;
+}
+
+export function mobileSearchPage(...children: string[]): string {
+  return `
+    <div class="s-main-slot s-result-list s-search-results sg-row">
+      <div class="a-section a-spacing-none s-result-item s-flex-full-width s-mobile-toolbar-sticky"><span>Filters</span></div>
+      ${children.join('\n')}
+      <div data-asin="" data-component-type="" class="s-result-item s-widget-no-divider s-widget sg-col sg-col-12-of-12">
+        <div class="sg-col-inner"><div class="s-widget-container celwidget" data-csa-c-content-id="pagination-button">
+          <span data-component-type="s-infinite-scroll-defer-latency" class="rush-component s-progressive-scroll-container">
+            <div class="a-section a-spacing-none s-progressive-scroll-pagination">
+              <nav class="a-text-center"><ul class="a-pagination"><li class="a-disabled">Previous</li>
+              <li class="a-last"><a href="/s?k=usb+c+cable&amp;srl=list&amp;page=2&amp;qid=1&amp;ref=is_ps_1">Next</a></li></ul></nav>
+            </div>
+          </span>
+        </div></div>
+      </div>
+    </div>`;
+}
+
+export const MOBILE_SPONSORED_WIDGET = `
+  <div class="s-result-item s-widget s-widget-spacing-large AdHolder s-flex-full-width" data-asin="" data-index="1">
+    <div class="celwidget" cel_widget_id="loom-mobile-top-slot_sb-unified-search" data-csa-c-type="widget">
+      <a aria-label="Sponsored ad from Brand. Shop Brand." class="a-link-normal" href="https://sponsored-ads.amazon.com/clk/?_encoding=UTF8&amp;p=x"></a>
+    </div>
+  </div>`;
+
 export const SPONSORED_BRAND_WIDGET = `
   <div class="s-result-item s-widget AdHolder" data-asin="" data-component-type="sp-sponsored-result">
     <div class="sbv-video">Sponsored brand video</div>

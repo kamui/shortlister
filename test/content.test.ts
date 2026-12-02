@@ -8,7 +8,16 @@ import { createBreakdownLoader } from '../lib/breakdown';
 import { watchSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 import { sift } from '../lib/sift';
-import { card, PLAIN_WIDGET, popover, searchPage, SPONSORED_CAROUSEL_WIDGET } from './fixtures/amazon';
+import {
+  card,
+  MOBILE_SPONSORED_WIDGET,
+  mobileCard,
+  mobileSearchPage,
+  PLAIN_WIDGET,
+  popover,
+  searchPage,
+  SPONSORED_CAROUSEL_WIDGET,
+} from './fixtures/amazon';
 
 vi.mock('../lib/sift', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/sift')>();
@@ -48,6 +57,21 @@ const PAGE_ONE = searchPage(
   rated('H', 4.5, 600),
 );
 const PAGE_TWO = searchPage(rated('P', 4.5, 600), rated('Q', 4.5, 700), rated('R', 4.4, 900), rated('S', 4.3, 100));
+const mobileRated = (asin: string, stars: number, ratings: number, sponsored = false) =>
+  mobileCard({ asin, ratingLabel: `${stars} out of 5 stars`, countLabel: `${ratings.toLocaleString('en-US')} ratings`, sponsored });
+// The same cards as PAGE_ONE, in the iPhone layout.
+const MOBILE_PAGE_ONE = mobileSearchPage(
+  mobileRated('A', 4.8, 5000),
+  mobileRated('B', 4.7, 3000),
+  mobileRated('C', 4.6, 800),
+  mobileRated('D', 4.2, 2000),
+  MOBILE_SPONSORED_WIDGET,
+  mobileRated('E', 4.9, 10),
+  mobileRated('F', 4.8, 9000, true),
+  mobileCard({ asin: 'G' }),
+  mobileRated('H', 4.5, 600),
+);
+const MOBILE_PAGE_TWO = mobileSearchPage(mobileRated('P', 4.5, 600), mobileRated('Q', 4.5, 700));
 const GRID = '<style>.s-main-slot { display: grid }</style>';
 
 let invalidate: (() => void) | undefined;
@@ -466,6 +490,7 @@ describe('pause and locked thresholds across pages', () => {
       '/s?rh=n%3A172282&k=cable&page=2&ref=sr_pg_2',
     ],
     ['the /-/en path that co.jp uses for page 2', '/s?k=cable', '/-/en/s?k=cable&page=2&ref=sr_pg_2'],
+    ['the list layout that the mobile site adds for page 2', '/s?k=cable', '/s?k=cable&srl=list&page=2&ref=is_ps_1'],
   ] as const;
 
   test.each(SAME_QUERY)('page 1 and page 2 share a key across %s', (_, one, two) => {
@@ -662,6 +687,18 @@ describe('breakdowns', () => {
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
   });
 
+  test('requests a mobile card breakdown from the desktop popover URL', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(popover([50, 20, 10, 10, 10])));
+    vi.stubGlobal('fetch', fetch);
+    await saveSettings(FIVE_STAR);
+    await load('/s?k=cable', MOBILE_PAGE_ONE);
+    intersect!([cardEl('A')]);
+    await flush();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(String(fetch.mock.calls[0]![0])).toContain('/review/widgets/average-customer-review/popover/');
+    expect(state('A')).toBe('hidden');
+  });
+
   test('a breakdown that cannot be fetched marks its card Breakdown not checked', async () => {
     vi.stubGlobal(
       'fetch',
@@ -775,5 +812,32 @@ describe('breakdowns', () => {
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     await vi.advanceTimersByTimeAsync(1000);
     expect(update).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the mobile layout', () => {
+  test('marks every card, hides sponsored results and shows the status bar', async () => {
+    await load('/s?k=cable', MOBILE_PAGE_ONE);
+    expect(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(state)).toEqual([
+      'pass',
+      'pass',
+      'pass',
+      'hidden',
+      'hidden',
+      'hidden',
+      'unrated',
+      'hidden',
+    ]);
+    expect(document.querySelector('.AdHolder[data-index="1"]')!.getAttribute('data-shortlister-state')).toBe('hidden');
+    expect(barText()).toBe('Showing 4 of 8');
+    barButton('Show hidden').click();
+    expect(reasons()).toMatchObject({ F: 'Sponsored', H: '4.5★, under 4.6★ · 600 ratings, under 800' });
+  });
+
+  test('page 2 keeps the lock through the Next link of an autocorrected search', async () => {
+    const two = '/s?k=usb+c+able&srl=list&page=2&qid=1&ref=is_ps_1';
+    await load('/s?k=usb+c+cable', MOBILE_PAGE_ONE.replace('/s?k=usb+c+cable&amp;srl=list&amp;page=2&amp;qid=1&amp;ref=is_ps_1', two));
+    await load(two, MOBILE_PAGE_TWO);
+    expect(vi.mocked(sift).mock.calls.at(-1)![2]).toEqual({ stars: 4.6, ratings: 800 });
   });
 });

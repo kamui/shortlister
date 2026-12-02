@@ -13,6 +13,7 @@ const VOLATILE_PARAMS = new Set([
   '_encoding',
   'content-id',
   'ds',
+  'srl',
 ]);
 
 export function queryKey({ pathname, search }: { pathname: string; search: string }): string {

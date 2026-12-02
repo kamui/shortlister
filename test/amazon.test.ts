@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
+  findPaginationLinks,
   findResultCards,
   findSponsoredWidgets,
   isCaptchaPage,
@@ -12,11 +13,14 @@ import {
   BASE_URL,
   CAPTCHA_FORM_PAGE,
   CAPTCHA_IMAGE_PAGE,
+  MOBILE_SPONSORED_WIDGET,
   PLAIN_WIDGET,
   SPONSORED_BRAND_WIDGET,
   SPONSORED_CAROUSEL_WIDGET,
   SPONSORED_LABEL_WIDGET,
   card,
+  mobileCard,
+  mobileSearchPage,
   popover,
   popoverPath,
   searchPage,
@@ -169,6 +173,73 @@ describe('readCard', () => {
   test('ignores unparsable popover JSON', () => {
     const html = card({ ratingLabel: '4.7 out of 5 stars' }).replace(/data-a-popover="[^"]*"/, 'data-a-popover="{oops"');
     expect(readOne(html).popoverUrl).toBeNull();
+  });
+});
+
+describe('findPaginationLinks', () => {
+  test.each([
+    ['desktop', searchPage(card()), ['/s?k=x&page=2']],
+    ['mobile', mobileSearchPage(mobileCard()), ['/s?k=usb+c+cable&srl=list&page=2&qid=1&ref=is_ps_1']],
+  ])('finds the %s page links', (_, html, hrefs) => {
+    expect(findPaginationLinks(mount(html)).map((link) => link.getAttribute('href'))).toEqual(hrefs);
+  });
+});
+
+describe('the mobile layout', () => {
+  function readMobile(html: string, baseUrl = BASE_URL) {
+    const [el] = findResultCards(mount(mobileSearchPage(html)));
+    if (!el) throw new Error('fixture has no result card');
+    return readCard(el, baseUrl);
+  }
+
+  test('finds result cards and sponsored widgets', () => {
+    const root = mount(
+      mobileSearchPage(mobileCard({ asin: 'B0MOBILE01' }), MOBILE_SPONSORED_WIDGET, mobileCard({ asin: 'B0MOBILE02' })),
+    );
+    expect(findResultCards(root).map((el) => el.dataset.asin)).toEqual(['B0MOBILE01', 'B0MOBILE02']);
+    expect(findSponsoredWidgets(root).map((el) => el.dataset.index)).toEqual(['1']);
+  });
+
+  test('reads the rating and the count from the ratings-count component', () => {
+    expect(
+      readMobile(mobileCard({ asin: 'B088NRLMPV', ratingLabel: '4.7 out of 5 stars', countLabel: '92,315 ratings' })),
+    ).toEqual({
+      asin: 'B088NRLMPV',
+      rating: 4.7,
+      ratingsCount: 92315,
+      sponsored: false,
+      popoverUrl: `https://www.amazon.com${popoverPath('B088NRLMPV')}`,
+    });
+  });
+
+  test('reads a co.jp count that follows the stars, ignoring its abbreviated text', () => {
+    const html = mobileCard({ asin: 'B0JP000002', ratingLabel: '5つ星のうち4.5', countLabel: '21,327 レーティング', countShape: 'bare' });
+    expect(readMobile(html, 'https://www.amazon.co.jp/s?k=x')).toEqual({
+      asin: 'B0JP000002',
+      rating: 4.5,
+      ratingsCount: 21327,
+      sponsored: false,
+      popoverUrl: `https://www.amazon.co.jp${popoverPath('B0JP000002')}`,
+    });
+  });
+
+  test('detects a sponsored card', () => {
+    const html = mobileCard({ ratingLabel: '4.5 out of 5 stars', countLabel: '1,090 ratings', sponsored: true });
+    expect(readMobile(html).sponsored).toBe(true);
+  });
+
+  test('reads a card with no reviews as unrated, with no popover to request', () => {
+    expect(readMobile(mobileCard({ asin: 'B0NOREVIEW' }))).toEqual({
+      asin: 'B0NOREVIEW',
+      rating: null,
+      ratingsCount: null,
+      sponsored: false,
+      popoverUrl: null,
+    });
+  });
+
+  test('reads a rating without a count', () => {
+    expect(readMobile(mobileCard({ ratingLabel: '5.0 out of 5 stars' }))).toMatchObject({ rating: 5, ratingsCount: null });
   });
 });
 

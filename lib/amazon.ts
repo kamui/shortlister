@@ -29,25 +29,38 @@ export function findSponsoredWidgets(root: ParentNode): HTMLElement[] {
 }
 
 export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
-  return Array.from(root.querySelectorAll<HTMLAnchorElement>('a.s-pagination-previous, a.s-pagination-next'));
+  return Array.from(
+    root.querySelectorAll<HTMLAnchorElement>(
+      'a.s-pagination-previous, a.s-pagination-next, .s-main-slot .a-pagination a[href]',
+    ),
+  );
 }
 
 export function readCard(el: Element, baseUrl: string): CardData {
   const ratingText =
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
     el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
-  const countLink =
-    el.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] a[aria-label]') ??
-    el.querySelector('a[href*="#customerReviews"]');
-  const countText = countLink?.textContent?.trim() ?? '';
+  const countElement =
+    el.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] [aria-label]') ??
+    el.querySelector('a[href*="#customerReviews"]') ??
+    el.querySelector('i[data-cy="reviews-ratings-slot"] ~ [aria-label]');
+  const countText = countElement?.textContent?.trim() ?? '';
+  const asin = el.getAttribute('data-asin') ?? '';
+  const rating = parseRating(ratingText?.textContent ?? '');
   return {
-    asin: el.getAttribute('data-asin') ?? '',
-    rating: parseRating(ratingText?.textContent ?? ''),
-    ratingsCount: parseCount(countLink?.getAttribute('aria-label') || (PLAIN_COUNT.test(countText) ? countText : '')),
+    asin,
+    rating,
+    ratingsCount: parseCount(
+      countElement?.getAttribute('aria-label') || (PLAIN_COUNT.test(countText) ? countText : ''),
+    ),
     sponsored:
       el.classList.contains('AdHolder') ||
       el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
-    popoverUrl: readPopoverUrl(el, baseUrl),
+    popoverUrl: el.querySelector('[data-a-popover]')
+      ? readPopoverUrl(el, baseUrl)
+      : rating === null
+        ? null
+        : searchPopoverUrl(asin, baseUrl),
   };
 }
 
@@ -99,6 +112,13 @@ function parseRating(label: string): number | null {
 function parseCount(label: string): number | null {
   const group = asciiDigits(label).match(/\d+(?:[,.'   ٬]\d+)*/)?.[0];
   return group === undefined ? null : Number(group.replace(/\D/g, ''));
+}
+
+// Amazon's mobile site has no rating popover on its cards, but serves the desktop one's URL to mobile browsers too.
+function searchPopoverUrl(asin: string, baseUrl: string): string {
+  const url = new URL('/review/widgets/average-customer-review/popover/ref=acr_search__popover', baseUrl);
+  url.search = new URLSearchParams({ ie: 'UTF8', asin, ref: 'acr_search__popover', contextId: 'search' }).toString();
+  return url.href;
 }
 
 function readPopoverUrl(el: Element, baseUrl: string): string | null {

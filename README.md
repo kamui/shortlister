@@ -139,7 +139,7 @@ bun run size
 | Microsoft Edge Add-ons | the same `shortlister-<version>-chrome.zip` |
 | Firefox Add-ons (AMO) | `shortlister-<version>-firefox.zip`, with `shortlister-<version>-sources.zip` as the source code |
 
-The listing text, permission justifications, data-use answers, reviewer notes and screenshot list are in [store/listing.md](store/listing.md).
+The listing text, privacy answers, reviewer notes and screenshots for each store are in [store/](store/README.md): [Chrome](store/chrome.md), [Edge](store/edge.md) and [Firefox](store/firefox.md).
 
 ## Build from the sources zip
 

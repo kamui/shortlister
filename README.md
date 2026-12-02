@@ -32,7 +32,7 @@ A scheduled workflow, `.github/workflows/canary.yml`, loads the built extension 
 If GitHub's runners are blocked, run the same checks from your own machine:
 
 ```sh
-bun run build:chrome           # the canary loads dist/chrome-mv3
+bun run build:chrome           # the canary loads dist/chrome
 bun run canary                 # Chrome, headless, every store
 bun run canary --headed        # in a visible window
 bun run canary --stores com,co.jp
@@ -46,13 +46,14 @@ It prints a table of each store's checks and a verdict, and exits with 1 when a 
 
 ```sh
 bun run build          # every browser
-bun run build:chrome   # dist/chrome-mv3, also used for Edge
-bun run build:firefox  # dist/firefox-mv3
+bun run build:chrome   # dist/chrome, also used for Edge
+bun run build:firefox  # dist/firefox
 bun run lint:firefox   # needs build:firefox
-bun run zip            # store packages for every browser, in dist/
-bun run zip:chrome
-bun run zip:firefox
+bun run zip            # unversioned zips for testing, in dist/
+bun run zip:chrome     # dist/shortlister.zip, also used for Edge
+bun run zip:firefox    # dist/shortlister-firefox.zip and dist/shortlister-sources.zip
 bun run size           # checks the size budget; needs both zips
+bun run package        # the versioned release zips, in release/
 ```
 
 ## Release
@@ -61,14 +62,16 @@ Build the store packages from a clean checkout of the release commit, because th
 
 ```sh
 bun install --frozen-lockfile
-bun run zip
+bun run package
 bun run size
 ```
 
-| Store | Upload from `dist/` |
+`bun run package` builds every zip again and writes the versioned copies to `release/`, replacing what's there. It refuses to run under a Bun other than the one `.bun-version` pins, with uncommitted changes, when building Firefox twice gives different files, or when a zip's manifest version differs from `package.json`.
+
+| Store | Upload from `release/` |
 |---|---|
-| Chrome Web Store | `shortlister-<version>-chrome.zip` |
-| Microsoft Edge Add-ons | the same `shortlister-<version>-chrome.zip` |
+| Chrome Web Store | `shortlister-<version>.zip` |
+| Microsoft Edge Add-ons | the same `shortlister-<version>.zip` |
 | Firefox Add-ons (AMO) | `shortlister-<version>-firefox.zip`, with `shortlister-<version>-sources.zip` as the source code |
 
 The listing text, permission justifications, data-use answers, reviewer notes and screenshot list are in [store/listing.md](store/listing.md).
@@ -92,7 +95,7 @@ bun install --frozen-lockfile  # downloads the dependencies pinned in bun.lock
 bun run zip:firefox
 ```
 
-The package is `dist/shortlister-<version>-firefox.zip`, and its unpacked files are in `dist/firefox-mv3/`.
+The package is `dist/shortlister-firefox.zip`, and its unpacked files are in `dist/firefox/`.
 
 ## License
 

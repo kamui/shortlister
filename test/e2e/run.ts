@@ -28,7 +28,7 @@ if (!BROWSERS.includes(name)) {
 }
 const only = values.only?.split(',').map(Number);
 
-const extensionDir = join(OUT, 'output', name === 'firefox' ? 'firefox-mv3' : 'chrome-mv3');
+const extensionDir = join(OUT, 'output', name === 'firefox' ? 'firefox' : 'chrome');
 const contentScript = join(extensionDir, 'content-scripts', 'content.js');
 if (!existsSync(contentScript) || !readFileSync(contentScript, 'utf8').includes('shortlister:e2e-set')) {
   console.error(

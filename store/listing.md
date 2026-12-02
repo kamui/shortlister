@@ -141,7 +141,7 @@ AMO also gets:
 Source code: shortlister-<version>-sources.zip is attached. Its README.md, under "Build from the sources zip", has the full steps. With the Bun version pinned in .bun-version and Node.js 22.12 or later:
   bun install --frozen-lockfile
   bun run zip:firefox
-The package is dist/shortlister-<version>-firefox.zip. Bun is not part of the default review environment; install it from the unpacked source directory with:
+The package is dist/shortlister-firefox.zip. Bun is not part of the default review environment; install it from the unpacked source directory with:
   curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"
 
 Expected linter warnings:

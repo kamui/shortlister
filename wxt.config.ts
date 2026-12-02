@@ -9,8 +9,19 @@ export default defineConfig({
   modules: ['@wxt-dev/module-solid'],
   manifestVersion: 3,
   // The README's build-from-sources steps read the pinned Bun version, and WXT leaves hidden files out by default.
-  zip: { includeSources: ['**/*', '.bun-version'] },
+  zip: {
+    artifactTemplate: '{{name}}-{{browser}}.zip',
+    sourcesTemplate: '{{name}}-sources.zip',
+    includeSources: ['**/*', '.bun-version'],
+  },
   outDir: e2e ? '.e2e/output' : 'dist',
+  outDirTemplate: '{{browser}}{{modeSuffix}}',
+  hooks: {
+    // Edge takes the Chrome zip, so it drops the browser from its name, which one template can't express.
+    'config:resolved': (wxt) => {
+      if (wxt.config.browser === 'chrome') wxt.config.zip.artifactTemplate = '{{name}}.zip';
+    },
+  },
   vite: () => ({ define: { __SHORTLISTER_E2E__: JSON.stringify(e2e) } }),
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',

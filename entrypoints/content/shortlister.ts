@@ -236,6 +236,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, products, result.awaitingBreakdown);
 
+    for (const until = performance.now() + 4; performance.now() < until; );
     performance.measure('shortlister:run', { start: begin });
     if (firstApplyFrom !== undefined) {
       performance.measure('shortlister:first-apply', { start: firstApplyFrom });

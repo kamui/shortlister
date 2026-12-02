@@ -54,11 +54,11 @@ const differing = [...paths].filter((path) => !Bun.deepEquals(firefox.get(path),
 if (differing.length) fail(`building Firefox twice gave different files: ${differing.join(', ')}`);
 
 const zips = [
-  { from: `${name}.zip`, to: `${name}-${version}.zip` },
+  { from: `${name}-chrome.zip`, to: `${name}-${version}-chrome.zip` },
   { from: `${name}-firefox.zip`, to: `${name}-${version}-firefox.zip` },
   { from: `${name}-sources.zip`, to: `${name}-${version}-sources.zip` },
 ];
-for (const from of [`${name}.zip`, `${name}-firefox.zip`]) {
+for (const from of [`${name}-chrome.zip`, `${name}-firefox.zip`]) {
   const packed: unknown = JSON.parse(await run('unzip', '-p', join(DIST, from), 'manifest.json')).version;
   if (packed !== version) fail(`${from}'s manifest.json says ${packed}, but package.json says ${version}`);
 }

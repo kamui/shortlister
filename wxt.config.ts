@@ -17,12 +17,6 @@ export default defineConfig({
   },
   outDir: e2e ? '.e2e/output' : 'dist',
   outDirTemplate: '{{browser}}{{modeSuffix}}',
-  hooks: {
-    // Edge takes the Chrome zip, so it drops the browser from its name, which one template can't express.
-    'config:resolved': (wxt) => {
-      if (wxt.config.browser === 'chrome') wxt.config.zip.artifactTemplate = '{{name}}.zip';
-    },
-  },
   vite: () => ({ define: { __SHORTLISTER_E2E__: JSON.stringify(e2e) } }),
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',

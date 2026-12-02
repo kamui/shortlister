@@ -174,18 +174,19 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 
 ## Screenshots
 
-1280×800 PNGs, captured locally and uploaded to the stores, not kept in the repo. [Chrome](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) takes up to 5, [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) up to 6, and [AMO](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) recommends this size. Upload them in this order:
+1280×800 PNGs in this folder, captured from live amazon.com with the Chrome build. They show only physical products, so no book covers or other cover art. [Chrome](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) takes up to 5, [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) up to 6, and [AMO](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) recommends this size. Upload them in this order:
 
 | File | Shows | Caption | Source |
 |---|---|---|---|
-| `shortlister-1-status-bar.png` | The status bar and cutoffs on an amazon.com book search | Only the well-rated results, with the cutoffs in view | Extra capture, cropped to the results column |
+| `shortlister-1-status-bar.png` | The status bar and cutoffs on a "cast iron skillet" search | Only the well-rated results, with the cutoffs in view | The top of the filtered page |
 | `shortlister-2-show-hidden.png` | "Show hidden", with the reason on each hidden result | See what was hidden, and why | Extra capture after "Show hidden" |
 | `shortlister-3-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, minimum results and filters | Popup capture on a plain canvas |
 | `shortlister-4-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
-| `shortlister-5-adapts.png` | Different cutoffs on an amazon.co.uk search | Cutoffs adapt to each search | Extra capture, cropped to the results column |
+| `shortlister-5-adapts.png` | Different cutoffs on a "stainless steel mixing bowls" search | Cutoffs adapt to each search | The top of the filtered page |
 
 To capture them again:
 
-1. `bun run build:chrome`, then `bun run canary --headed --screenshots <dir>`. The canary captures only the filtered page.
-2. Capture the "Show hidden" and paused states from one more search with the built extension loaded, and the popup (`popup.html`) separately.
-3. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address: cover it.
+1. `bun run build:chrome`, then load `dist/chrome` in Chrome with a 1280×800 window.
+2. Scroll each search to the end and back before capturing, so the rating breakdowns finish and the bar shows no "Checking" count.
+3. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
+4. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address: cover it. Pick searches for plain physical products, without book, film or game cover art or brand banner ads.

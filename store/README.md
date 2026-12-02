@@ -1,24 +1,28 @@
-# Store listing
+# Store listings
 
-Text and answers for the Chrome Web Store, Microsoft Edge Add-ons and Firefox Add-ons (AMO). Edge takes the same zip as Chrome. See [Release](../README.md#release) for the packages.
+Each store has its own file with every answer it asks for. Text that all three stores share, like the long description, reviewer notes and screenshots, is below, and each store file links to it. See [Release](../README.md#release) to build the packages.
+
+| Store | File | Upload from `release/` |
+|---|---|---|
+| Chrome Web Store | [chrome.md](chrome.md) | `shortlister-<version>-chrome.zip` |
+| Microsoft Edge Add-ons | [edge.md](edge.md) | the same `shortlister-<version>-chrome.zip` |
+| Firefox Add-ons (AMO) | [firefox.md](firefox.md) | `shortlister-<version>-firefox.zip`, with `shortlister-<version>-sources.zip` as the source code |
 
 ## Name
+
+Every store takes the name from the package: `extName` in `public/_locales/en/messages.json`.
 
 > Shortlister - Amazon Search, Cut to the Best
 
 44 characters. The limit is 75 for Chrome's [manifest `name`](https://developer.chrome.com/docs/extensions/reference/manifest/name), and 45 for AMO and Edge [according to MDN](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/name) (as of February 2024).
 
-If a store rejects it, use the [fallback title](#if-a-store-rejects-amazon-in-the-title).
+### If a store rejects "Amazon" in the title
 
-## Short description
+Use this title (37 characters), and keep Amazon in the short and long descriptions, which already name it:
 
-**Chrome Web Store and Edge Add-ons.** Both show the manifest description, `extDescription` in `public/_locales/en/messages.json`. Chrome limits it to [132 characters](https://developer.chrome.com/docs/extensions/reference/manifest/description); Edge [reads it from the manifest](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) and documents no separate limit. It is 90 characters:
+> Shortlister - Search, Cut to the Best
 
-> Hide poorly rated and sponsored Amazon results, with thresholds that adapt to each search.
-
-**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 237:
-
-> Hides poorly rated and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and filters, on by default, check the share of 5★ and 1★ ratings. Collects no data.
+Change `extName` in `public/_locales/en/messages.json`, rebuild and upload again to Chrome and Edge. Rebuild the Firefox package and sources zip from the same change, so every store carries the same name.
 
 ## Long description
 
@@ -62,29 +66,9 @@ Free and open source (MIT) by Jack Chu, with no ads and no affiliate links: http
 Shortlister is not affiliated with or endorsed by Amazon.
 ```
 
-## Single purpose
+## What Shortlister does with data
 
-> Filter Amazon search results: hide poorly rated and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search.
-
-## Permission justifications
-
-**`storage`**
-
-> Saves the user's settings in sync storage and applies changes to open search tabs. When a 5★ or 1★ filter is on, also keeps each checked breakdown (store, product ID, two percentages, time) in local storage, used for 24 hours, and the time until which checks are on hold after Amazon limits requests.
-
-**Host access to Amazon**
-
-> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. While a 5★ or 1★ filter is on (both are on by default), it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
-
-The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered for paths matching `/s*` and `/*/s*`, and exits at once unless the path is a search path (`/s` or `/<locale>/s`).
-
-**Remote code**
-
-> No, I am not using remote code.
-
-## Data-use disclosures
-
-What the code does, behind every answer below:
+What the code does, behind every store's privacy answers:
 
 | Data | Handling | Leaves the browser? |
 |---|---|---|
@@ -97,28 +81,9 @@ Shortlister sends nothing to its developer, and has no analytics, ads or servers
 
 **Privacy policy URL:** `https://github.com/kamui/shortlister/blob/main/PRIVACY.md`
 
-### Chrome Web Store
-
-Google requires disclosure of [data that is only handled locally](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), so answer for what Shortlister handles, not only for what leaves the browser. On the [Privacy tab](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy):
-
-- **Data usage:** check **Website content** and **Web history**. Shortlister reads product listings on search pages and caches rating percentages, and it files each tab's thresholds and pause state under the search page's address, which includes the search words; Google counts URLs the browser visits as web browsing activity even when they stay on the device. Leave personally identifiable, health, financial and authentication information, personal communications, location and user activity unchecked.
-- **Certifications:** certify all of them. Data isn't sold or transferred to third parties, isn't used for anything but the single purpose, and isn't used for creditworthiness or lending.
-- **Privacy policy:** the URL above.
-
-The category names come from the dashboard form, which Google's pages show only as screenshots. Check them against the live form.
-
-### Microsoft Edge Add-ons
-
-On the [Privacy page](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension), give the same answers as for Chrome: **Website content** and **Web history**, every certification, no remote code, and the privacy policy URL. Nothing is collected by the developer; the disclosure covers what the extension reads and caches on the device.
-
-### Firefox Add-ons (AMO)
-
-- The manifest declares `browser_specific_settings.gecko.data_collection_permissions: { required: ["none"] }`, so Firefox's [data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) shows that Shortlister collects no data. Nothing goes to the developer or to any service other than the Amazon store being browsed. The rating popup requests are explained in the reviewer notes.
-- **Privacy policy:** paste the text of [`PRIVACY.md`](../PRIVACY.md). It has no tables or relative links, so it survives a plain-text field.
-
 ## Reviewer notes
 
-Paste into Chrome's test instructions, Edge's notes for certification and AMO's notes to reviewers. Add the Firefox part for AMO only.
+Paste into Chrome's test instructions, Edge's notes for certification and AMO's notes to reviewers. AMO gets [a second part](firefox.md#notes-to-reviewers) after it.
 
 ```text
 Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The toolbar popup holds every setting.
@@ -135,51 +100,9 @@ The response is parsed with DOMParser to read two numbers. It is not inserted in
 There is no background script, no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
 ```
 
-AMO also gets:
-
-```text
-Source code: shortlister-<version>-sources.zip is attached. Its README.md, under "Build from the sources zip", has the full steps. With the Bun version pinned in .bun-version and Node.js 22.12 or later:
-  bun install --frozen-lockfile
-  bun run zip:firefox
-The package is dist/shortlister-firefox.zip. Bun is not part of the default review environment; install it from the unpacked source directory with:
-  curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"
-
-Expected linter warnings:
-- UNSAFE_VAR_ASSIGNMENT (innerHTML) in the popup chunk: SolidJS creates its compiled, static templates this way. No page or user data goes into it.
-- KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION: Firefox for Android is not supported.
-
-The popup chunk's one fetch call is the bundler's module-preload fallback for the extension's own files.
-```
-
-### If a store rejects "Amazon" in the title
-
-Use this title (37 characters), and keep Amazon in the short and long descriptions, which already name it:
-
-> Shortlister - Search, Cut to the Best
-
-Chrome and Edge take the title from the package, so change `extName` in `public/_locales/en/messages.json`, rebuild and upload again. Rebuild the Firefox package and sources zip from the same change, so every store carries the same name.
-
-## Listing fields
-
-| Field | Value |
-|---|---|
-| Category | Shopping |
-| Language | English |
-| Price | Free |
-| Website | `https://github.com/kamui/shortlister` |
-| Support | `https://github.com/kamui/shortlister/issues` |
-| License (AMO) | MIT |
-| Platforms (AMO) | Firefox for desktop only. Leave Firefox for Android unchecked. |
-
 ## Images
 
-`bun run icons` draws these from `assets/icon.svg` and `assets/promo-small.svg`.
-
-| File | Where it goes |
-|---|---|
-| `store-icon-128.png` | Chrome's "Store icon" ([128×128](https://developer.chrome.com/docs/webstore/images)). The same image is `public/icon/128.png`, the 128 px icon inside the zip. |
-| `promo-small-440x280.png` | Chrome's "Small promo tile" ([440×280](https://developer.chrome.com/docs/webstore/images)). 24-bit PNG, no alpha. |
-| `logo-300.png` | Edge's "Extension Store logo" ([300×300 recommended](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)). |
+`bun run icons` draws `store-icon-128.png`, `logo-300.png` and `promo-small-440x280.png` from `assets/icon.svg` and `assets/promo-small.svg`. Each store file says which ones it takes.
 
 ## Screenshots
 

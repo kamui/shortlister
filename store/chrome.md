@@ -1,5 +1,7 @@
 # Chrome Web Store
 
+Listing: https://chromewebstore.google.com/detail/shortlister-amazon-search/ojcidpdcbnbbongnhenlnmgjjlagfnag
+
 Upload `release/shortlister-<version>-chrome.zip`. Text shared with the other stores is in [README.md](README.md).
 
 ## Store listing

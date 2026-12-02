@@ -61,7 +61,7 @@ bun run build:firefox  # dist/firefox
 bun run build:safari   # dist/safari, which bun run safari wraps in an app
 bun run lint:firefox   # needs build:firefox
 bun run zip            # unversioned zips for testing, in dist/
-bun run zip:chrome     # dist/shortlister.zip, also used for Edge
+bun run zip:chrome     # dist/shortlister-chrome.zip, also used for Edge
 bun run zip:firefox    # dist/shortlister-firefox.zip and dist/shortlister-sources.zip
 bun run size           # checks the size budget; needs both zips and build:safari
 bun run package        # the versioned release zips, in release/
@@ -135,8 +135,8 @@ bun run size
 
 | Store | Upload from `release/` |
 |---|---|
-| Chrome Web Store | `shortlister-<version>.zip` |
-| Microsoft Edge Add-ons | the same `shortlister-<version>.zip` |
+| Chrome Web Store | `shortlister-<version>-chrome.zip` |
+| Microsoft Edge Add-ons | the same `shortlister-<version>-chrome.zip` |
 | Firefox Add-ons (AMO) | `shortlister-<version>-firefox.zip`, with `shortlister-<version>-sources.zip` as the source code |
 
 The listing text, permission justifications, data-use answers, reviewer notes and screenshot list are in [store/listing.md](store/listing.md).

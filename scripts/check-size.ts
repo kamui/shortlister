@@ -65,7 +65,7 @@ async function checkBuild(browser: 'chrome' | 'firefox' | 'safari') {
           item: 'Extension zip',
           bytes: statSync(
             requireFile(
-              join(OUTPUT, browser === 'chrome' ? `${packageJson.name}.zip` : `${packageJson.name}-${browser}.zip`),
+              join(OUTPUT, `${packageJson.name}-${browser}.zip`),
               `bun run zip:${browser}`,
             ),
           ).size,

@@ -608,7 +608,7 @@ test('the rating breakdown note says what turning a filter on does', async () =>
   await renderPopup();
 
   expect(
-    screen.getByText("Turning one on loads Amazon's rating breakdown for up to 20 results per page, as you scroll near them."),
+    screen.getByText("These filters load Amazon's rating breakdown for up to 20 results per page, as you scroll near them."),
   ).toBeTruthy();
 });
 

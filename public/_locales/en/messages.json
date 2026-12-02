@@ -100,7 +100,7 @@
     "message": "Maximum 1★ percentage"
   },
   "popup_breakdown_note": {
-    "message": "Turning one on loads Amazon's rating breakdown for up to 20 results per page, as you scroll near them."
+    "message": "These filters load Amazon's rating breakdown for up to 20 results per page, as you scroll near them."
   },
   "popup_display": {
     "message": "Display"

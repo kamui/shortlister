@@ -3,7 +3,7 @@
     "message": "Shortlister - Amazon Search, Cut to the Best"
   },
   "extDescription": {
-    "message": "Hide weak and sponsored Amazon results, with thresholds that adapt to each search."
+    "message": "Hide poorly rated and sponsored Amazon results, with thresholds that adapt to each search."
   },
   "popup_title": {
     "message": "Shortlister"

@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+release
 stats.html
 stats-*.json
 .wxt

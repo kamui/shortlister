@@ -93,7 +93,7 @@ const reports: Report[] = [];
 let lastLoadAt = -Infinity;
 
 for (const name of browsers) {
-  const extensionDir = join(ROOT, 'dist', name === 'firefox' ? 'firefox-mv3' : 'chrome-mv3');
+  const extensionDir = join(ROOT, 'dist', name === 'firefox' ? 'firefox' : 'chrome');
   if (!existsSync(join(extensionDir, 'manifest.json'))) {
     console.error(`No build in ${extensionDir}. Run \`bun run build:${name}\` first.`);
     process.exit(1);

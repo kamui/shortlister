@@ -1,5 +1,7 @@
 # Shortlister
 
+![Shortlister's settings popup open over an Amazon search for stainless steel mixing bowls, with its bar showing 17 of 48 results at 4.7 stars and 547 ratings or more](.github/readme.png)
+
 Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge, Firefox and Safari that hides weak and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results. For now, Safari on a Mac, iPhone or iPad needs a [local build](#safari).
 
 Work in progress; see [#1](https://github.com/kamui/shortlister/issues/1) for the v1 spec.

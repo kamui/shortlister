@@ -2,11 +2,17 @@
 
 ![An Amazon search for kitchen scales with Shortlister's popup open. Its bar shows 2 of 48 results at 4.7 stars and 93,802 ratings or more, and with Show hidden on, two kept results sit beside greyed-out removed ones labelled "4.6★, under 4.7★"](.github/readme.png)
 
-Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge, Firefox and Safari that hides poorly rated and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results. For now, Safari on a Mac, iPhone or iPad needs a [local build](#safari).
+Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge, Firefox and Safari that hides poorly rated and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results.
 
 Work in progress; see [#1](https://github.com/kamui/shortlister/issues/1) for the v1 spec.
 
 Shortlister collects no data; see the [privacy policy](PRIVACY.md). It is not affiliated with or endorsed by Amazon.
+
+## Install
+
+- **Chrome:** [Chrome Web Store](https://chromewebstore.google.com/detail/shortlister-amazon-search/ojcidpdcbnbbongnhenlnmgjjlagfnag)
+- **Firefox:** `https://addons.mozilla.org/firefox/addon/…`, pending review
+- **Safari** on a Mac, iPhone or iPad: for now, a [local build](#safari)
 
 ## Develop
 

@@ -170,7 +170,16 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 | Support | `https://github.com/kamui/shortlister/issues` |
 | License (AMO) | MIT |
 | Platforms (AMO) | Firefox for desktop only. Leave Firefox for Android unchecked. |
-| Icon | `public/icon/128.png` ([Chrome](https://developer.chrome.com/docs/webstore/images) requires 128×128; [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) accepts it and recommends 300×300) |
+
+## Images
+
+`bun run icons` draws these from `assets/icon.svg` and `assets/promo-small.svg`.
+
+| File | Where it goes |
+|---|---|
+| `store-icon-128.png` | Chrome's "Store icon" ([128×128](https://developer.chrome.com/docs/webstore/images)). The same image is `public/icon/128.png`, the 128 px icon inside the zip. |
+| `promo-small-440x280.png` | Chrome's "Small promo tile" ([440×280](https://developer.chrome.com/docs/webstore/images)). 24-bit PNG, no alpha. |
+| `logo-300.png` | Edge's "Extension Store logo" ([300×300 recommended](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)). |
 
 ## Screenshots
 

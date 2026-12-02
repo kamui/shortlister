@@ -47,6 +47,13 @@ body {
   font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
+/* Safari on iPhone and iPad opens the popup as a sheet the width of the screen, which can be under 360px. */
+@media (hover: none) and (pointer: coarse) {
+  body {
+    width: auto;
+  }
+}
+
 p {
   margin: 0;
 }

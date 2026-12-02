@@ -1,6 +1,6 @@
 # Shortlister privacy policy
 
-Last updated: 30 November 2026
+Last updated: 1 December 2026
 
 This policy covers Shortlister - Amazon Search, Cut to the Best, a browser extension by Jack Chu.
 

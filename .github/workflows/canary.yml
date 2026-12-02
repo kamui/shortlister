@@ -1,6 +1,6 @@
 name: Canary
 # The report job matches past runs to the live or drill scope by this name; test/e2e/canary/decide.ts SCOPES holds it.
-run-name: Canary (${{ inputs.target || 'live' }})
+run-name: Canary (${{ inputs.target }})
 
 on:
   workflow_dispatch:
@@ -28,8 +28,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CANARY_TARGET: ${{ inputs.target || 'live' }}
-  CANARY_SIMULATE: ${{ inputs.simulate || 'none' }}
+  CANARY_TARGET: ${{ inputs.target }}
+  CANARY_SIMULATE: ${{ inputs.simulate }}
   CANARY_STORES: ${{ inputs.stores || 'com,co.uk,de,co.jp' }}
 
 jobs:

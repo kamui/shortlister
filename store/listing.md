@@ -12,20 +12,20 @@ If a store rejects it, use the [fallback title](#if-a-store-rejects-amazon-in-th
 
 ## Short description
 
-**Chrome Web Store and Edge Add-ons.** Both show the manifest description, `extDescription` in `public/_locales/en/messages.json`. Chrome limits it to [132 characters](https://developer.chrome.com/docs/extensions/reference/manifest/description); Edge [reads it from the manifest](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) and documents no separate limit. It is 82 characters:
+**Chrome Web Store and Edge Add-ons.** Both show the manifest description, `extDescription` in `public/_locales/en/messages.json`. Chrome limits it to [132 characters](https://developer.chrome.com/docs/extensions/reference/manifest/description); Edge [reads it from the manifest](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) and documents no separate limit. It is 90 characters:
 
-> Hide weak and sponsored Amazon results, with thresholds that adapt to each search.
+> Hide poorly rated and sponsored Amazon results, with thresholds that adapt to each search.
 
-**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 229:
+**AMO summary.** Limited to [250 characters](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). This one is 237:
 
-> Hides weak and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and filters, on by default, check the share of 5★ and 1★ ratings. Collects no data.
+> Hides poorly rated and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and filters, on by default, check the share of 5★ and 1★ ratings. Collects no data.
 
 ## Long description
 
 Use it in all three stores. Edge requires [250 to 10,000 characters](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension); the [Chrome](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) and [AMO](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) listing guides state no limit.
 
 ```text
-Shortlister hides the weak and sponsored results on Amazon search pages, so the tried-and-true ones are easier to find.
+Shortlister hides the poorly rated and sponsored results on Amazon search pages, so the tried-and-true ones are easier to find.
 
 WHAT'S DIFFERENT
 
@@ -64,7 +64,7 @@ Shortlister is not affiliated with or endorsed by Amazon.
 
 ## Single purpose
 
-> Filter Amazon search results: hide weak and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search.
+> Filter Amazon search results: hide poorly rated and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search.
 
 ## Permission justifications
 

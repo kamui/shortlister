@@ -13,6 +13,7 @@ export default defineConfig({
     artifactTemplate: '{{name}}-{{browser}}.zip',
     sourcesTemplate: '{{name}}-sources.zip',
     includeSources: ['**/*', '.bun-version'],
+    excludeSources: ['release/**'],
   },
   outDir: e2e ? '.e2e/output' : 'dist',
   outDirTemplate: '{{browser}}{{modeSuffix}}',

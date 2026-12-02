@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import packageJson from '../package.json';
 
 interface Manifest {
-  version: string;
   content_scripts?: { js?: string[]; css?: string[] }[];
   action?: { default_popup?: string };
 }

@@ -18,8 +18,11 @@ async function run(...cmd: string[]): Promise<string> {
   return text.trim();
 }
 
+// wxt.config.ts sends e2e builds to .e2e/output, but the release is read from dist/.
+const { SHORTLISTER_E2E: _, ...buildEnv } = process.env;
+
 async function bunRun(script: string): Promise<void> {
-  const proc = Bun.spawn([process.execPath, 'run', script], { cwd: ROOT, stdout: 'inherit', stderr: 'inherit' });
+  const proc = Bun.spawn([process.execPath, 'run', script], { cwd: ROOT, env: buildEnv, stdout: 'inherit', stderr: 'inherit' });
   if ((await proc.exited) !== 0) fail(`bun run ${script} failed`);
 }
 
@@ -41,9 +44,6 @@ if (Bun.version !== pinnedBun) fail(`.bun-version pins Bun ${pinnedBun}, but thi
 if (await run('git', 'status', '--porcelain')) fail('commit or stash your changes first, so the zips match a commit');
 const commit = await run('git', 'rev-parse', '--short', 'HEAD');
 
-// The sources zip takes every file outside dist/, so an earlier release/ would end up inside it.
-await rm(OUT, { recursive: true, force: true });
-
 await bunRun('zip:chrome');
 await bunRun('zip:firefox');
 const firefox = await buildFiles('firefox');
@@ -63,6 +63,7 @@ for (const from of [`${name}.zip`, `${name}-firefox.zip`]) {
   if (packed !== version) fail(`${from}'s manifest.json says ${packed}, but package.json says ${version}`);
 }
 
+await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT);
 console.log(`Packaged ${version} from ${commit} in release/:`);
 for (const { from, to } of zips) {

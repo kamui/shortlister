@@ -178,15 +178,18 @@ Chrome and Edge take the title from the package, so change `extName` in `public/
 
 | File | Shows | Caption | Source |
 |---|---|---|---|
-| `shortlister-1-status-bar.png` | The status bar and cutoffs on a "cast iron skillet" search | Only the well-rated results, with the cutoffs in view | The top of the filtered page |
-| `shortlister-2-show-hidden.png` | "Show hidden", with the reason on each hidden result | See what was hidden, and why | Extra capture after "Show hidden" |
+| `shortlister-1-overview.png` | A "kitchen scale" search with "Show hidden" on: two kept results beside greyed-out removed ones labelled "4.6★, under 4.7★", under the bar, with the toolbar popup open | Keep the best results, and see what was hidden and why | Popup capture placed where Chrome opens it, over the filtered page cropped to the results and zoomed to 125% |
+| `shortlister-2-adapts.png` | The bar on a popular search ("cast iron skillet", ≥4.7★ · 4,970+ ratings) above a niche one ("bread lame", ≥4.6★ · 31+ ratings) | Cutoffs that adapt to each search | The top of two filtered pages, on a plain canvas |
 | `shortlister-3-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, minimum results and filters | Popup capture on a plain canvas |
 | `shortlister-4-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
-| `shortlister-5-popup.png` | The toolbar popup open over a "stainless steel mixing bowls" search | Change settings without leaving the search | Popup capture placed where Chrome opens it, over the top of the filtered page |
+
+The first shot shows what Shortlister does, the second what sets it apart, the third how to tune it and the fourth how to step out of it. Chrome's limit leaves room for one more.
 
 To capture them again:
 
 1. `bun run build:chrome`, then load `dist/chrome` in Chrome with a 1280×800 window.
 2. Scroll each search to the end and back before capturing, so the rating breakdowns finish and the bar shows no "Checking" count.
-3. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas. For shot 5, place the light capture at the top right of a filtered search page, where Chrome opens it.
-4. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address: cover it. Pick searches for plain physical products, without book, film or game cover art or brand banner ads.
+3. For shot 1, set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: revealed results always follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
+4. For shot 2, keep the default settings and capture the bar and the top of the first row on each search.
+5. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
+6. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address, and a sign-in pop-up: hide both. Pick searches for plain physical products, without book, film or game cover art, packaging artwork or brand banner ads.

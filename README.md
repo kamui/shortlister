@@ -27,9 +27,9 @@ bun run test     # unit tests
 
 ## Live Amazon canary
 
-A scheduled workflow, `.github/workflows/canary.yml`, loads the built extension on live Amazon searches every Monday. It opens a `canary` issue when Amazon's markup stops parsing. When Amazon blocks GitHub's runners three runs in a row, it opens a `canary-blocked` issue instead. A `workflow_dispatch` run with `target: fixtures` is a drill: it writes only `(drill)` issues labelled `canary-drill`, and it doesn't count toward the live blocked streak.
+The canary loads the built extension on live Amazon searches. Amazon blocks GitHub's runners, so the workflow, `.github/workflows/canary.yml`, runs only when started by hand; schedule the canary on your own machine instead (see below). A live workflow run opens a `canary` issue when Amazon's markup stops parsing. When Amazon blocks GitHub's runners three runs in a row, it opens a `canary-blocked` issue instead. A run with `target: fixtures` is a drill: it writes only `(drill)` issues labelled `canary-drill`, and it doesn't count toward the live blocked streak.
 
-If GitHub's runners are blocked, run the same checks from your own machine:
+Run the same checks from your own machine:
 
 ```sh
 bun run build:chrome           # the canary loads dist/chrome
@@ -41,6 +41,14 @@ bun run canary --target fixtures --simulate fail   # a drill against the e2e fix
 ```
 
 It prints a table of each store's checks and a verdict, and exits with 1 when a page fails. Reports, screenshots and the HTML of cards that didn't parse go to `.canary/`; `--screenshots <dir>` writes the screenshots somewhere else. A run loads each search page once, retries a page at most once, and waits at least 10 s between loads, so it takes a few minutes.
+
+To keep a weekly check, schedule it on a machine Amazon doesn't block, from a dedicated clone. For example, a crontab entry (cron's `PATH` must include `bun` and the browser):
+
+```sh
+17 14 * * 1  cd ~/shortlister-canary && git pull --ff-only && bun install --frozen-lockfile && bun run build:chrome && bun run canary >> ~/shortlister-canary.log 2>&1
+```
+
+A local run opens no issues. It exits with 1 only when a page fails, and with 0 when Amazon blocks it, so read the verdict in the log as well as alerting on the exit status.
 
 ## Build
 

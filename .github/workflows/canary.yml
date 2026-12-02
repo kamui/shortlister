@@ -3,8 +3,6 @@ name: Canary
 run-name: Canary (${{ inputs.target || 'live' }})
 
 on:
-  schedule:
-    - cron: '17 14 * * 1'
   workflow_dispatch:
     inputs:
       target:
@@ -87,7 +85,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-      actions: write
+      actions: read
     outputs:
       verdict: ${{ steps.report.outputs.verdict }}
     env:
@@ -109,9 +107,6 @@ jobs:
           CANARY_BROWSER_JOBS: ${{ needs.browser.result }}
       - if: steps.report.outputs.verdict == 'fail'
         run: exit 1
-      # GitHub disables scheduled workflows after 60 days without repository activity.
-      - if: always()
-        run: gh workflow enable canary.yml
 
   # Runs only on a pass or fail verdict, so a skipped run of this job marks an inconclusive run for the blocked streak.
   conclusive:

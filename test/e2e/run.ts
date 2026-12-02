@@ -11,7 +11,7 @@ import {
   type BrowserName,
   type Session,
 } from './harness';
-import { MEDIAN_BUDGET_MS, MEDIAN_WARN_MS, SCENARIOS, type Context } from './scenarios';
+import { BASELINE_RATIO_LIMIT, MEDIAN_BUDGET_MS, SCENARIOS, type Context } from './scenarios';
 import { startFixtureServer, type FixtureServer } from './server';
 
 const ROOT = join(import.meta.dir, '..', '..');
@@ -19,21 +19,27 @@ const OUT = join(ROOT, '.e2e');
 const SCENARIO_TIMEOUT_MS = 120_000;
 
 const { values } = parseArgs({
-  options: { browser: { type: 'string' }, only: { type: 'string' } },
+  options: { browser: { type: 'string' }, only: { type: 'string' }, baseline: { type: 'string' } },
 });
 const name = values.browser as BrowserName;
 if (!BROWSERS.includes(name)) {
-  console.error(`Usage: bun run test:e2e --browser <${BROWSERS.join('|')}> [--only 1,5]`);
+  console.error(
+    `Usage: bun run test:e2e --browser <${BROWSERS.join('|')}> [--only 1,5] [--baseline <base commit's e2e build>]`,
+  );
   process.exit(2);
 }
 const only = values.only?.split(',').map(Number);
 
+const buildCommand = `bun run build:e2e${name === 'firefox' ? ' -b firefox' : ''}`;
 const extensionDir = join(OUT, 'output', name === 'firefox' ? 'firefox' : 'chrome');
-const contentScript = join(extensionDir, 'content-scripts', 'content.js');
-if (!existsSync(contentScript) || !readFileSync(contentScript, 'utf8').includes('shortlister:e2e-set')) {
-  console.error(
-    `No e2e build in ${extensionDir}. Run \`bun run build:e2e${name === 'firefox' ? ' -b firefox' : ''}\` first.`,
-  );
+requireE2eBuild(extensionDir, `Run \`${buildCommand}\` first.`);
+const baselineDir = values.baseline;
+if (baselineDir !== undefined) requireE2eBuild(baselineDir, `Run \`${buildCommand}\` in a checkout of the base commit.`);
+
+function requireE2eBuild(dir: string, fix: string) {
+  const contentScript = join(dir, 'content-scripts', 'content.js');
+  if (existsSync(contentScript) && readFileSync(contentScript, 'utf8').includes('shortlister:e2e-set')) return;
+  console.error(`No e2e build in ${dir}. ${fix}`);
   process.exit(1);
 }
 
@@ -99,9 +105,9 @@ for (const scenario of SCENARIOS) {
   const abandoned = new AbortController();
   const { signal } = abandoned;
   const sessions: Session[] = [];
-  const newSession = async () => {
+  const sessionWith = async (dir: string) => {
     signal.throwIfAborted();
-    const session = await launch(name, executable, extensionDir, server);
+    const session = await launch(name, executable, dir, server);
     sessions.push(session);
     await presetSettings(session.page, {});
     if (signal.aborted) {
@@ -110,13 +116,22 @@ for (const scenario of SCENARIOS) {
     }
     return session;
   };
+  const newSession = () => sessionWith(extensionDir);
+  const newBaselineSession = baselineDir === undefined ? undefined : () => sessionWith(baselineDir);
   const started = performance.now();
   const details: Record<string, unknown> = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
       newSession().then((session) =>
-        scenario.run({ browser: name, server: scopedServer(signal), session, newSession, details } satisfies Context),
+        scenario.run({
+          browser: name,
+          server: scopedServer(signal),
+          session,
+          newSession,
+          newBaselineSession,
+          details,
+        } satisfies Context),
       ),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
@@ -175,15 +190,14 @@ if (perf) {
   const d = perf.details as Record<string, number | number[]>;
   const scale = d.runMedianBudgetScale as number;
   const scaled = (ms: number) => (scale === 1 ? `≤ ${ms} ms` : `≤ ${ms * scale} ms (${ms} ms × ${scale} CI scale)`);
-  const median = d.runMedianMs as number;
-  const overWarn = median > MEDIAN_WARN_MS;
-  if (overWarn) {
-    console.log(
-      `::warning title=e2e (${name}) median over ${MEDIAN_WARN_MS} ms::parse + sift + apply median ${median} ms is well over #1's ${MEDIAN_BUDGET_MS} ms budget even allowing for runner speed (CI gate is ${MEDIAN_BUDGET_MS * scale} ms).`,
-    );
-  }
   summary.push(
-    `| parse + sift + apply, median | ${median} ms${overWarn ? ` ⚠️ over ${MEDIAN_WARN_MS} ms` : ''} | ${scaled(MEDIAN_BUDGET_MS)} |`,
+    `| parse + sift + apply, median | ${d.runMedianMs} ms | ${scaled(MEDIAN_BUDGET_MS)} |`,
+    ...(d.baselineRatio === undefined
+      ? ['| base commit, median | not measured (no `--baseline`) | |']
+      : [
+          `| base commit, median | ${d.baselineMedianMs} ms | |`,
+          `| median ÷ base commit's median | ${d.baselineRatio} | ≤ ${BASELINE_RATIO_LIMIT} |`,
+        ]),
     `| parse + sift + apply, p95 | ${d.runP95Ms} ms | ≤ 15 ms |`,
     `| parse + sift + apply, max | ${d.runMaxMs} ms | |`,
     `| first apply after DOMContentLoaded, median | ${d.firstApplyMedianMs} ms | |`,

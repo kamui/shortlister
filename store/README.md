@@ -45,7 +45,8 @@ YOU STAY IN CONTROL
 
 • A bar above the results shows how many you're seeing and the thresholds in use.
 • "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
-• Pause Shortlister for one search in one tab, or switch it off in the toolbar popup.
+• Pause Shortlister for one search in one tab, or switch it off in the settings.
+• The gear in the bar opens the settings on the page, so you don't need to pin Shortlister to the toolbar. The toolbar icon opens the same settings.
 • Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and whether to sort by score. Changes apply right away.
 
 PRIVACY
@@ -86,7 +87,7 @@ Shortlister sends nothing to its developer, and has no analytics, ads or servers
 Paste into Chrome's test instructions, Edge's notes for certification and AMO's notes to reviewers. AMO gets [a second part](firefox.md#notes-to-reviewers) after it.
 
 ```text
-Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The toolbar popup holds every setting.
+Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The gear at the end of the bar opens every setting in a menu on the page. That menu is the extension's own popup.html in a frame, the same page the toolbar icon opens, which is why popup.html is a web-accessible resource, limited to the Amazon hosts.
 
 Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ ratings is in the popup Amazon links from each result. Shortlister requests it only while a 5★ or 1★ filter is on (both are on by default; turning both off stops these requests):
 - the address comes from the result itself and must be on the same origin as the page;

@@ -171,6 +171,16 @@
   "bar_paused": {
     "message": "Paused for this search"
   },
+  "bar_off": {
+    "message": "Off",
+    "description": "Follows the brand name in the bar while filtering is turned off in settings."
+  },
+  "bar_settings": {
+    "message": "Settings"
+  },
+  "bar_settings_menu": {
+    "message": "Shortlister settings"
+  },
   "bar_unreadable": {
     "message": "Couldn't read this page's ratings, so nothing is filtered"
   },

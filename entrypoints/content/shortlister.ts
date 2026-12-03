@@ -157,14 +157,15 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const key = queryKey(location);
     lastSlot = slot;
     lastKey = key;
-    setObserving(current.enabled);
+    // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
+    setObserving(true);
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
       mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
       stopBreakdowns();
       restore(slot);
-      if (mode === 'paused' && slot) showBar(slot, { mode: 'paused' }, false);
+      if (mode !== 'noslot' && slot) showBar(slot, { mode }, false);
       else hideBar();
       firstApplyFrom = undefined;
       finishLoading();

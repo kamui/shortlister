@@ -54,6 +54,11 @@ body {
   }
 }
 
+/* The search page sizes the frame and may narrow it or give it a scrollbar. */
+.framed body {
+  width: auto;
+}
+
 p {
   margin: 0;
 }

@@ -823,6 +823,19 @@ test('a failed access check is caught and shows no banner', async () => {
   expect(banner()).toBeNull();
 });
 
+test('a page without the permissions API shows no banner', async () => {
+  const permissions = fakeBrowser.permissions;
+  Reflect.set(fakeBrowser, 'permissions', undefined);
+  try {
+    await renderPopup();
+    await settle();
+
+    expect(banner()).toBeNull();
+  } finally {
+    Reflect.set(fakeBrowser, 'permissions', permissions);
+  }
+});
+
 test('the access banner stays hidden while access is being checked', async () => {
   contains.mockReturnValue(deferred<boolean>().promise);
   await renderPopup();

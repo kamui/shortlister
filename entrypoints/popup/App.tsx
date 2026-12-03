@@ -176,7 +176,8 @@ function createSettings() {
 function createHostAccess() {
   const origins = hostPermissions();
   const [granted, setGranted] = createSignal(true);
-  onMount(() => browser.permissions.contains({ origins }).then(setGranted, () => {}));
+  // Firefox gives a popup framed in a web page no `permissions` API, so the in-page menu can neither check nor ask.
+  onMount(() => browser.permissions?.contains({ origins }).then(setGranted, () => {}));
   // Firefox can close the popup while its prompt is open, so the next open re-checks `contains`.
   const request = () => browser.permissions.request({ origins }).then(setGranted, () => {});
   return { granted, request };

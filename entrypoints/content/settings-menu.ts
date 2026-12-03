@@ -1,0 +1,58 @@
+import { browser } from '#imports';
+import { t } from '../../lib/i18n';
+import { decodeMenuMessage } from '../../lib/menu-frame';
+
+/**
+ * Drops the toolbar popup down from `gear` in a frame inside `panel`. The frame loads on first open and then stays,
+ * hidden while closed, so a settings write the popup has throttled still lands after the menu closes.
+ */
+export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel: HTMLElement): { close(): void } {
+  let frame: HTMLIFrameElement | undefined;
+  gear.setAttribute('aria-expanded', 'false');
+  panel.hidden = true;
+
+  const onMessage = (event: MessageEvent) => {
+    if (!frame || event.source !== frame.contentWindow) return;
+    const message = decodeMenuMessage(event.data);
+    if (message?.kind === 'height') frame.style.height = `${message.height}px`;
+    else if (message?.kind === 'close') {
+      close();
+      gear.focus();
+    }
+  };
+
+  // Clicks inside the frame never reach this document, so any click that does is outside the menu unless it's in the bar.
+  const onPointerDown = (event: Event) => {
+    if (!event.composedPath().includes(host)) close();
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
+
+  function open() {
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.title = t('bar_settings_menu');
+      frame.src = browser.runtime.getURL('/popup.html');
+      panel.appendChild(frame);
+      addEventListener('message', onMessage);
+    }
+    panel.hidden = false;
+    gear.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    frame.focus();
+  }
+
+  function close() {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    gear.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+  }
+
+  gear.addEventListener('click', () => (panel.hidden ? open() : close()));
+  return { close };
+}

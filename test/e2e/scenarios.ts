@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
-import type { Page } from 'puppeteer-core';
+import type { Frame, Page } from 'puppeteer-core';
 import { expectedOrder, FIXTURES, type Fixture } from './fixtures/pages';
 import {
   changeSettingInPopup,
   clickBarButton,
+  clickGear,
+  clickSwitch,
+  menuFrame,
   openSearch,
   pageMatchesOriginal,
   popoverAsins,
   presetSettings,
   readBar,
   readCards,
+  readMenu,
   readWidgets,
   searchUrl,
+  setSettings,
   visualOrder,
   waitFor,
   type BrowserName,
@@ -85,9 +90,29 @@ async function settleBreakdowns(page: Page): Promise<void> {
   );
 }
 
-async function nextFrames(page: Page): Promise<void> {
+async function nextFrames(page: Page | Frame): Promise<void> {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
+
+async function waitForOffBar(page: Page): Promise<void> {
+  await waitFor(
+    page,
+    'the off bar',
+    () =>
+      document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('[role="status"]')?.textContent ===
+      'Off',
+  );
+}
+
+const menuOpen = () =>
+  document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === false;
+const menuClosed = () =>
+  document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === true;
+
+const sponsoredShown = () =>
+  [...document.querySelectorAll('.AdHolder[data-component-type="s-search-result"]')].every(
+    (card) => card.getAttribute('data-shortlister-state') === 'pass',
+  );
 
 const passingAsins = (fixture: Fixture) => new Set(fixture.cards.filter((c) => c.expect === 'pass').map((c) => c.asin));
 
@@ -383,9 +408,12 @@ export const SCENARIOS: Scenario[] = [
       const { page } = session;
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
       const via = await changeSettingInPopup(session, browser, 'Filter Amazon searches', { enabled: false }, page);
-      await waitFor(page, 'the bar to go', () => document.querySelector('shortlister-status-bar') === null);
+      await waitForOffBar(page);
       assert.deepEqual(await pageMatchesOriginal(page), { slot: true, inlineOrders: 0, shortlisterAttributes: [] });
-      Object.assign(details, { via });
+      const bar = (await readBar(page))!;
+      assert.deepEqual(bar.lines, [], 'the off bar shows only its notice');
+      assert.deepEqual(await readMenu(page), { expanded: 'false', open: false, frameHeight: 0, focus: null }, 'the off bar keeps a closed settings gear');
+      Object.assign(details, { via, bar });
     },
   },
   {
@@ -504,6 +532,70 @@ export const SCENARIOS: Scenario[] = [
         `first apply ${stats.firstApplyMaxMs} ms after DOMContentLoaded > 100 ms`,
       );
       assert.deepEqual(stats.shortlisterLongTasks, [], 'long tasks attributable to Shortlister');
+    },
+  },
+  {
+    id: 11,
+    name: 'Settings menu in the bar',
+    async run({ browser, session: { page }, details }) {
+      await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
+      if (browser === 'firefox') {
+        // Firefox over BiDi delivers Enter to a focused button without activating it.
+        await clickGear(page);
+      } else {
+        await (await page.waitForSelector('shortlister-status-bar >>> .gear'))!.focus();
+        await page.keyboard.press('Enter');
+      }
+      await waitFor(page, 'the menu to take the popup height', () => {
+        const frame = document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('iframe');
+        return (frame?.getBoundingClientRect().height ?? 0) > 100;
+      });
+      const opened = (await readMenu(page))!;
+      assert.deepEqual([opened.expanded, opened.open, opened.focus], ['true', true, 'iframe'], 'the open menu has focus');
+
+      let via: 'menu' | 'bridge';
+      if (browser === 'firefox') {
+        // Firefox's BiDi doesn't expose the extension frame, so the bridge turns Shortlister off instead.
+        via = 'bridge';
+        await setSettings(page, { enabled: false });
+      } else {
+        via = 'menu';
+        const frame = await menuFrame(page);
+        await waitFor(frame, 'the menu to fit without scrolling', () => document.documentElement.scrollHeight <= innerHeight);
+        await page.keyboard.press('Tab');
+        assert.equal(
+          await frame.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+          'Filter Amazon searches',
+          'Tab moves into the menu',
+        );
+        await clickSwitch(frame, 'Hide sponsored results');
+        await waitFor(page, 'sponsored cards to be shown', sponsoredShown);
+        await clickSwitch(frame, 'Filter Amazon searches');
+      }
+      await waitForOffBar(page);
+      assert.deepEqual(
+        await pageMatchesOriginal(page),
+        { slot: true, inlineOrders: 0, shortlisterAttributes: [] },
+        'turning off restores the page',
+      );
+      assert.equal((await readMenu(page))!.open, true, 'the menu stays open in the off bar');
+
+      await page.keyboard.press('Escape');
+      await waitFor(page, 'Escape to close the menu', menuClosed);
+      assert.equal((await readMenu(page))!.focus, 'gear', 'focus returns to the gear');
+
+      await clickGear(page);
+      await waitFor(page, 'the menu to reopen', menuOpen);
+      if (browser !== 'firefox') {
+        const frame = await menuFrame(page);
+        // Chrome drops a click that lands in the frame's first two frames after it shows again.
+        await nextFrames(frame);
+        await clickSwitch(frame, 'Filter Amazon searches');
+        await waitFor(page, 'Shortlister to filter again', sponsoredShown);
+      }
+      await page.mouse.click(4, 400);
+      await waitFor(page, 'a click outside to close the menu', menuClosed);
+      Object.assign(details, { via, opened });
     },
   },
 ];

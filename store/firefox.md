@@ -9,6 +9,7 @@ Upload `release/shortlister-<version>-firefox.zip`, with `release/shortlister-<v
 | Field | Value |
 |---|---|
 | Name | From the package. See [Name](README.md#name). |
+| Add-on URL | `shortlister`, for `https://addons.mozilla.org/firefox/addon/shortlister/`. AMO suggests one built from the name, which is 41 characters, but allows at most 30, so click Edit and change it. |
 | Summary | Quoted below |
 | Description | The [long description](README.md#long-description) |
 | Category | Shopping |

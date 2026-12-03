@@ -44,7 +44,7 @@ button {
 }
 .menu { position: absolute; z-index: 2147483647; top: calc(100% + 4px); inset-inline-end: 0; width: min(360px, 100%); }
 iframe {
-  display: block; box-sizing: border-box; width: 100%; height: 0; max-height: calc(100dvh - 16px);
+  display: block; box-sizing: content-box; width: calc(100% - 2px); height: 0; max-height: calc(100dvh - 18px);
   border: 1px solid #c9c9cf; border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.2);
 }
 button:hover { border-color: #b8404a; color: #b8404a; }

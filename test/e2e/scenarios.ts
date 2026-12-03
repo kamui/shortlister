@@ -561,6 +561,7 @@ export const SCENARIOS: Scenario[] = [
       } else {
         via = 'menu';
         const frame = await menuFrame(page);
+        await waitFor(frame, 'the menu to fit without scrolling', () => document.documentElement.scrollHeight <= innerHeight);
         await page.keyboard.press('Tab');
         assert.equal(
           await frame.evaluate(() => document.activeElement?.getAttribute('aria-label')),

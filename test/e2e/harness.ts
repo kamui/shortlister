@@ -151,7 +151,7 @@ export async function openSearch(page: Page, url: string): Promise<void> {
   }
 }
 
-export async function waitFor(page: Page, what: string, predicate: () => boolean): Promise<void> {
+export async function waitFor(page: Page | Frame, what: string, predicate: () => boolean): Promise<void> {
   try {
     await page.waitForFunction(predicate, { timeout: WAIT_MS, polling: 50 });
   } catch (error) {

@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to Shortlister are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-02
+
+Settings now open from the search page itself, so you no longer need to pin Shortlister to the toolbar.
+
+### Added
+
+- A settings gear at the end of the Shortlister bar, which opens the same settings as the toolbar icon in a menu on the page ([#72](https://github.com/kamui/shortlister/issues/72)).
+- A slim "Off" line with the gear when Shortlister is switched off, so you can switch it back on from the page.
+
+### Changed
+
+- The extension's description says "poorly rated" instead of "weak" results.
+- The Chrome package is now named `shortlister-<version>-chrome.zip`.
+
+### Known limits
+
+- On a store Shortlister has no access to, there is no bar and no gear. Use the toolbar icon to grant access.
+- In Firefox, the menu on the page doesn't show the "Grant access to Amazon" banner. The toolbar popup does.
+- The settings gear hasn't been tried in Safari ([#54](https://github.com/kamui/shortlister/issues/54)).
+
+## [0.1.0] - 2026-12-01
+
+The first release of Shortlister, a browser extension that hides weak and sponsored Amazon search results.
+
+### Added
+
+- Hiding of weak and sponsored Amazon search results, with thresholds that adapt to each search and always show at least a few results.
+- Support for Chrome, Edge and Firefox, and for Safari on macOS, iOS and iPadOS through a [local build](https://github.com/kamui/shortlister/blob/v0.1.0/README.md#safari).
+- A [privacy policy](https://github.com/kamui/shortlister/blob/v0.1.0/PRIVACY.md): Shortlister collects no data.
+
+### Known limits
+
+- There is no Safari package, and Safari hasn't been tested on a device ([#54](https://github.com/kamui/shortlister/issues/54)).
+
+[Unreleased]: https://github.com/kamui/shortlister/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kamui/shortlister/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/kamui/shortlister/releases/tag/v0.1.0

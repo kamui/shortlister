@@ -1,7 +1,9 @@
 import { t } from '../../lib/i18n';
 import type { Thresholds } from '../../lib/sift';
+import { attachSettingsMenu } from './settings-menu';
 
 export type StatusBarState =
+  | { mode: 'off' }
   | { mode: 'paused' }
   | { mode: 'unreadable' }
   | {
@@ -20,7 +22,7 @@ export type StatusBarState =
 const CSS = `
 :host { all: initial !important; display: block !important; }
 .bar {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
   margin-bottom: 8px; padding: 6px 8px; padding-inline-start: 12px;
   border: 1px solid #e1e1e5; border-radius: 10px; background: #f7f7f8; color: #1d1d20;
   font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -35,15 +37,29 @@ button {
   color: inherit; font: inherit; cursor: pointer;
 }
 .reveal { min-width: 11em; }
+.gear { padding-inline: 6px; }
+.gear svg {
+  width: 16px; height: 16px; vertical-align: -4px;
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.menu { position: absolute; z-index: 2147483647; top: calc(100% + 4px); inset-inline-end: 0; width: min(360px, 100%); }
+iframe {
+  display: block; box-sizing: border-box; width: 100%; height: 0; max-height: calc(100dvh - 16px);
+  border: 1px solid #c9c9cf; border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.2);
+}
 button:hover { border-color: #b8404a; color: #b8404a; }
 button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
 [hidden] { display: none !important; }
 @media (forced-colors: active) {
-  .bar, .warning { border-color: CanvasText; }
+  .bar, .warning, iframe { border-color: CanvasText; }
   button, button:hover { border-color: ButtonText; color: ButtonText; }
   button:focus-visible { outline-color: Highlight; }
 }
 `;
+
+const GEAR_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.25"/>' +
+  '<path d="M13.2 6.8 14.9 7v2l-1.7.2-.7 1.6 1.1 1.4-1.4 1.4-1.4-1.1-1.6.7-.2 1.7H7l-.2-1.7-1.6-.7-1.4 1.1-1.4-1.4 1.1-1.4-.7-1.6L1.1 9V7l1.7-.2.7-1.6-1.1-1.4 1.4-1.4 1.4 1.1 1.6-.7L7 1.1h2l.2 1.7 1.6.7 1.4-1.1 1.4 1.4-1.1 1.4z"/></svg>';
 
 export const STATUS_BAR_TAG = 'shortlister-status-bar';
 
@@ -98,16 +114,24 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
 
   const actions = bar.appendChild(document.createElement('div'));
   actions.className = 'actions';
-  actions.hidden = true;
   const button = (onClick: () => void) => {
     const element = appendElement(actions, 'button');
     element.type = 'button';
+    element.hidden = true;
     element.addEventListener('click', onClick);
     return element;
   };
   const reveal = button(() => opts.onToggleReveal());
   reveal.className = 'reveal';
   const pause = button(() => opts.onTogglePause());
+  const gear = appendElement(actions, 'button');
+  gear.type = 'button';
+  gear.className = 'gear';
+  gear.setAttribute('aria-label', t('bar_settings'));
+  gear.append(new DOMParser().parseFromString(GEAR_ICON, 'image/svg+xml').documentElement);
+  const panel = bar.appendChild(document.createElement('div'));
+  panel.className = 'menu';
+  const menu = attachSettingsMenu(host, gear, panel);
 
   return {
     mount(before) {
@@ -121,7 +145,7 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
         summary,
         state.mode === 'normal'
           ? t('bar_showing', count.format(state.shown), count.format(state.total))
-          : t(state.mode === 'paused' ? 'bar_paused' : 'bar_unreadable'),
+          : t(`bar_${state.mode}`),
       );
       setLine(
         thresholds,
@@ -133,15 +157,22 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
       setLine(unchecked, breakdown?.unavailable ? t('bar_unchecked', count.format(breakdown.unavailable)) : null);
       setLine(rateLimited, breakdown?.rateLimited ? t('bar_rate_limited') : null);
 
-      actions.hidden = state.mode === 'unreadable';
       let revealLabel: string | null = null;
       if (normal?.revealed) revealLabel = t('bar_hide');
       else if (normal?.hiddenCount) revealLabel = t('bar_show_hidden', count.format(normal.hiddenCount));
-      if (revealLabel === null && root.activeElement === reveal) pause.focus();
+      let pauseLabel: string | null = null;
+      if (state.mode === 'paused') pauseLabel = t('bar_resume');
+      else if (normal) pauseLabel = t('bar_pause');
+      if (
+        (revealLabel === null && root.activeElement === reveal) ||
+        (pauseLabel === null && root.activeElement === pause)
+      )
+        (pauseLabel === null ? gear : pause).focus();
       setLine(reveal, revealLabel);
-      setText(pause, t(state.mode === 'paused' ? 'bar_resume' : 'bar_pause'));
+      setLine(pause, pauseLabel);
     },
     destroy() {
+      menu.close();
       host.remove();
     },
   };

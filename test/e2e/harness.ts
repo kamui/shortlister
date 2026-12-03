@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import puppeteer, { type Browser, type ElementHandle, type LaunchOptions, type Page } from 'puppeteer-core';
+import puppeteer, { type Browser, type ElementHandle, type Frame, type LaunchOptions, type Page } from 'puppeteer-core';
 import { DEFAULT_SETTINGS, type Settings } from '../../lib/settings-model';
 import { HOSTS } from './fixtures/pages';
 import type { FixtureServer } from './server';
@@ -212,17 +212,58 @@ export async function changeSettingInPopup(
   }
   const popup = await session.browser.newPage();
   await popup.goto(`chrome-extension://${session.extensionId}/popup.html`);
+  await clickSwitch(popup, switchName);
+  await searchPage.bringToFront();
+  return 'popup';
+}
+
+/** Clicks the popup's switch with this label, in the toolbar popup's page or the settings menu's frame. */
+export async function clickSwitch(popup: Page | Frame, name: string): Promise<void> {
   const control = await popup.waitForFunction(
     (name) =>
       [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(
         (input) => (input.getAttribute('aria-label') ?? input.labels?.[0]?.textContent)?.trim() === name,
       ) ?? null,
     { timeout: WAIT_MS, polling: 50 },
-    switchName,
+    name,
   );
   await (control as ElementHandle<HTMLInputElement>).click();
-  await searchPage.bringToFront();
-  return 'popup';
+}
+
+export async function clickGear(page: Page): Promise<void> {
+  const gear = await page.waitForSelector('shortlister-status-bar >>> .gear', { visible: true, timeout: WAIT_MS });
+  await gear!.click();
+}
+
+export interface MenuView {
+  expanded: string | null;
+  open: boolean;
+  frameHeight: number;
+  /** The focused element inside the bar's shadow root, by class or tag. */
+  focus: string | null;
+}
+
+export function readMenu(page: Page): Promise<MenuView | null> {
+  return page.evaluate(() => {
+    const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
+    if (!root) return null;
+    const focused = root.activeElement;
+    return {
+      expanded: root.querySelector('.gear')?.getAttribute('aria-expanded') ?? null,
+      open: root.querySelector<HTMLElement>('.menu')?.hidden === false,
+      frameHeight: root.querySelector('iframe')?.getBoundingClientRect().height ?? 0,
+      focus: focused ? focused.className || focused.localName : null,
+    };
+  });
+}
+
+/** The settings menu's frame. Firefox's BiDi doesn't expose extension frames, so it has none. */
+export async function menuFrame(page: Page): Promise<Frame> {
+  for (const deadline = Date.now() + WAIT_MS; Date.now() < deadline; await Bun.sleep(50)) {
+    const frame = page.frames().find((frame) => frame.url().endsWith('/popup.html'));
+    if (frame) return frame;
+  }
+  throw new Error('timed out waiting for the settings menu frame');
 }
 
 export async function clickBarButton(page: Page, which: 'reveal' | 'pause'): Promise<void> {

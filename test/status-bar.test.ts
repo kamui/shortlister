@@ -1,5 +1,8 @@
+// @vitest-environment-options {"settings": {"enableIframePageLoading": true}}
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createStatusBar, type StatusBarState } from '../entrypoints/content/status-bar';
+import { encodeMenuMessage, type MenuMessage } from '../lib/menu-frame';
 
 type Normal = Extract<StatusBarState, { mode: 'normal' }>;
 
@@ -37,6 +40,7 @@ const EVERYTHING_TEXT = [
 const MINIMAL_TEXT = ['Shortlister', 'Showing 12 of 48', '≥4.5★ · 180+ ratings', 'Show hidden (36)', 'Pause'];
 const PAUSED_TEXT = ['Shortlister', 'Paused for this search', 'Resume'];
 const UNREADABLE_TEXT = ['Shortlister', "Couldn't read this page's ratings, so nothing is filtered"];
+const OFF_TEXT = ['Shortlister', 'Off'];
 
 let slot: HTMLElement;
 
@@ -63,8 +67,10 @@ function setup() {
   const host = slot.previousElementSibling!;
   const root = host.shadowRoot!;
   const visible = () =>
-    [...root.querySelectorAll<HTMLElement>('div *')]
-      .filter((element) => element.children.length === 0 && !element.closest('[hidden]'))
+    [...root.querySelectorAll('div *')]
+      .filter(
+        (element) => element instanceof HTMLElement && element.children.length === 0 && !element.closest('[hidden]'),
+      )
       .map((element) => element.textContent);
   const button = (name: string) => {
     const match = [...root.querySelectorAll('button')].find(
@@ -73,7 +79,9 @@ function setup() {
     if (!match) throw new Error(`No visible "${name}" button`);
     return match;
   };
-  return { bar, host, root, visible, button, onToggleReveal, onTogglePause };
+  const gear = root.querySelector<HTMLButtonElement>('button.gear')!;
+  const menu = root.querySelector<HTMLElement>('.menu')!;
+  return { bar, host, root, visible, button, gear, menu, onToggleReveal, onTogglePause };
 }
 
 test('mount inserts the host immediately before the result slot', () => {
@@ -89,14 +97,14 @@ test('shows only the brand before the first update', () => {
 test('each text element and button takes its direction from its own text', () => {
   const { root } = setup();
   const directions = [...root.querySelectorAll<HTMLElement>('strong, span, button')].map((element) => element.dir);
-  expect(directions).toEqual(Array(10).fill('auto'));
+  expect(directions).toEqual(Array(11).fill('auto'));
 });
 
 test('keeps the buttons in their own container after the text, so wrapping text cannot move them', () => {
   const { root } = setup();
   const bar = root.querySelector('.bar')!;
   const text = bar.querySelector(':scope > .text')!;
-  expect([...bar.children]).toEqual([text, bar.querySelector(':scope > .actions')]);
+  expect([...bar.children]).toEqual([text, bar.querySelector(':scope > .actions'), bar.querySelector(':scope > .menu')]);
   expect([...root.querySelectorAll('strong, span')].every((element) => element.parentElement === text)).toBe(true);
 });
 
@@ -177,6 +185,22 @@ test('unreadable mode shows only the notice', () => {
   expect(visible()).toEqual(UNREADABLE_TEXT);
 });
 
+test('off mode shows only the notice', () => {
+  const { bar, visible } = setup();
+  bar.update({ mode: 'off' });
+  expect(visible()).toEqual(OFF_TEXT);
+});
+
+test('moves focus to the gear when the focused Pause hides', () => {
+  const { bar, root, button, gear } = setup();
+  bar.update(normal());
+  button('Pause').focus();
+
+  bar.update({ mode: 'off' });
+
+  expect(root.activeElement).toBe(gear);
+});
+
 test('switching modes back and forth leaves nothing stale', () => {
   const { bar, visible } = setup();
   const steps: [StatusBarState, string[]][] = [
@@ -186,6 +210,9 @@ test('switching modes back and forth leaves nothing stale', () => {
     [{ mode: 'unreadable' }, UNREADABLE_TEXT],
     [{ mode: 'paused' }, PAUSED_TEXT],
     [{ mode: 'unreadable' }, UNREADABLE_TEXT],
+    [{ mode: 'off' }, OFF_TEXT],
+    [everything, EVERYTHING_TEXT],
+    [{ mode: 'off' }, OFF_TEXT],
     [normal(), MINIMAL_TEXT],
   ];
   for (const [state, text] of steps) {
@@ -217,7 +244,7 @@ test('each button calls its own callback', () => {
 
 test('the buttons are non-submitting <button> elements', () => {
   const { root } = setup();
-  expect([...root.querySelectorAll('button')].map((element) => element.type)).toEqual(['button', 'button']);
+  expect([...root.querySelectorAll('button')].map((element) => element.type)).toEqual(['button', 'button', 'button']);
 });
 
 test('update changes the bar in place, without remounting or rebuilding it', () => {
@@ -302,4 +329,110 @@ test("formats numbers in the browser's locale, whatever the page's language", ()
     'Show hidden (4.444)',
     'Pause',
   ]);
+});
+
+describe('settings menu', () => {
+  // happy-dom can't load an extension page, and logs an error for a frame it can't load.
+  beforeEach(() => {
+    vi.spyOn(fakeBrowser.runtime, 'getURL').mockImplementation((path) => `about:blank#${path}`);
+  });
+
+  const frameOf = (root: ShadowRoot) => root.querySelector('iframe');
+  const fromFrame = (source: MessageEventSource | null, message: MenuMessage) =>
+    window.dispatchEvent(new MessageEvent('message', { data: encodeMenuMessage(message), source }));
+
+  test.each<StatusBarState>([normal(), { mode: 'paused' }, { mode: 'unreadable' }, { mode: 'off' }])(
+    'offers a labelled gear in $mode mode',
+    (state) => {
+      const { bar, gear } = setup();
+      bar.update(state);
+      expect(gear.closest('[hidden]')).toBeNull();
+      expect(gear.getAttribute('aria-label')).toBe('Settings');
+      expect(gear.getAttribute('aria-expanded')).toBe('false');
+    },
+  );
+
+  test('loads the popup in a frame on first open, and keeps that frame while closed', () => {
+    const { root, gear, menu } = setup();
+    expect(frameOf(root)).toBeNull();
+
+    gear.click();
+    const frame = frameOf(root)!;
+    expect(frame.src).toBe('about:blank#/popup.html');
+    expect(frame.title).toBe('Shortlister settings');
+    expect(menu.hidden).toBe(false);
+    expect(gear.getAttribute('aria-expanded')).toBe('true');
+
+    gear.click();
+    expect(menu.hidden).toBe(true);
+    expect(gear.getAttribute('aria-expanded')).toBe('false');
+    expect(frameOf(root)).toBe(frame);
+
+    gear.click();
+    expect(root.querySelectorAll('iframe')).toHaveLength(1);
+  });
+
+  test('moves focus into the frame when it opens', () => {
+    const { root, gear } = setup();
+    gear.click();
+    expect(root.activeElement).toBe(frameOf(root));
+  });
+
+  test('takes the height the frame reports, and only from that frame', () => {
+    const { root, gear } = setup();
+    gear.click();
+    const frame = frameOf(root)!;
+
+    fromFrame(frame.contentWindow, { kind: 'height', height: 512 });
+    expect(frame.style.height).toBe('512px');
+
+    fromFrame(window, { kind: 'height', height: 10 });
+    window.postMessage('shortlister:menu{"kind":"close"}', '*');
+    expect(frame.style.height).toBe('512px');
+  });
+
+  test('closes and returns focus to the gear when Escape is pressed in the frame', () => {
+    const { root, gear, menu } = setup();
+    gear.click();
+    fromFrame(frameOf(root)!.contentWindow, { kind: 'close' });
+    expect(menu.hidden).toBe(true);
+    expect(gear.getAttribute('aria-expanded')).toBe('false');
+    expect(root.activeElement).toBe(gear);
+  });
+
+  test('closes on Escape in the page', () => {
+    const { gear, menu } = setup();
+    gear.click();
+    gear.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    expect(menu.hidden).toBe(true);
+  });
+
+  test('closes on a click outside the bar, not inside it', () => {
+    const { bar, gear, menu, button } = setup();
+    bar.update(normal());
+    gear.click();
+
+    button('Pause').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    expect(menu.hidden).toBe(false);
+
+    document.querySelector('h1')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    expect(menu.hidden).toBe(true);
+  });
+
+  test('stays open while the bar changes mode', () => {
+    const { bar, gear, menu } = setup();
+    bar.update(normal());
+    gear.click();
+    bar.update({ mode: 'off' });
+    bar.update(normal());
+    expect(menu.hidden).toBe(false);
+  });
+
+  test('destroy closes the menu', () => {
+    const { bar, gear, menu } = setup();
+    gear.click();
+    bar.destroy();
+    expect(menu.hidden).toBe(true);
+    expect(gear.getAttribute('aria-expanded')).toBe('false');
+  });
 });

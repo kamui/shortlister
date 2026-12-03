@@ -285,10 +285,11 @@ describe('restore', () => {
     expect(document.documentElement.hasAttribute('data-shortlister-reveal')).toBe(false);
   });
 
-  test('disabling removes the bar and re-enabling applies again', async () => {
+  test('disabling leaves the off bar and re-enabling applies again', async () => {
     await load('/s?k=cable', PAGE_ONE);
     await saveSettings({ enabled: false });
-    expect(barRoot()).toBeNull();
+    expect(barText()).toBe('Off');
+    expect(barLines()).toEqual(['Shortlister', 'Off']);
     await saveSettings({ enabled: true });
     expect(state('A')).toBe('pass');
     expect(barText()).toBe('Showing 4 of 8');
@@ -314,16 +315,27 @@ describe('restore', () => {
     expect(state('N')).toBeNull();
   });
 
-  test('does not observe the page while disabled', async () => {
-    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
-    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+  test('while disabled, keeps the off bar on a page that removes it or swaps its result slot', async () => {
     await saveSettings({ enabled: false });
     await load('/s?k=cable', PAGE_ONE);
-    expect(observe).not.toHaveBeenCalled();
-    await saveSettings({ enabled: true });
-    expect(observe).toHaveBeenCalledTimes(1);
+    expect(barText()).toBe('Off');
+
+    document.querySelector('shortlister-status-bar')!.remove();
+    await flush();
+    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
+
+    document.querySelector('#search')!.innerHTML = PAGE_TWO;
+    await flush();
+    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
+    expect(barText()).toBe('Off');
+    expect(state('P')).toBeNull();
+    expect(sift).not.toHaveBeenCalled();
+  });
+
+  test('while disabled, shows no bar on a page without a result slot', async () => {
     await saveSettings({ enabled: false });
-    expect(disconnect).toHaveBeenCalledTimes(1);
+    await load('/s?k=cable', '<div>No results</div>');
+    expect(barRoot()).toBeNull();
   });
 });
 

@@ -24,6 +24,8 @@ export default defineConfig({
     default_locale: 'en',
     permissions: ['storage'],
     host_permissions: hostPermissions(),
+    // The settings gear in the search page's bar frames the popup.
+    web_accessible_resources: [{ resources: ['popup.html'], matches: hostPermissions() }],
     ...(browser === 'firefox' && {
       browser_specific_settings: {
         gecko: {

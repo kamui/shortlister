@@ -4,9 +4,15 @@ import { decodeMenuMessage, MENU_PORT } from '../../lib/menu-frame';
 
 /**
  * Drops the toolbar popup down from `gear` in a frame inside `panel`. The frame loads on first open and then stays,
- * hidden while closed, so a settings write the popup has throttled still lands after the menu closes.
+ * hidden while closed, so a settings write the popup has throttled still lands after the menu closes. Call `dropFrame`
+ * before inserting `host` again: a re-inserted frame gets a fresh about:blank document, which nothing navigates to the
+ * popup and whose load would take the menu port.
  */
-export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel: HTMLElement): { close(): void } {
+export function attachSettingsMenu(
+  host: Element,
+  gear: HTMLButtonElement,
+  panel: HTMLElement,
+): { close(): void; dropFrame(): void } {
   let frame: HTMLIFrameElement | undefined;
   let port: MessagePort | undefined;
   gear.setAttribute('aria-expanded', 'false');
@@ -66,6 +72,14 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     document.removeEventListener('keydown', onKeyDown, true);
   }
 
+  function dropFrame() {
+    close();
+    port?.close();
+    port = undefined;
+    frame?.remove();
+    frame = undefined;
+  }
+
   gear.addEventListener('click', () => (panel.hidden ? open() : close()));
-  return { close };
+  return { close, dropFrame };
 }

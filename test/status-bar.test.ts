@@ -386,6 +386,24 @@ describe('settings menu', () => {
     expect(root.querySelectorAll('iframe')).toHaveLength(1);
   });
 
+  test('loads the popup again on the first open after the page removes the bar and it is mounted again', () => {
+    const { bar, host, root, gear, menu } = setup();
+    gear.click();
+    const first = frameOf(root)!;
+
+    host.remove();
+    bar.mount(slot);
+    expect(menu.hidden).toBe(true);
+    expect(gear.getAttribute('aria-expanded')).toBe('false');
+    expect(first.isConnected).toBe(false);
+
+    gear.click();
+    const frame = frameOf(root)!;
+    expect(frame).not.toBe(first);
+    expect(frame.contentWindow!.location.href).toBe('about:blank#/popup.html');
+    expect(root.querySelectorAll('iframe')).toHaveLength(1);
+  });
+
   test('moves focus into the frame when it opens', () => {
     const { root, gear } = setup();
     gear.click();

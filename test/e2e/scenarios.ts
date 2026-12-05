@@ -616,29 +616,47 @@ export const SCENARIOS: Scenario[] = [
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
       await assertSifted(page, FIXTURES.rich);
 
-      await clickGear(page);
-      await waitFor(page, 'the menu to take the popup height', () => {
+      const popupHeight = () => {
         const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
         return (frame?.getBoundingClientRect().height ?? 0) > 100;
-      });
-      const foreign = await page.evaluate(() =>
-        (window as unknown as { shortlisterE2eMessageOrigins: string[] }).shortlisterE2eMessageOrigins.filter(
-          (origin) => origin !== location.origin,
-        ),
-      );
-      assert.deepEqual(foreign, [], 'the page receives no message from the settings menu');
+      };
       // Firefox can hand a page the frame element, and e2e builds open the bar's root, so read it as a page can.
-      const frameView = await page.evaluate(() => {
+      const frameView = () => {
         const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
         let href: string | null = null;
         try {
           href = frame?.contentWindow?.location.href ?? null;
         } catch {}
         return { found: frame !== null && frame !== undefined, src: frame?.getAttribute('src') ?? null, href };
-      });
-      assert.deepEqual(frameView, { found: true, src: null, href: null }, 'a page holding the frame reads its URL');
+      };
+      await clickGear(page);
+      await waitFor(page, 'the menu to take the popup height', popupHeight);
+      const foreign = await page.evaluate(() =>
+        (window as unknown as { shortlisterE2eMessageOrigins: string[] }).shortlisterE2eMessageOrigins.filter(
+          (origin) => origin !== location.origin,
+        ),
+      );
+      assert.deepEqual(foreign, [], 'the page receives no message from the settings menu');
+      assert.deepEqual(
+        await page.evaluate(frameView),
+        { found: true, src: null, href: null },
+        'a page holding the frame reads its URL',
+      );
       await page.keyboard.press('Escape');
       await waitFor(page, 'Escape to close the menu', menuClosed);
+
+      await page.evaluate(() => document.querySelector('[shortlister-status-bar]')!.remove());
+      await waitFor(page, 'the bar to be mounted again', () => document.querySelector('[shortlister-status-bar]') !== null);
+      await clickGear(page);
+      await waitFor(page, 'the menu to open again', menuOpen);
+      await waitFor(page, 'the mounted-again menu to take the popup height', popupHeight);
+      assert.deepEqual(
+        await page.evaluate(frameView),
+        { found: true, src: null, href: null },
+        'the mounted-again menu loads the popup',
+      );
+      await page.keyboard.press('Escape');
+      await waitFor(page, 'Escape to close the mounted-again menu', menuClosed);
 
       // WXT names this event after the extension, and its ID is public.
       const forged = await page.evaluate((id) => {

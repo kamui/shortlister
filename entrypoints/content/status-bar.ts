@@ -61,7 +61,7 @@ const GEAR_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.25"/>' +
   '<path d="M13.2 6.8 14.9 7v2l-1.7.2-.7 1.6 1.1 1.4-1.4 1.4-1.4-1.1-1.6.7-.2 1.7H7l-.2-1.7-1.6-.7-1.4 1.1-1.4-1.4 1.1-1.4-.7-1.6L1.1 9V7l1.7-.2.7-1.6-1.1-1.4 1.4-1.4 1.4 1.1 1.6-.7L7 1.1h2l.2 1.7 1.6.7 1.4-1.1 1.4 1.4-1.1 1.4z"/></svg>';
 
-export const STATUS_BAR_TAG = 'shortlister-status-bar';
+export const STATUS_BAR_ATTR = 'shortlister-status-bar';
 
 function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -88,7 +88,9 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   // The messages follow the browser's locale, not the page's, so the numbers do too.
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const host = document.createElement(STATUS_BAR_TAG);
+  // Built in, because a page can define a custom element first and read even its closed root through ElementInternals.
+  const host = document.createElement('div');
+  host.setAttribute(STATUS_BAR_ATTR, '');
   // Closed, so page scripts can't read the menu frame's extension URL; the e2e harness reads the bar through an open one.
   const root = host.attachShadow({ mode: __SHORTLISTER_E2E__ ? 'open' : 'closed' });
   root.appendChild(document.createElement('style')).textContent = CSS;

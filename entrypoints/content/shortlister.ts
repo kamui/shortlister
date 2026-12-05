@@ -5,7 +5,7 @@ import { loadSettings, watchSettings } from '../../lib/settings';
 import type { Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type SiftResult } from '../../lib/sift';
 import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
-import { createStatusBar, STATUS_BAR_TAG, type StatusBarState } from './status-bar';
+import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
 
 const SLOT = '.s-main-slot';
 const LOADING = 'data-shortlister-loading';
@@ -151,7 +151,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function barMounted(slot: Element) {
-    return slot.previousElementSibling?.localName === STATUS_BAR_TAG;
+    return slot.previousElementSibling?.hasAttribute(STATUS_BAR_ATTR) ?? false;
   }
 
   function run(throttleBar = false) {

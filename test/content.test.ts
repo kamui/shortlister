@@ -80,7 +80,7 @@ const slot = () => document.querySelector<HTMLElement>('.s-main-slot')!;
 const cardEl = (asin: string) => document.querySelector<HTMLElement>(`[data-asin="${asin}"]`)!;
 const state = (asin: string) => cardEl(asin).getAttribute('data-shortlister-state');
 const order = (element: Element) => (element as HTMLElement).style.order;
-const barRoot = () => document.querySelector('shortlister-status-bar')?.shadowRoot ?? null;
+const barRoot = () => document.querySelector('[shortlister-status-bar]')?.shadowRoot ?? null;
 const barText = () => barRoot()?.querySelector('[role="status"]')?.textContent ?? null;
 const barLines = () =>
   [...(barRoot()?.querySelectorAll<HTMLElement>('.text > *') ?? [])].filter((line) => !line.hidden).map((line) => line.textContent);
@@ -320,13 +320,13 @@ describe('restore', () => {
     await load('/s?k=cable', PAGE_ONE);
     expect(barText()).toBe('Off');
 
-    document.querySelector('shortlister-status-bar')!.remove();
+    document.querySelector('[shortlister-status-bar]')!.remove();
     await flush();
-    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
+    expect(slot().previousElementSibling?.hasAttribute('shortlister-status-bar')).toBe(true);
 
     document.querySelector('#search')!.innerHTML = PAGE_TWO;
     await flush();
-    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
+    expect(slot().previousElementSibling?.hasAttribute('shortlister-status-bar')).toBe(true);
     expect(barText()).toBe('Off');
     expect(state('P')).toBeNull();
     expect(sift).not.toHaveBeenCalled();
@@ -366,9 +366,9 @@ describe('re-runs', () => {
 
   test('re-mounts the bar when the page removes it', async () => {
     await load('/s?k=cable', PAGE_ONE);
-    document.querySelector('shortlister-status-bar')!.remove();
+    document.querySelector('[shortlister-status-bar]')!.remove();
     await flush();
-    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
+    expect(slot().previousElementSibling?.hasAttribute('shortlister-status-bar')).toBe(true);
     expect(barText()).toBe('Showing 4 of 8');
   });
 
@@ -377,7 +377,7 @@ describe('re-runs', () => {
     document.querySelector('#search')!.innerHTML = PAGE_TWO;
     await flush();
     expect(state('P')).not.toBeNull();
-    expect(slot().previousElementSibling?.localName).toBe('shortlister-status-bar');
+    expect(slot().previousElementSibling?.hasAttribute('shortlister-status-bar')).toBe(true);
   });
 
   test('applies when the result slot appears after DOMContentLoaded', async () => {

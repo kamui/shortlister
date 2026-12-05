@@ -99,15 +99,15 @@ async function waitForOffBar(page: Page): Promise<void> {
     page,
     'the off bar',
     () =>
-      document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('[role="status"]')?.textContent ===
+      document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('[role="status"]')?.textContent ===
       'Off',
   );
 }
 
 const menuOpen = () =>
-  document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === false;
+  document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === false;
 const menuClosed = () =>
-  document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === true;
+  document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === true;
 
 const sponsoredShown = () =>
   [...document.querySelectorAll('.AdHolder[data-component-type="s-search-result"]')].every(
@@ -249,7 +249,7 @@ export const SCENARIOS: Scenario[] = [
 
       await clickBarButton(page, 'pause');
       await waitFor(page, 'the paused bar', () => {
-        const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
+        const root = document.querySelector('[shortlister-status-bar]')?.shadowRoot;
         return root?.querySelector('[role="status"]')?.textContent === 'Paused for this search';
       });
       const restored = await pageMatchesOriginal(page);
@@ -391,7 +391,7 @@ export const SCENARIOS: Scenario[] = [
       await openSearch(fresh.page, urlOf(fixture, 'breakdown'));
       await waitFor(fresh.page, 'the rate-limited notice', () => {
         const warning = document
-          .querySelector('shortlister-status-bar')
+          .querySelector('[shortlister-status-bar]')
           ?.shadowRoot?.querySelector<HTMLElement>('.warning');
         return warning !== null && warning !== undefined && !warning.hidden;
       });
@@ -477,7 +477,7 @@ export const SCENARIOS: Scenario[] = [
         cards.every((card) => card.visibility === 'visible'),
         'cards are visible after the failsafe',
       );
-      assert.equal(await page.$('shortlister-status-bar'), null);
+      assert.equal(await page.$('[shortlister-status-bar]'), null);
 
       // DOMContentLoaded lands after the failsafe's 1500 ms here, so a failsafe counted from script start reveals the page unfiltered.
       await page.goto(urlOf(FIXTURES.slow, 'slow'), { waitUntil: 'load' });
@@ -549,11 +549,11 @@ export const SCENARIOS: Scenario[] = [
         // Firefox over BiDi delivers Enter to a focused button without activating it.
         await clickGear(page);
       } else {
-        await (await page.waitForSelector('shortlister-status-bar >>> .gear'))!.focus();
+        await (await page.waitForSelector('[shortlister-status-bar] >>> .gear'))!.focus();
         await page.keyboard.press('Enter');
       }
       await waitFor(page, 'the menu to take the popup height', () => {
-        const frame = document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('iframe');
+        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
         return (frame?.getBoundingClientRect().height ?? 0) > 100;
       });
       const opened = (await readMenu(page))!;
@@ -618,7 +618,7 @@ export const SCENARIOS: Scenario[] = [
 
       await clickGear(page);
       await waitFor(page, 'the menu to take the popup height', () => {
-        const frame = document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('iframe');
+        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
         return (frame?.getBoundingClientRect().height ?? 0) > 100;
       });
       const foreign = await page.evaluate(() =>
@@ -638,7 +638,7 @@ export const SCENARIOS: Scenario[] = [
           }),
         );
         return {
-          bar: document.querySelector('shortlister-status-bar') !== null,
+          bar: document.querySelector('[shortlister-status-bar]') !== null,
           marked: document.querySelectorAll('[data-shortlister-state]').length,
         };
       }, extensionId);

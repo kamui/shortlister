@@ -136,7 +136,7 @@ export const searchUrl = (host: string, query: string, params = '') =>
 export async function openSearch(page: Page, url: string): Promise<void> {
   await page.goto(url, { waitUntil: 'load' });
   try {
-    await page.waitForSelector('shortlister-status-bar', { timeout: WAIT_MS });
+    await page.waitForSelector('[shortlister-status-bar]', { timeout: WAIT_MS });
   } catch {
     const state = await page
       .evaluate(() => ({
@@ -231,7 +231,7 @@ export async function clickSwitch(popup: Page | Frame, name: string): Promise<vo
 }
 
 export async function clickGear(page: Page): Promise<void> {
-  const gear = await page.waitForSelector('shortlister-status-bar >>> .gear', { visible: true, timeout: WAIT_MS });
+  const gear = await page.waitForSelector('[shortlister-status-bar] >>> .gear', { visible: true, timeout: WAIT_MS });
   await gear!.click();
 }
 
@@ -245,7 +245,7 @@ export interface MenuView {
 
 export function readMenu(page: Page): Promise<MenuView | null> {
   return page.evaluate(() => {
-    const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
+    const root = document.querySelector('[shortlister-status-bar]')?.shadowRoot;
     if (!root) return null;
     const focused = root.activeElement;
     return {
@@ -269,8 +269,8 @@ export async function menuFrame(page: Page): Promise<Frame> {
 export async function clickBarButton(page: Page, which: 'reveal' | 'pause'): Promise<void> {
   const selector =
     which === 'reveal'
-      ? 'shortlister-status-bar >>> button.reveal'
-      : 'shortlister-status-bar >>> .actions button:not(.reveal)';
+      ? '[shortlister-status-bar] >>> button.reveal'
+      : '[shortlister-status-bar] >>> .actions button:not(.reveal)';
   const button = await page.waitForSelector(selector, { visible: true, timeout: WAIT_MS });
   await button!.click();
 }
@@ -283,7 +283,7 @@ export interface BarView {
 
 export function readBar(page: Page): Promise<BarView | null> {
   return page.evaluate(() => {
-    const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
+    const root = document.querySelector('[shortlister-status-bar]')?.shadowRoot;
     if (!root) return null;
     const visible = (selector: string) =>
       [...root.querySelectorAll<HTMLElement>(selector)].filter((el) => !el.hidden).map((el) => el.textContent ?? '');

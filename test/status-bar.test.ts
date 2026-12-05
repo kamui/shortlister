@@ -67,7 +67,7 @@ function setup() {
   const host = slot.previousElementSibling!;
   const root = host.shadowRoot!;
   const visible = () =>
-    [...root.querySelectorAll('div *')]
+    [...root.querySelectorAll('.bar *')]
       .filter(
         (element) => element instanceof HTMLElement && element.children.length === 0 && !element.closest('[hidden]'),
       )
@@ -87,6 +87,11 @@ function setup() {
 test('mount inserts the host immediately before the result slot', () => {
   const { host } = setup();
   expect([...document.querySelector('#column')!.children]).toEqual([document.querySelector('h1'), host, slot]);
+});
+
+test("builds the host from an element whose constructor a page can't define", () => {
+  const { host } = setup();
+  expect(() => customElements.define(host.localName, class extends HTMLElement {})).toThrow();
 });
 
 test('shows only the brand before the first update', () => {

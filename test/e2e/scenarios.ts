@@ -627,6 +627,16 @@ export const SCENARIOS: Scenario[] = [
         ),
       );
       assert.deepEqual(foreign, [], 'the page receives no message from the settings menu');
+      // Firefox can hand a page the frame element, and e2e builds open the bar's root, so read it as a page can.
+      const frameView = await page.evaluate(() => {
+        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
+        let href: string | null = null;
+        try {
+          href = frame?.contentWindow?.location.href ?? null;
+        } catch {}
+        return { found: frame !== null && frame !== undefined, src: frame?.getAttribute('src') ?? null, href };
+      });
+      assert.deepEqual(frameView, { found: true, src: null, href: null }, 'a page holding the frame reads its URL');
       await page.keyboard.press('Escape');
       await waitFor(page, 'Escape to close the menu', menuClosed);
 

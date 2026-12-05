@@ -371,7 +371,8 @@ describe('settings menu', () => {
 
     gear.click();
     const frame = frameOf(root)!;
-    expect(frame.src).toBe('about:blank#/popup.html');
+    expect(frame.contentWindow!.location.href).toBe('about:blank#/popup.html');
+    expect(frame.hasAttribute('src')).toBe(false);
     expect(frame.title).toBe('Shortlister settings');
     expect(menu.hidden).toBe(false);
     expect(gear.getAttribute('aria-expanded')).toBe('true');

@@ -44,9 +44,12 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     if (!frame) {
       frame = document.createElement('iframe');
       frame.title = t('bar_settings_menu');
-      frame.src = browser.runtime.getURL('/popup.html');
-      frame.addEventListener('load', connect);
       panel.appendChild(frame);
+      // Not `src`: Firefox hands a page the frame element (through the selection, or as a pointer event's
+      // `originalTarget`), and the attribute would show it the per-install extension URL.
+      frame.contentWindow!.location.replace(browser.runtime.getURL('/popup.html'));
+      // After the initial about:blank document's load, which shares the page's origin, so its port goes to the popup.
+      frame.addEventListener('load', connect);
     }
     panel.hidden = false;
     gear.setAttribute('aria-expanded', 'true');

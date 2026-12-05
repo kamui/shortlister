@@ -662,14 +662,8 @@ export const SCENARIOS: Scenario[] = [
       });
       await clickGear(page);
       await waitFor(page, 'the moved menu to open', menuOpen);
-      await waitFor(page, 'the moved menu to load the popup again', () => {
-        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
-        try {
-          return frame?.contentWindow?.location.href !== 'about:blank';
-        } catch {
-          return true;
-        }
-      });
+      await waitFor(page, 'the moved menu to take the popup height', popupHeight);
+      assert.deepEqual(await page.evaluate(frameView), { found: true, src: null, href: null }, 'the moved menu loads the popup');
       await page.keyboard.press('Escape');
       await waitFor(page, 'Escape in the popup to close the moved menu', menuClosed);
 

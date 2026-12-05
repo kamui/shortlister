@@ -391,6 +391,8 @@ describe('settings menu', () => {
     gear.click();
     const frame = frameOf(root)!;
     const first = await portOf(frame);
+    fromFrame(first, { kind: 'height', height: 512 });
+    await vi.waitFor(() => expect(frame.style.height).toBe('512px'));
 
     const replace = vi.fn();
     const postMessage = vi.fn();
@@ -399,6 +401,7 @@ describe('settings menu', () => {
     frame.dispatchEvent(new Event('load'));
     expect(replace).toHaveBeenCalledWith('about:blank#/popup.html');
     expect(postMessage).not.toHaveBeenCalled();
+    expect(frame.style.height).toBe('');
 
     Object.defineProperty(frame, 'contentDocument', { value: null, configurable: true });
     const reloaded = portOf(frame);

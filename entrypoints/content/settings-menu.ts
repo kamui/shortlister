@@ -38,6 +38,7 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     port = undefined;
     // A frame the page moves, or that is inserted again with the bar, starts over at about:blank.
     if (frame?.contentDocument?.URL === 'about:blank') {
+      frame.style.height = '';
       frame.contentWindow!.location.replace(popupUrl);
       return;
     }

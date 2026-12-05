@@ -409,6 +409,8 @@ describe('settings menu', () => {
     const second = await reloaded;
 
     fromFrame(first, { kind: 'height', height: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(frame.style.height).toBe('');
     fromFrame(second, { kind: 'height', height: 300 });
     await vi.waitFor(() => expect(frame.style.height).toBe('300px'));
   });

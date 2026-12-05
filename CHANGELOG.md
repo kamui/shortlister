@@ -6,7 +6,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ### Fixed
 
-- On a search page slow to finish loading, results no longer appear unfiltered for a moment and then disappear. They stay hidden until Shortlister has filtered them, for at most 5 seconds.
+- On a search page slow to finish loading, results no longer appear unfiltered for a moment and then disappear. They stay hidden until Shortlister has filtered them: at most 1.5 seconds after the page's HTML finishes loading, and at most 5 seconds before it does.
 - A script on Amazon's page can no longer switch Shortlister off for that page.
 - Opening the settings menu on the page no longer shows Amazon's scripts the extension's address, which in Firefox is unique to your browser profile.
 - `bun run package` stops when the sources zip would include files Git doesn't track, such as logs.

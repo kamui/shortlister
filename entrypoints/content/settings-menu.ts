@@ -4,15 +4,9 @@ import { decodeMenuMessage, MENU_PORT } from '../../lib/menu-frame';
 
 /**
  * Drops the toolbar popup down from `gear` in a frame inside `panel`. The frame loads on first open and then stays,
- * hidden while closed, so a settings write the popup has throttled still lands after the menu closes. Call `dropFrame`
- * before inserting `host` again: a re-inserted frame gets a fresh about:blank document, which nothing navigates to the
- * popup and whose load would take the menu port.
+ * hidden while closed, so a settings write the popup has throttled still lands after the menu closes.
  */
-export function attachSettingsMenu(
-  host: Element,
-  gear: HTMLButtonElement,
-  panel: HTMLElement,
-): { close(): void; dropFrame(): void } {
+export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel: HTMLElement): { close(): void } {
   let frame: HTMLIFrameElement | undefined;
   let port: MessagePort | undefined;
   gear.setAttribute('aria-expanded', 'false');
@@ -37,8 +31,16 @@ export function attachSettingsMenu(
     if (event.key === 'Escape') close();
   };
 
-  const connect = () => {
+  const popupUrl = browser.runtime.getURL('/popup.html');
+
+  const onLoad = () => {
     port?.close();
+    port = undefined;
+    // A frame the page moves, or that is inserted again with the bar, starts over at about:blank.
+    if (frame?.contentDocument?.URL === 'about:blank') {
+      frame.contentWindow!.location.replace(popupUrl);
+      return;
+    }
     const channel = new MessageChannel();
     port = channel.port1;
     port.onmessage = onMessage;
@@ -53,9 +55,8 @@ export function attachSettingsMenu(
       panel.appendChild(frame);
       // Not `src`: Firefox hands a page the frame element (through the selection, or as a pointer event's
       // `originalTarget`), and the attribute would show it the per-install extension URL.
-      frame.contentWindow!.location.replace(browser.runtime.getURL('/popup.html'));
-      // After the initial about:blank document's load, which shares the page's origin, so its port goes to the popup.
-      frame.addEventListener('load', connect);
+      frame.contentWindow!.location.replace(popupUrl);
+      frame.addEventListener('load', onLoad);
     }
     panel.hidden = false;
     gear.setAttribute('aria-expanded', 'true');
@@ -72,14 +73,6 @@ export function attachSettingsMenu(
     document.removeEventListener('keydown', onKeyDown, true);
   }
 
-  function dropFrame() {
-    close();
-    port?.close();
-    port = undefined;
-    frame?.remove();
-    frame = undefined;
-  }
-
   gear.addEventListener('click', () => (panel.hidden ? open() : close()));
-  return { close, dropFrame };
+  return { close };
 }

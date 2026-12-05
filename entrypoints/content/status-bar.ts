@@ -138,7 +138,6 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
 
   return {
     mount(before) {
-      menu.dropFrame();
       before.before(host);
     },
     update(state) {

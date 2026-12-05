@@ -386,22 +386,32 @@ describe('settings menu', () => {
     expect(root.querySelectorAll('iframe')).toHaveLength(1);
   });
 
-  test('loads the popup again on the first open after the page removes the bar and it is mounted again', () => {
-    const { bar, host, root, gear, menu } = setup();
-    gear.click();
-    const first = frameOf(root)!;
-
-    host.remove();
-    bar.mount(slot);
-    expect(menu.hidden).toBe(true);
-    expect(gear.getAttribute('aria-expanded')).toBe('false');
-    expect(first.isConnected).toBe(false);
-
+  test('sends a frame that starts over at about:blank back to the popup, and gives the port only to the popup', async () => {
+    const { root, gear } = setup();
     gear.click();
     const frame = frameOf(root)!;
-    expect(frame).not.toBe(first);
-    expect(frame.contentWindow!.location.href).toBe('about:blank#/popup.html');
-    expect(root.querySelectorAll('iframe')).toHaveLength(1);
+    const first = await portOf(frame);
+    fromFrame(first, { kind: 'height', height: 512 });
+    await vi.waitFor(() => expect(frame.style.height).toBe('512px'));
+
+    const replace = vi.fn();
+    const postMessage = vi.fn();
+    Object.defineProperty(frame, 'contentWindow', { value: { location: { replace }, postMessage }, configurable: true });
+    Object.defineProperty(frame, 'contentDocument', { value: { URL: 'about:blank' }, configurable: true });
+    frame.dispatchEvent(new Event('load'));
+    expect(replace).toHaveBeenCalledWith('about:blank#/popup.html');
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(frame.style.height).toBe('');
+
+    Object.defineProperty(frame, 'contentDocument', { value: null, configurable: true });
+    const reloaded = portOf(frame);
+    frame.dispatchEvent(new Event('load'));
+    const second = await reloaded;
+    fromFrame(first, { kind: 'height', height: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(frame.style.height).toBe('');
+    fromFrame(second, { kind: 'height', height: 300 });
+    await vi.waitFor(() => expect(frame.style.height).toBe('300px'));
   });
 
   test('moves focus into the frame when it opens', () => {

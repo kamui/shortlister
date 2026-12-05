@@ -244,10 +244,13 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, products, result.awaitingBreakdown);
 
-    performance.measure('shortlister:run', { start: begin });
-    if (firstApplyFrom !== undefined) {
-      performance.measure('shortlister:first-apply', { start: firstApplyFrom });
-      firstApplyFrom = undefined;
+    // The page's own timeline holds these, where its real-user monitoring could collect them.
+    if (__SHORTLISTER_E2E__) {
+      performance.measure('shortlister:run', { start: begin });
+      if (firstApplyFrom !== undefined) {
+        performance.measure('shortlister:first-apply', { start: firstApplyFrom });
+        firstApplyFrom = undefined;
+      }
     }
   }
 

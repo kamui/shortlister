@@ -10,6 +10,8 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 - A script on Amazon's page can no longer switch Shortlister off for that page.
 - Opening the settings menu on the page no longer shows Amazon's scripts the extension's address, which in Firefox is unique to your browser profile.
 - `bun run package` stops when the sources zip would include files Git doesn't track, such as logs.
+- The settings menu no longer opens blank after Amazon's page moves the Shortlister bar.
+- Amazon's scripts can no longer see Shortlister's timing entries in the page's performance timeline, or the message it posted to the page on start-up.
 
 ## [0.2.0] - 2026-12-02
 

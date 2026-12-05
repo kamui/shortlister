@@ -609,9 +609,9 @@ export const SCENARIOS: Scenario[] = [
     name: 'Page scripts',
     async run({ session: { page, extensionId }, details }) {
       await page.evaluateOnNewDocument(() => {
-        const origins: string[] = [];
-        Object.assign(window, { shortlisterE2eMessageOrigins: origins });
-        addEventListener('message', (event) => origins.push(event.origin));
+        const messages: { origin: string; data: string }[] = [];
+        Object.assign(window, { shortlisterE2eMessages: messages });
+        addEventListener('message', (event) => messages.push({ origin: event.origin, data: JSON.stringify(event.data) }));
       });
       await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
       await assertSifted(page, FIXTURES.rich);
@@ -631,12 +631,10 @@ export const SCENARIOS: Scenario[] = [
       };
       await clickGear(page);
       await waitFor(page, 'the menu to take the popup height', popupHeight);
-      const foreign = await page.evaluate(() =>
-        (window as unknown as { shortlisterE2eMessageOrigins: string[] }).shortlisterE2eMessageOrigins.filter(
-          (origin) => origin !== location.origin,
-        ),
+      const messages = await page.evaluate(
+        () => (window as unknown as { shortlisterE2eMessages: { origin: string; data: string }[] }).shortlisterE2eMessages,
       );
-      assert.deepEqual(foreign, [], 'the page receives no message from the settings menu');
+      assert.deepEqual(messages, [], 'the page receives no message from Shortlister');
       assert.deepEqual(
         await page.evaluate(frameView),
         { found: true, src: null, href: null },
@@ -657,6 +655,17 @@ export const SCENARIOS: Scenario[] = [
       );
       await page.keyboard.press('Escape');
       await waitFor(page, 'Escape to close the mounted-again menu', menuClosed);
+
+      await page.evaluate(() => {
+        const bar = document.querySelector('[shortlister-status-bar]')!;
+        bar.parentElement!.insertBefore(bar, bar.nextSibling);
+      });
+      await clickGear(page);
+      await waitFor(page, 'the moved menu to open', menuOpen);
+      await waitFor(page, 'the moved menu to take the popup height', popupHeight);
+      assert.deepEqual(await page.evaluate(frameView), { found: true, src: null, href: null }, 'the moved menu loads the popup');
+      await page.keyboard.press('Escape');
+      await waitFor(page, 'Escape in the popup to close the moved menu', menuClosed);
 
       // WXT names this event after the extension, and its ID is public.
       const forged = await page.evaluate((id) => {

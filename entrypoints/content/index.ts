@@ -8,6 +8,7 @@ import './style.css';
 export default defineContentScript({
   matches: contentScriptMatches(),
   runAt: 'document_start',
+  noScriptStartedPostMessage: true,
   main(ctx) {
     if (!isSearchPath(location.pathname)) return;
     if (__SHORTLISTER_E2E__) listenForE2eSettings();

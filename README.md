@@ -128,7 +128,7 @@ For the Simulator, `bun run safari --ios` is enough: boot a device in Simulator.
 
 ## Release
 
-Build the store packages from a clean checkout of the release commit, because the sources zip picks up stray files in the directory, including ones Git ignores.
+Build the store packages from a clean checkout of the release commit, because the sources zip picks up stray files in the directory, including ones Git ignores, and `bun run package` stops when it finds one.
 
 ```sh
 bun install --frozen-lockfile
@@ -137,7 +137,7 @@ bun run build:safari  # bun run size checks Safari too, and package doesn't buil
 bun run size
 ```
 
-`bun run package` builds every zip again and writes the versioned copies to `release/`, replacing what's there. It refuses to run under a Bun other than the one `.bun-version` pins, with uncommitted changes, when building Firefox twice gives different files, or when a zip's manifest version differs from `package.json`.
+`bun run package` builds every zip again and writes the versioned copies to `release/`, replacing what's there. It refuses to run under a Bun other than the one `.bun-version` pins, with uncommitted changes, when the sources zip holds a file Git doesn't track, when building Firefox twice gives different files, or when a zip's manifest version differs from `package.json`.
 
 | Store | Upload from `release/` |
 |---|---|

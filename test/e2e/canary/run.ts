@@ -243,7 +243,7 @@ async function settle(page: Page, first: number | null): Promise<Pick<Attempt, '
 async function checkResults(page: Page, status: number | null, stem: string): Promise<Attempt> {
   const checks: Check[] = [{ name: 'page', ok: true, detail: `HTTP ${status}` }];
   const warnings: string[] = [];
-  const bar = await page.waitForSelector('shortlister-status-bar', { timeout: WAIT_MS }).then(
+  const bar = await page.waitForSelector('[shortlister-status-bar]', { timeout: WAIT_MS }).then(
     () => true,
     () => false,
   );

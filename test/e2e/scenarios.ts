@@ -99,15 +99,15 @@ async function waitForOffBar(page: Page): Promise<void> {
     page,
     'the off bar',
     () =>
-      document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('[role="status"]')?.textContent ===
+      document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('[role="status"]')?.textContent ===
       'Off',
   );
 }
 
 const menuOpen = () =>
-  document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === false;
+  document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === false;
 const menuClosed = () =>
-  document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === true;
+  document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector<HTMLElement>('.menu')?.hidden === true;
 
 const sponsoredShown = () =>
   [...document.querySelectorAll('.AdHolder[data-component-type="s-search-result"]')].every(
@@ -249,7 +249,7 @@ export const SCENARIOS: Scenario[] = [
 
       await clickBarButton(page, 'pause');
       await waitFor(page, 'the paused bar', () => {
-        const root = document.querySelector('shortlister-status-bar')?.shadowRoot;
+        const root = document.querySelector('[shortlister-status-bar]')?.shadowRoot;
         return root?.querySelector('[role="status"]')?.textContent === 'Paused for this search';
       });
       const restored = await pageMatchesOriginal(page);
@@ -391,7 +391,7 @@ export const SCENARIOS: Scenario[] = [
       await openSearch(fresh.page, urlOf(fixture, 'breakdown'));
       await waitFor(fresh.page, 'the rate-limited notice', () => {
         const warning = document
-          .querySelector('shortlister-status-bar')
+          .querySelector('[shortlister-status-bar]')
           ?.shadowRoot?.querySelector<HTMLElement>('.warning');
         return warning !== null && warning !== undefined && !warning.hidden;
       });
@@ -477,8 +477,14 @@ export const SCENARIOS: Scenario[] = [
         cards.every((card) => card.visibility === 'visible'),
         'cards are visible after the failsafe',
       );
-      assert.equal(await page.$('shortlister-status-bar'), null);
-      Object.assign(details, { failsafeMs: Math.round(cleared.at) });
+      assert.equal(await page.$('[shortlister-status-bar]'), null);
+
+      // DOMContentLoaded lands after the failsafe's 1500 ms here, so a failsafe counted from script start reveals the page unfiltered.
+      await page.goto(urlOf(FIXTURES.slow, 'slow'), { waitUntil: 'load' });
+      await waitFor(page, 'the first apply', () => !document.documentElement.hasAttribute('data-shortlister-loading'));
+      const slow = (await read()).cleared as { at: number; allSifted: boolean };
+      assert.equal(slow.allSifted, true, `a slow page was revealed before the first apply, at ${Math.round(slow.at)} ms`);
+      Object.assign(details, { failsafeMs: Math.round(cleared.at), slowFirstApplyMs: Math.round(slow.at) });
     },
   },
   {
@@ -543,11 +549,11 @@ export const SCENARIOS: Scenario[] = [
         // Firefox over BiDi delivers Enter to a focused button without activating it.
         await clickGear(page);
       } else {
-        await (await page.waitForSelector('shortlister-status-bar >>> .gear'))!.focus();
+        await (await page.waitForSelector('[shortlister-status-bar] >>> .gear'))!.focus();
         await page.keyboard.press('Enter');
       }
       await waitFor(page, 'the menu to take the popup height', () => {
-        const frame = document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('iframe');
+        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
         return (frame?.getBoundingClientRect().height ?? 0) > 100;
       });
       const opened = (await readMenu(page))!;
@@ -596,6 +602,77 @@ export const SCENARIOS: Scenario[] = [
       await page.mouse.click(4, 400);
       await waitFor(page, 'a click outside to close the menu', menuClosed);
       Object.assign(details, { via, opened });
+    },
+  },
+  {
+    id: 12,
+    name: 'Page scripts',
+    async run({ session: { page, extensionId }, details }) {
+      await page.evaluateOnNewDocument(() => {
+        const origins: string[] = [];
+        Object.assign(window, { shortlisterE2eMessageOrigins: origins });
+        addEventListener('message', (event) => origins.push(event.origin));
+      });
+      await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
+      await assertSifted(page, FIXTURES.rich);
+
+      const popupHeight = () => {
+        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
+        return (frame?.getBoundingClientRect().height ?? 0) > 100;
+      };
+      // Firefox can hand a page the frame element, and e2e builds open the bar's root, so read it as a page can.
+      const frameView = () => {
+        const frame = document.querySelector('[shortlister-status-bar]')?.shadowRoot?.querySelector('iframe');
+        let href: string | null = null;
+        try {
+          href = frame?.contentWindow?.location.href ?? null;
+        } catch {}
+        return { found: frame !== null && frame !== undefined, src: frame?.getAttribute('src') ?? null, href };
+      };
+      await clickGear(page);
+      await waitFor(page, 'the menu to take the popup height', popupHeight);
+      const foreign = await page.evaluate(() =>
+        (window as unknown as { shortlisterE2eMessageOrigins: string[] }).shortlisterE2eMessageOrigins.filter(
+          (origin) => origin !== location.origin,
+        ),
+      );
+      assert.deepEqual(foreign, [], 'the page receives no message from the settings menu');
+      assert.deepEqual(
+        await page.evaluate(frameView),
+        { found: true, src: null, href: null },
+        'a page holding the frame reads its URL',
+      );
+      await page.keyboard.press('Escape');
+      await waitFor(page, 'Escape to close the menu', menuClosed);
+
+      await page.evaluate(() => document.querySelector('[shortlister-status-bar]')!.remove());
+      await waitFor(page, 'the bar to be mounted again', () => document.querySelector('[shortlister-status-bar]') !== null);
+      await clickGear(page);
+      await waitFor(page, 'the menu to open again', menuOpen);
+      await waitFor(page, 'the mounted-again menu to take the popup height', popupHeight);
+      assert.deepEqual(
+        await page.evaluate(frameView),
+        { found: true, src: null, href: null },
+        'the mounted-again menu loads the popup',
+      );
+      await page.keyboard.press('Escape');
+      await waitFor(page, 'Escape to close the mounted-again menu', menuClosed);
+
+      // WXT names this event after the extension, and its ID is public.
+      const forged = await page.evaluate((id) => {
+        document.dispatchEvent(
+          new CustomEvent(`${id}:content:wxt:content-script-started`, {
+            detail: { contentScriptName: 'content', messageId: 'forged' },
+          }),
+        );
+        return {
+          bar: document.querySelector('[shortlister-status-bar]') !== null,
+          marked: document.querySelectorAll('[data-shortlister-state]').length,
+        };
+      }, extensionId);
+      assert.equal(forged.bar, true, "a page's forged start event removed the bar");
+      await assertSifted(page, FIXTURES.rich);
+      Object.assign(details, { forged });
     },
   },
 ];

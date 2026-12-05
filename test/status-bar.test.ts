@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createStatusBar, type StatusBarState } from '../entrypoints/content/status-bar';
-import { encodeMenuMessage, type MenuMessage } from '../lib/menu-frame';
+import { encodeMenuMessage, MENU_PORT, type MenuMessage } from '../lib/menu-frame';
 
 type Normal = Extract<StatusBarState, { mode: 'normal' }>;
 
@@ -67,7 +67,7 @@ function setup() {
   const host = slot.previousElementSibling!;
   const root = host.shadowRoot!;
   const visible = () =>
-    [...root.querySelectorAll('div *')]
+    [...root.querySelectorAll('.bar *')]
       .filter(
         (element) => element instanceof HTMLElement && element.children.length === 0 && !element.closest('[hidden]'),
       )
@@ -87,6 +87,11 @@ function setup() {
 test('mount inserts the host immediately before the result slot', () => {
   const { host } = setup();
   expect([...document.querySelector('#column')!.children]).toEqual([document.querySelector('h1'), host, slot]);
+});
+
+test("builds the host from an element whose constructor a page can't define", () => {
+  const { host } = setup();
+  expect(() => customElements.define(host.localName, class extends HTMLElement {})).toThrow();
 });
 
 test('shows only the brand before the first update', () => {
@@ -338,8 +343,16 @@ describe('settings menu', () => {
   });
 
   const frameOf = (root: ShadowRoot) => root.querySelector('iframe');
-  const fromFrame = (source: MessageEventSource | null, message: MenuMessage) =>
-    window.dispatchEvent(new MessageEvent('message', { data: encodeMenuMessage(message), source }));
+  // Stands in for the popup's window, and returns the port the frame is handed when it next loads.
+  const portOf = async (frame: HTMLIFrameElement) => {
+    const postMessage = vi.fn<(message: unknown, targetOrigin: string, transfer: MessagePort[]) => void>();
+    Object.defineProperty(frame, 'contentWindow', { value: { postMessage }, configurable: true });
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalled());
+    const [message, , [port]] = postMessage.mock.lastCall!;
+    expect(message).toBe(MENU_PORT);
+    return port!;
+  };
+  const fromFrame = (port: MessagePort, message: MenuMessage) => port.postMessage(encodeMenuMessage(message));
 
   test.each<StatusBarState>([normal(), { mode: 'paused' }, { mode: 'unreadable' }, { mode: 'off' }])(
     'offers a labelled gear in $mode mode',
@@ -358,7 +371,8 @@ describe('settings menu', () => {
 
     gear.click();
     const frame = frameOf(root)!;
-    expect(frame.src).toBe('about:blank#/popup.html');
+    expect(frame.contentWindow!.location.href).toBe('about:blank#/popup.html');
+    expect(frame.hasAttribute('src')).toBe(false);
     expect(frame.title).toBe('Shortlister settings');
     expect(menu.hidden).toBe(false);
     expect(gear.getAttribute('aria-expanded')).toBe('true');
@@ -372,30 +386,64 @@ describe('settings menu', () => {
     expect(root.querySelectorAll('iframe')).toHaveLength(1);
   });
 
+  test('loads the popup again on the first open after the page removes the bar and it is mounted again', () => {
+    const { bar, host, root, gear, menu } = setup();
+    gear.click();
+    const first = frameOf(root)!;
+
+    host.remove();
+    bar.mount(slot);
+    expect(menu.hidden).toBe(true);
+    expect(gear.getAttribute('aria-expanded')).toBe('false');
+    expect(first.isConnected).toBe(false);
+
+    gear.click();
+    const frame = frameOf(root)!;
+    expect(frame).not.toBe(first);
+    expect(frame.contentWindow!.location.href).toBe('about:blank#/popup.html');
+    expect(root.querySelectorAll('iframe')).toHaveLength(1);
+  });
+
   test('moves focus into the frame when it opens', () => {
     const { root, gear } = setup();
     gear.click();
     expect(root.activeElement).toBe(frameOf(root));
   });
 
-  test('takes the height the frame reports, and only from that frame', () => {
+  test('takes the height the frame reports over its port, not from window messages', async () => {
     const { root, gear } = setup();
     gear.click();
     const frame = frameOf(root)!;
+    const port = await portOf(frame);
 
-    fromFrame(frame.contentWindow, { kind: 'height', height: 512 });
-    expect(frame.style.height).toBe('512px');
+    window.dispatchEvent(new MessageEvent('message', { data: encodeMenuMessage({ kind: 'height', height: 10 }), source: window }));
+    expect(frame.style.height).toBe('');
 
-    fromFrame(window, { kind: 'height', height: 10 });
-    window.postMessage('shortlister:menu{"kind":"close"}', '*');
-    expect(frame.style.height).toBe('512px');
+    fromFrame(port, { kind: 'height', height: 512 });
+    await vi.waitFor(() => expect(frame.style.height).toBe('512px'));
   });
 
-  test('closes and returns focus to the gear when Escape is pressed in the frame', () => {
+  test('hands a reloaded frame a new port and stops listening on the old one', async () => {
+    const { root, gear } = setup();
+    gear.click();
+    const frame = frameOf(root)!;
+    const first = await portOf(frame);
+    const reloaded = portOf(frame);
+    frame.dispatchEvent(new Event('load'));
+    const second = await reloaded;
+
+    fromFrame(first, { kind: 'height', height: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(frame.style.height).toBe('');
+    fromFrame(second, { kind: 'height', height: 300 });
+    await vi.waitFor(() => expect(frame.style.height).toBe('300px'));
+  });
+
+  test('closes and returns focus to the gear when Escape is pressed in the frame', async () => {
     const { root, gear, menu } = setup();
     gear.click();
-    fromFrame(frameOf(root)!.contentWindow, { kind: 'close' });
-    expect(menu.hidden).toBe(true);
+    fromFrame(await portOf(frameOf(root)!), { kind: 'close' });
+    await vi.waitFor(() => expect(menu.hidden).toBe(true));
     expect(gear.getAttribute('aria-expanded')).toBe('false');
     expect(root.activeElement).toBe(gear);
   });

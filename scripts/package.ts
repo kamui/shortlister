@@ -46,6 +46,12 @@ const commit = await run('git', 'rev-parse', '--short', 'HEAD');
 
 await bunRun('zip:chrome');
 await bunRun('zip:firefox');
+// WXT puts every file in the directory into the sources zip, including ones Git ignores, and AMO's reviewers read it.
+const tracked = new Set((await run('git', 'ls-files', '-z')).split('\0'));
+const untracked = (await run('unzip', '-Z1', join(DIST, `${name}-sources.zip`)))
+  .split('\n')
+  .filter((entry) => !entry.endsWith('/') && !tracked.has(entry));
+if (untracked.length) fail(`the sources zip holds files Git doesn't track: ${untracked.join(', ')}`);
 const firefox = await buildFiles('firefox');
 await bunRun('build:firefox');
 const rebuilt = await buildFiles('firefox');

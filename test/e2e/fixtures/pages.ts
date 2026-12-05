@@ -43,6 +43,8 @@ export interface Fixture {
   /** Visual order of the shown cards, when it isn't passing cards then unrated cards in page order. */
   shownOrder?: string[];
   throwFlag?: boolean;
+  /** Ends the body with a script the server holds back this long, which delays DOMContentLoaded. */
+  slowScriptMs?: number;
 }
 
 export const HOSTS = [
@@ -114,7 +116,9 @@ ${fixture.throwFlag ? '<meta name="shortlister:e2e-throw">' : ''}
   .s-main-slot > [data-component-type="s-search-result"] { height: ${fixture.cardHeight}px; overflow: hidden; border: 1px solid #ccc; }
 </style>
 </head>
-<body><div id="search"><div class="s-desktop-content">${searchPage(...children)}</div></div></body>
+<body><div id="search"><div class="s-desktop-content">${searchPage(...children)}</div></div>${
+    fixture.slowScriptMs ? `<script src="/slow.js?ms=${fixture.slowScriptMs}"></script>` : ''
+  }</body>
 </html>`;
 }
 
@@ -334,6 +338,7 @@ export const FIXTURES = {
   ja: localized('JA', 'www.amazon.co.jp', 'ja'),
   ar: localized('AR', 'www.amazon.sa', 'ar'),
   throw: { ...rich, throwFlag: true },
+  slow: { ...rich, slowScriptMs: 2500 },
   perf: { host: 'www.amazon.com', locale: 'en', layout: 'grid', cardHeight: 120, cards: perfCards() },
   breakdown,
   setup,

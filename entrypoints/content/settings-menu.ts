@@ -1,6 +1,6 @@
 import { browser } from '#imports';
 import { t } from '../../lib/i18n';
-import { decodeMenuMessage } from '../../lib/menu-frame';
+import { decodeMenuMessage, MENU_PORT } from '../../lib/menu-frame';
 
 /**
  * Drops the toolbar popup down from `gear` in a frame inside `panel`. The frame loads on first open and then stays,
@@ -8,11 +8,12 @@ import { decodeMenuMessage } from '../../lib/menu-frame';
  */
 export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel: HTMLElement): { close(): void } {
   let frame: HTMLIFrameElement | undefined;
+  let port: MessagePort | undefined;
   gear.setAttribute('aria-expanded', 'false');
   panel.hidden = true;
 
   const onMessage = (event: MessageEvent) => {
-    if (!frame || event.source !== frame.contentWindow) return;
+    if (!frame) return;
     const message = decodeMenuMessage(event.data);
     if (message?.kind === 'height') frame.style.height = `${message.height}px`;
     else if (message?.kind === 'close') {
@@ -30,13 +31,22 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     if (event.key === 'Escape') close();
   };
 
+  const connect = () => {
+    port?.close();
+    const channel = new MessageChannel();
+    port = channel.port1;
+    port.onmessage = onMessage;
+    // The port carries only the menu's height and close requests, so whatever document the frame holds may have it.
+    frame?.contentWindow?.postMessage(MENU_PORT, '*', [channel.port2]);
+  };
+
   function open() {
     if (!frame) {
       frame = document.createElement('iframe');
       frame.title = t('bar_settings_menu');
       frame.src = browser.runtime.getURL('/popup.html');
+      frame.addEventListener('load', connect);
       panel.appendChild(frame);
-      addEventListener('message', onMessage);
     }
     panel.hidden = false;
     gear.setAttribute('aria-expanded', 'true');

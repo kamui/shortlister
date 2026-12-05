@@ -14,6 +14,7 @@ const STATE = 'data-shortlister-state';
 const ID = 'data-shortlister-id';
 const LABEL = 'data-shortlister-label';
 const FAILSAFE_MS = 1500;
+const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
 const BAR_INTERVAL_MS = 500;
 const ORDER_BEFORE_RESULTS = -2000000;
@@ -69,7 +70,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let firstApplyFrom: number | undefined;
 
   if (!isPaused(queryKey(location))) html.setAttribute(LOADING, '');
-  const failsafe = setTimeout(finishLoading, FAILSAFE_MS);
+  let failsafe = setTimeout(finishLoading, FAILSAFE_CEILING_MS);
+  const domReady =
+    document.readyState === 'loading'
+      ? new Promise<void>((resolve) => document.addEventListener('DOMContentLoaded', () => resolve(), { once: true }))
+      : Promise.resolve();
+  // The first apply waits for DOMContentLoaded, so the failsafe counts from there; counted from document_start, it would
+  // show a slow page's results unfiltered and then hide most of them.
+  void domReady.then(() => {
+    clearTimeout(failsafe);
+    failsafe = setTimeout(finishLoading, FAILSAFE_MS);
+  });
 
   const mutations = new MutationObserver(() => {
     mutationTimer ??= setTimeout(() => {
@@ -88,10 +99,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     run();
   });
 
-  const domReady =
-    document.readyState === 'loading'
-      ? new Promise<void>((resolve) => document.addEventListener('DOMContentLoaded', () => resolve(), { once: true }))
-      : Promise.resolve();
   const loaded = loadSettings().then((value) => {
     settings ??= value;
     if (!settings.enabled) finishLoading();

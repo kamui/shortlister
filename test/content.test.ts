@@ -615,6 +615,36 @@ describe('anti-flicker', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(document.documentElement.hasAttribute('data-shortlister-loading')).toBe(false);
   });
+
+  describe('on a page still parsing', () => {
+    const loading = () => document.documentElement.hasAttribute('data-shortlister-loading');
+
+    beforeEach(() => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+      vi.mocked(watchSettings).mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+      open('/s?k=cable', PAGE_ONE);
+      expect(start).toThrow('boom');
+    });
+
+    test('the failsafe counts its 1500 ms from DOMContentLoaded', async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(loading()).toBe(true);
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(loading()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(loading()).toBe(false);
+    });
+
+    test('the failsafe clears it 5000 ms after start when DOMContentLoaded never comes', async () => {
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(loading()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(loading()).toBe(false);
+    });
+  });
 });
 
 describe('breakdowns', () => {

@@ -89,7 +89,8 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const host = document.createElement(STATUS_BAR_TAG);
-  const root = host.attachShadow({ mode: 'open' });
+  // Closed, so page scripts can't read the menu frame's extension URL; the e2e harness reads the bar through an open one.
+  const root = host.attachShadow({ mode: __SHORTLISTER_E2E__ ? 'open' : 'closed' });
   root.appendChild(document.createElement('style')).textContent = CSS;
   const bar = root.appendChild(document.createElement('div'));
   bar.className = 'bar';

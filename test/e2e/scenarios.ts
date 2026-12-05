@@ -478,7 +478,13 @@ export const SCENARIOS: Scenario[] = [
         'cards are visible after the failsafe',
       );
       assert.equal(await page.$('shortlister-status-bar'), null);
-      Object.assign(details, { failsafeMs: Math.round(cleared.at) });
+
+      // DOMContentLoaded lands after the failsafe's 1500 ms here, so a failsafe counted from script start reveals the page unfiltered.
+      await page.goto(urlOf(FIXTURES.slow, 'slow'), { waitUntil: 'load' });
+      await waitFor(page, 'the first apply', () => !document.documentElement.hasAttribute('data-shortlister-loading'));
+      const slow = (await read()).cleared as { at: number; allSifted: boolean };
+      assert.equal(slow.allSifted, true, `a slow page was revealed before the first apply, at ${Math.round(slow.at)} ms`);
+      Object.assign(details, { failsafeMs: Math.round(cleared.at), slowFirstApplyMs: Math.round(slow.at) });
     },
   },
   {
@@ -596,6 +602,49 @@ export const SCENARIOS: Scenario[] = [
       await page.mouse.click(4, 400);
       await waitFor(page, 'a click outside to close the menu', menuClosed);
       Object.assign(details, { via, opened });
+    },
+  },
+  {
+    id: 12,
+    name: 'Page scripts',
+    async run({ session: { page, extensionId }, details }) {
+      await page.evaluateOnNewDocument(() => {
+        const origins: string[] = [];
+        Object.assign(window, { shortlisterE2eMessageOrigins: origins });
+        addEventListener('message', (event) => origins.push(event.origin));
+      });
+      await openSearch(page, urlOf(FIXTURES.rich, 'rich'));
+      await assertSifted(page, FIXTURES.rich);
+
+      await clickGear(page);
+      await waitFor(page, 'the menu to take the popup height', () => {
+        const frame = document.querySelector('shortlister-status-bar')?.shadowRoot?.querySelector('iframe');
+        return (frame?.getBoundingClientRect().height ?? 0) > 100;
+      });
+      const foreign = await page.evaluate(() =>
+        (window as unknown as { shortlisterE2eMessageOrigins: string[] }).shortlisterE2eMessageOrigins.filter(
+          (origin) => origin !== location.origin,
+        ),
+      );
+      assert.deepEqual(foreign, [], 'the page receives no message from the settings menu');
+      await page.keyboard.press('Escape');
+      await waitFor(page, 'Escape to close the menu', menuClosed);
+
+      // WXT names this event after the extension, and its ID is public.
+      const forged = await page.evaluate((id) => {
+        document.dispatchEvent(
+          new CustomEvent(`${id}:content:wxt:content-script-started`, {
+            detail: { contentScriptName: 'content', messageId: 'forged' },
+          }),
+        );
+        return {
+          bar: document.querySelector('shortlister-status-bar') !== null,
+          marked: document.querySelectorAll('[data-shortlister-state]').length,
+        };
+      }, extensionId);
+      assert.equal(forged.bar, true, "a page's forged start event removed the bar");
+      await assertSifted(page, FIXTURES.rich);
+      Object.assign(details, { forged });
     },
   },
 ];

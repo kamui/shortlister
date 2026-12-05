@@ -89,6 +89,10 @@ export function startFixtureServer({ simulate = 'none' }: { simulate?: Simulatio
         return html(popoverHtml(asin));
       }
       if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
+      if (url.pathname === '/slow.js') {
+        const script = new Response('', { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-store' } });
+        return Bun.sleep(Number(url.searchParams.get('ms'))).then(() => script);
+      }
       if (url.pathname === '/checkpoint/continue') return html(CHECKPOINT_PAGE);
       if (url.pathname === '/s' && simulate === 'checkpoint') {
         const location = `/checkpoint/continue?openid.return_to=${encodeURIComponent(url.pathname + url.search)}`;

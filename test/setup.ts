@@ -10,3 +10,9 @@ i18n.getMessage = (key, substitutions = []) => {
   const values = [substitutions].flat();
   return entry.message.replace(/\$([1-9])/g, (_, n) => values[Number(n) - 1] ?? '');
 };
+
+// Release builds close the status bar's shadow root, and the tests read it.
+const attachShadow = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function (init) {
+  return attachShadow.call(this, { ...init, mode: 'open' });
+};

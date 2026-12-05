@@ -136,7 +136,8 @@ export const searchUrl = (host: string, query: string, params = '') =>
 export async function openSearch(page: Page, url: string): Promise<void> {
   await page.goto(url, { waitUntil: 'load' });
   try {
-    await page.waitForSelector('[shortlister-status-bar]', { timeout: WAIT_MS });
+    // `--baseline` loads the base commit's build, whose bar may still be a `<shortlister-status-bar>` element.
+    await page.waitForSelector('[shortlister-status-bar], shortlister-status-bar', { timeout: WAIT_MS });
   } catch {
     const state = await page
       .evaluate(() => ({

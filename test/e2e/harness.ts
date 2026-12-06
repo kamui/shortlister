@@ -117,7 +117,7 @@ export async function launch(
     browser.process()?.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   }
   try {
-    const extensionId = await browser.installExtension(extensionDir);
+    const { id: extensionId } = await browser.installExtension(extensionDir);
     const page = (await browser.pages())[0] ?? (await browser.newPage());
     const log: string[] = [];
     page.on('console', (message) => log.push(`console.${message.type()}: ${message.text()}`));

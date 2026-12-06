@@ -28,7 +28,7 @@
     "safari": "bun scripts/safari.ts"
   },
   "dependencies": {
-    "solid-js": "^2.0.4"
+    "solid-js": "^1.9.20"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

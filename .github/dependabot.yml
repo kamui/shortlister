@@ -7,6 +7,10 @@ updates:
     groups:
       dependencies:
         patterns: ['*']
+    ignore:
+      # Solid 2 needs vite-plugin-solid 3, which @wxt-dev/module-solid doesn't support yet.
+      - dependency-name: solid-js
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

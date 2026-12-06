@@ -318,104 +318,106 @@ export function App() {
       </Show>
 
       <Show when={loaded()}>
-        <div class="heading">
-          <h2>{t('popup_thresholds')}</h2>
-          <InfoButton id="thresholds" explainers={explainers} />
-        </div>
-        <Help id="thresholds" explainers={explainers} />
-        <div class="card">
-          <Slider
-            label={t('popup_stars')}
-            handleLabel={t('popup_stars_min')}
-            readout={t('popup_at_least', stars(settings.minStars))}
-            value={settings.minStars}
-            ladder={STARS_LADDER}
-            valueText={(value) => t('popup_stars_valuetext', starFormat.format(value))}
-            onValue={edit((value) => setSettings('minStars', value))}
-          />
-          <Slider
-            label={t('popup_ratings')}
-            handleLabel={t('popup_ratings_min')}
-            readout={t('popup_at_least', countFormat.format(settings.minRatings))}
-            value={settings.minRatings}
-            ladder={RATINGS_LADDER}
-            valueText={(value) => t('popup_ratings_valuetext', countFormat.format(value))}
-            onValue={edit((value) => setSettings('minRatings', value))}
-          />
-        </div>
-
-        <h2>{t('popup_results')}</h2>
-        <div class="card">
-          <Rule
-            id="shortlist"
-            message="popup_shortlist_rule"
-            switchLabel={t('popup_shortlist')}
-            fieldLabel={t('popup_shortlist_size')}
-            enabled={settings.shortlist.enabled}
-            value={settings.shortlist.size}
-            limits={LIMITS.shortlist}
-            explainers={explainers}
-            onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
-            onValue={edit((value) => setSettings('shortlist', 'size', value))}
-          />
-          <HelpRow id="minResults" explainers={explainers}>
-            <NumberField
-              id="minResults"
-              value={settings.minResults}
-              limits={LIMITS.minResults}
-              onValue={edit((value) => setSettings('minResults', value))}
+        <fieldset class="settings" disabled={!settings.enabled}>
+          <div class="heading">
+            <h2>{t('popup_thresholds')}</h2>
+            <InfoButton id="thresholds" explainers={explainers} />
+          </div>
+          <Help id="thresholds" explainers={explainers} />
+          <div class="card">
+            <Slider
+              label={t('popup_stars')}
+              handleLabel={t('popup_stars_min')}
+              readout={t('popup_at_least', stars(settings.minStars))}
+              value={settings.minStars}
+              ladder={STARS_LADDER}
+              valueText={(value) => t('popup_stars_valuetext', starFormat.format(value))}
+              onValue={edit((value) => setSettings('minStars', value))}
             />
-          </HelpRow>
-        </div>
-
-        <h2>{t('popup_breakdown')}</h2>
-        <div class="card">
-          <Rule
-            id="fiveStar"
-            message="popup_fiveStar_rule"
-            switchLabel={t('popup_fiveStar')}
-            fieldLabel={t('popup_fiveStar_pct')}
-            enabled={settings.fiveStar.enabled}
-            value={settings.fiveStar.minPct}
-            limits={LIMITS.pct}
-            onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
-            onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
-          />
-          <Rule
-            id="oneStar"
-            message="popup_oneStar_rule"
-            switchLabel={t('popup_oneStar')}
-            fieldLabel={t('popup_oneStar_pct')}
-            enabled={settings.oneStar.enabled}
-            value={settings.oneStar.maxPct}
-            limits={LIMITS.pct}
-            onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
-            onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
-          />
-        </div>
-        <p class="note">{t('popup_breakdown_note')}</p>
-
-        <h2>{t('popup_display')}</h2>
-        <div class="card">
-          <label class="row">
-            <span class="label">{t('popup_hideSponsored')}</span>
-            <Switch
-              checked={settings.hideSponsored}
-              onChange={toggle((checked) => setSettings('hideSponsored', checked))}
+            <Slider
+              label={t('popup_ratings')}
+              handleLabel={t('popup_ratings_min')}
+              readout={t('popup_at_least', countFormat.format(settings.minRatings))}
+              value={settings.minRatings}
+              ladder={RATINGS_LADDER}
+              valueText={(value) => t('popup_ratings_valuetext', countFormat.format(value))}
+              onValue={edit((value) => setSettings('minRatings', value))}
             />
-          </label>
-          <label class="row">
-            <span class="label">{t('popup_showUnrated')}</span>
-            <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
-          </label>
-          <HelpRow id="sortByScore" explainers={explainers}>
-            <Switch
-              id="sortByScore"
-              checked={settings.sortByScore}
-              onChange={toggle((checked) => setSettings('sortByScore', checked))}
+          </div>
+
+          <h2>{t('popup_results')}</h2>
+          <div class="card">
+            <Rule
+              id="shortlist"
+              message="popup_shortlist_rule"
+              switchLabel={t('popup_shortlist')}
+              fieldLabel={t('popup_shortlist_size')}
+              enabled={settings.shortlist.enabled}
+              value={settings.shortlist.size}
+              limits={LIMITS.shortlist}
+              explainers={explainers}
+              onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
+              onValue={edit((value) => setSettings('shortlist', 'size', value))}
             />
-          </HelpRow>
-        </div>
+            <HelpRow id="minResults" explainers={explainers}>
+              <NumberField
+                id="minResults"
+                value={settings.minResults}
+                limits={LIMITS.minResults}
+                onValue={edit((value) => setSettings('minResults', value))}
+              />
+            </HelpRow>
+          </div>
+
+          <h2>{t('popup_breakdown')}</h2>
+          <div class="card">
+            <Rule
+              id="fiveStar"
+              message="popup_fiveStar_rule"
+              switchLabel={t('popup_fiveStar')}
+              fieldLabel={t('popup_fiveStar_pct')}
+              enabled={settings.fiveStar.enabled}
+              value={settings.fiveStar.minPct}
+              limits={LIMITS.pct}
+              onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
+              onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
+            />
+            <Rule
+              id="oneStar"
+              message="popup_oneStar_rule"
+              switchLabel={t('popup_oneStar')}
+              fieldLabel={t('popup_oneStar_pct')}
+              enabled={settings.oneStar.enabled}
+              value={settings.oneStar.maxPct}
+              limits={LIMITS.pct}
+              onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
+              onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
+            />
+          </div>
+          <p class="note">{t('popup_breakdown_note')}</p>
+
+          <h2>{t('popup_display')}</h2>
+          <div class="card">
+            <label class="row">
+              <span class="label">{t('popup_hideSponsored')}</span>
+              <Switch
+                checked={settings.hideSponsored}
+                onChange={toggle((checked) => setSettings('hideSponsored', checked))}
+              />
+            </label>
+            <label class="row">
+              <span class="label">{t('popup_showUnrated')}</span>
+              <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
+            </label>
+            <HelpRow id="sortByScore" explainers={explainers}>
+              <Switch
+                id="sortByScore"
+                checked={settings.sortByScore}
+                onChange={toggle((checked) => setSettings('sortByScore', checked))}
+              />
+            </HelpRow>
+          </div>
+        </fieldset>
 
         <div class="reset">
           <p role="status">{undoable() ? t('popup_reset_done') : ''}</p>

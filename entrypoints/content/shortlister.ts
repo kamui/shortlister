@@ -277,6 +277,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   function barState(result: SiftResult, total: number, widgetsHidden: number, filtering: boolean): StatusBarState {
     if (result.pageUnreadable || !result.thresholds) return { mode: 'unreadable' };
+    if (total === 0 && widgetsHidden === 0) return { mode: 'empty' };
     return {
       mode: 'normal',
       shown: result.shown.length,

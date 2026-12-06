@@ -10,6 +10,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 - Results still being checked against their rating breakdown fade less, so they stay readable.
 - Rating breakdowns are checked when a result is within a screen's height of view, rather than 300 pixels, so fewer results disappear while you're looking at them.
 - The settings page lays out right to left for a right-to-left translation.
+- With Shortlister switched off, the settings below the switch are greyed out and can't be changed, since none of them apply.
 
 ### Fixed
 
@@ -23,6 +24,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 - With "Show hidden" on, the reason a result is hidden stays at full contrast while the rest of the result fades.
 - The settings menu on the page closes when you tab out of it, and screen readers announce the gear as opening a dialog.
 - A result hidden for too few ratings says "Ratings: 1, under 650" instead of "1 ratings, under 650".
+- On a search with no results, the Shortlister bar says "No results to filter" instead of "Showing 0 of 0".
 
 ## [0.2.0] - 2026-12-02
 

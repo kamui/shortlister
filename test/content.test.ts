@@ -262,8 +262,14 @@ describe('first apply', () => {
 
   test('a page with no cards writes no lock', async () => {
     await load('/s?k=cable', searchPage());
-    expect(barText()).toBe('Showing 0 of 0');
+    expect(barText()).toBe('No results to filter');
     expect(sessionStorage.getItem('shortlister:thresholds:/s?k=cable')).toBeNull();
+  });
+
+  test('a page whose only hidden items are sponsored widgets keeps the counts and Show hidden', async () => {
+    await load('/s?k=cable', searchPage(SPONSORED_CAROUSEL_WIDGET));
+    expect(barText()).toBe('Showing 0 of 0');
+    expect(barButton('Show hidden').textContent).toBe('Show hidden (1)');
   });
 });
 

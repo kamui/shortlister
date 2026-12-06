@@ -41,6 +41,7 @@ const MINIMAL_TEXT = ['Shortlister', 'Showing 12 of 48', '≥4.5★ · 180+ rati
 const PAUSED_TEXT = ['Shortlister', 'Paused for this search', 'Resume'];
 const UNREADABLE_TEXT = ['Shortlister', "Couldn't read this page's ratings, so nothing is filtered"];
 const OFF_TEXT = ['Shortlister', 'Off'];
+const EMPTY_TEXT = ['Shortlister', 'No results to filter'];
 
 let slot: HTMLElement;
 
@@ -190,6 +191,12 @@ test('unreadable mode shows only the notice', () => {
   expect(visible()).toEqual(UNREADABLE_TEXT);
 });
 
+test('empty mode shows only the notice', () => {
+  const { bar, visible } = setup();
+  bar.update({ mode: 'empty' });
+  expect(visible()).toEqual(EMPTY_TEXT);
+});
+
 test('off mode shows only the notice', () => {
   const { bar, visible } = setup();
   bar.update({ mode: 'off' });
@@ -217,6 +224,7 @@ test('switching modes back and forth leaves nothing stale', () => {
     [{ mode: 'unreadable' }, UNREADABLE_TEXT],
     [{ mode: 'off' }, OFF_TEXT],
     [everything, EVERYTHING_TEXT],
+    [{ mode: 'empty' }, EMPTY_TEXT],
     [{ mode: 'off' }, OFF_TEXT],
     [normal(), MINIMAL_TEXT],
   ];
@@ -286,6 +294,7 @@ test('only the summary text is a live region', () => {
     [everything, 'Showing 12 of 48'],
     [{ mode: 'paused' }, 'Paused for this search'],
     [{ mode: 'unreadable' }, "Couldn't read this page's ratings, so nothing is filtered"],
+    [{ mode: 'empty' }, 'No results to filter'],
   ];
   for (const [state, summary] of states) {
     bar.update(state);
@@ -354,7 +363,7 @@ describe('settings menu', () => {
   };
   const fromFrame = (port: MessagePort, message: MenuMessage) => port.postMessage(encodeMenuMessage(message));
 
-  test.each<StatusBarState>([normal(), { mode: 'paused' }, { mode: 'unreadable' }, { mode: 'off' }])(
+  test.each<StatusBarState>([normal(), { mode: 'paused' }, { mode: 'unreadable' }, { mode: 'empty' }, { mode: 'off' }])(
     'offers a labelled gear in $mode mode',
     (state) => {
       const { bar, root, gear } = setup();

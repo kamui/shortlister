@@ -192,6 +192,9 @@
   "bar_unreadable": {
     "message": "Couldn't read this page's ratings, so nothing is filtered"
   },
+  "bar_empty": {
+    "message": "No results to filter"
+  },
   "card_best_available": {
     "message": "Best available",
     "description": "Badge on a result added to reach the minimum number of results."

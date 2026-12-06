@@ -383,6 +383,14 @@ export const SCENARIOS: Scenario[] = [
       }
       const capped = { nearViewport: nearViewport.length, total: requested.length };
 
+      await setSettings(page, {});
+      await presetSettings(page, { fiveStar: { enabled: true, minPct: 70 } });
+      server.reset();
+      await openSearch(page, urlOf(fixture, 'breakdown'));
+      await settleBreakdowns(page);
+      const refetched = popoverAsins(server).length;
+      assert.ok(refetched > 0, 'turning both filters off deleted the cached breakdowns');
+
       await page.goto('about:blank');
       server.reset();
       server.popoverStatus = 503;
@@ -398,7 +406,7 @@ export const SCENARIOS: Scenario[] = [
       const limited = server.popovers.length;
       assert.ok(limited >= 1 && limited <= 3, `backoff stops new requests after the in-flight ones (${limited})`);
       assertSameOrigin(server, fresh.page);
-      Object.assign(details, { capped, rateLimited: { requests: limited } });
+      Object.assign(details, { capped, refetched, rateLimited: { requests: limited } });
     },
   },
   {

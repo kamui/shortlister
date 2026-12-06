@@ -4,9 +4,15 @@ html[data-shortlister-loading] [data-component-type='s-search-result'] {
 html:not([data-shortlister-reveal]) [data-shortlister-state='hidden'] {
   display: none !important;
 }
-[data-shortlister-state='hidden'],
-[data-shortlister-state='pending'] {
+/* Dims a card's content but not the label Shortlister prepends to it or to its `.sg-col-inner`, so the label stays readable. */
+[data-shortlister-state='hidden'] > :not([data-shortlister-label], .sg-col-inner),
+[data-shortlister-state='hidden'] > .sg-col-inner > :not([data-shortlister-label]) {
   opacity: 0.5;
+}
+/* A pending result is shown and may stay, so it only fades enough to mark it as still being checked. */
+[data-shortlister-state='pending'] > :not(.sg-col-inner),
+[data-shortlister-state='pending'] > .sg-col-inner > * {
+  opacity: 0.75;
 }
 [data-shortlister-label] {
   display: inline-block;

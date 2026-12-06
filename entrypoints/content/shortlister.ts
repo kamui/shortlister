@@ -408,7 +408,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const targets = new Set<Element>(cards.filter((card, index) => awaitingIds.has(products[index]!.id)));
     for (const card of targets) if (requested.has(cardData.get(card)!.data.asin)) targets.delete(card);
     if (targets.size === 0) return stopBreakdowns();
-    intersections ??= new IntersectionObserver(onIntersect, { rootMargin: '300px' });
+    intersections ??= new IntersectionObserver(onIntersect, { rootMargin: '100% 0px' });
     for (const card of watched) {
       if (!targets.has(card)) {
         intersections.unobserve(card);

@@ -98,6 +98,21 @@ h2 {
   text-transform: uppercase;
 }
 
+.settings {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings:disabled {
+  opacity: 0.55;
+}
+
+.settings:disabled .field.disabled {
+  opacity: 1;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--line);

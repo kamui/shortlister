@@ -471,6 +471,27 @@ test('a % input and its steppers are disabled while its switch is off', async ()
   expect(field('Maximum 1★ percentage').disabled).toBe(false);
 });
 
+// happy-dom doesn't carry a fieldset's `disabled` to the controls in it, so this checks each control is in the fieldset.
+test('switching Shortlister off disables every setting below it, but not itself or reset', async () => {
+  await renderPopup();
+  const main = toggle('Filter Amazon searches');
+  const reset = screen.getByRole('button', { name: 'Reset to defaults' });
+  const gate = (control: Element) => control.closest('fieldset');
+  const settings = [...document.querySelectorAll('input, button')].filter((control) => control !== main && control !== reset);
+  const fieldset = gate(settings[0]!)!;
+
+  expect(settings.length).toBeGreaterThan(20);
+  expect(settings.every((control) => gate(control) === fieldset)).toBe(true);
+  expect([gate(main), gate(reset)]).toEqual([null, null]);
+  expect(fieldset.disabled).toBe(false);
+
+  fireEvent.click(main);
+  expect(fieldset.disabled).toBe(true);
+
+  fireEvent.click(main);
+  expect(fieldset.disabled).toBe(false);
+});
+
 test('the Shortlist row opens the Results card as one sentence: switch, "Shortlist the top", size, info', async () => {
   await renderPopup();
   const heading = screen.getByRole('heading', { name: 'Results' });

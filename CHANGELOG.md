@@ -12,6 +12,11 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 - `bun run package` stops when the sources zip would include files Git doesn't track, such as logs.
 - The settings menu no longer opens blank after Amazon's page moves the Shortlister bar.
 - Amazon's scripts can no longer see Shortlister's timing entries in the page's performance timeline, or the message it posted to the page on start-up.
+- On a search with no results, the Shortlister bar says "No results to filter" instead of "Showing 0 of 0".
+
+### Changed
+
+- With Shortlister switched off, the settings below the switch are greyed out and can't be changed, since none of them apply.
 
 ## [0.2.0] - 2026-12-02
 

@@ -6,6 +6,7 @@ export type StatusBarState =
   | { mode: 'off' }
   | { mode: 'paused' }
   | { mode: 'unreadable' }
+  | { mode: 'empty' }
   | {
       mode: 'normal';
       shown: number;

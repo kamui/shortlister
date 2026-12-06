@@ -9,6 +9,12 @@ import { decodeMenuMessage, MENU_PORT } from '../../lib/menu-frame';
 export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel: HTMLElement): { close(): void } {
   let frame: HTMLIFrameElement | undefined;
   let port: MessagePort | undefined;
+  let sentBack = false;
+  panel.id = 'shortlister-settings';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', t('bar_settings_menu'));
+  gear.setAttribute('aria-haspopup', 'dialog');
+  gear.setAttribute('aria-controls', panel.id);
   gear.setAttribute('aria-expanded', 'false');
   panel.hidden = true;
 
@@ -22,8 +28,8 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     }
   };
 
-  // Clicks inside the frame never reach this document, so any click that does is outside the menu unless it's in the bar.
-  const onPointerDown = (event: Event) => {
+  // Clicks and focus inside the frame never reach this document, so any that do are outside the menu unless in the bar.
+  const onOutside = (event: Event) => {
     if (!event.composedPath().includes(host)) close();
   };
 
@@ -36,12 +42,16 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
   const onLoad = () => {
     port?.close();
     port = undefined;
-    // A frame the page moves, or that is inserted again with the bar, starts over at about:blank.
-    if (frame?.contentDocument?.URL === 'about:blank') {
-      frame.style.height = '';
-      frame.contentWindow!.location.replace(popupUrl);
+    // The popup is unreadable from here or reads as itself, so a readable document at another URL is the about:blank a
+    // moved frame starts over at, or a page the page navigated it to. Sent back once, so a failing popup can't loop.
+    const held = frame?.contentDocument;
+    if (held && held.URL !== popupUrl && !sentBack) {
+      sentBack = true;
+      frame!.style.height = '';
+      frame!.contentWindow!.location.replace(popupUrl);
       return;
     }
+    sentBack = false;
     const channel = new MessageChannel();
     port = channel.port1;
     port.onmessage = onMessage;
@@ -61,7 +71,8 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     }
     panel.hidden = false;
     gear.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('focusin', onOutside, true);
     document.addEventListener('keydown', onKeyDown, true);
     frame.focus();
   }
@@ -70,7 +81,8 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     if (panel.hidden) return;
     panel.hidden = true;
     gear.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('focusin', onOutside, true);
     document.removeEventListener('keydown', onKeyDown, true);
   }
 

@@ -177,9 +177,9 @@ describe('first apply', () => {
     barButton('Show hidden').click();
     expect(reasons()).toEqual({
       D: '4.2★, under 4.6★',
-      E: '10 ratings, under 800',
+      E: 'Ratings: 10, under 800',
       F: 'Sponsored',
-      H: '4.5★, under 4.6★ · 600 ratings, under 800',
+      H: '4.5★, under 4.6★ · Ratings: 600, under 800',
     });
     barButton('Hide again').click();
     expect(reasons()).toEqual({});
@@ -703,7 +703,7 @@ describe('breakdowns', () => {
     await load('/s?k=cable', PAGE_ONE);
 
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
-    expect(options).toEqual({ rootMargin: '300px' });
+    expect(options).toEqual({ rootMargin: '100% 0px' });
     expect(['A', 'B', 'C'].map(state)).toEqual(['pending', 'pending', 'pending']);
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
     expect(barLines()).toContain('Checking rating breakdowns: 3');
@@ -918,7 +918,7 @@ describe('the mobile layout', () => {
     expect(document.querySelector('.AdHolder[data-index="1"]')!.getAttribute('data-shortlister-state')).toBe('hidden');
     expect(barText()).toBe('Showing 4 of 8');
     barButton('Show hidden').click();
-    expect(reasons()).toMatchObject({ F: 'Sponsored', H: '4.5★, under 4.6★ · 600 ratings, under 800' });
+    expect(reasons()).toMatchObject({ F: 'Sponsored', H: '4.5★, under 4.6★ · Ratings: 600, under 800' });
   });
 
   test('page 2 keeps the lock through the Next link of an autocorrected search', async () => {

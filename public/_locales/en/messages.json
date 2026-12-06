@@ -8,6 +8,14 @@
   "popup_title": {
     "message": "Shortlister"
   },
+  "locale_lang": {
+    "message": "en",
+    "description": "The language tag of this translation, such as fr or pt-BR, for the settings page's lang attribute."
+  },
+  "locale_dir": {
+    "message": "ltr",
+    "description": "This translation's text direction: ltr, or rtl for a language such as Arabic or Hebrew."
+  },
   "popup_enabled": {
     "message": "Filter Amazon searches"
   },
@@ -197,7 +205,7 @@
     "description": "Why a result is hidden: its star rating, then the threshold."
   },
   "card_hidden_ratings": {
-    "message": "$1 ratings, under $2",
+    "message": "Ratings: $1, under $2",
     "description": "Why a result is hidden: its number of ratings, then the threshold."
   },
   "card_hidden_five_star": {

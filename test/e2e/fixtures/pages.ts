@@ -137,7 +137,7 @@ const pass = (asin: string, stars: number, ratings: number, rest: Partial<CardSp
 const hidden = (asin: string, stars: number, ratings: number, reason: string) =>
   rated(asin, stars, ratings, { expect: 'hidden', reason });
 const under = (stars: number, threshold = 4.7) => `${stars.toFixed(1)}★, under ${threshold.toFixed(1)}★`;
-const few = (ratings: number, threshold = 650) => `${grouped(ratings)} ratings, under ${grouped(threshold)}`;
+const few = (ratings: number, threshold = 650) => `Ratings: ${grouped(ratings)}, under ${grouped(threshold)}`;
 
 /** Spreads the cards across the page so that reordering is visible: 7 and 48 are coprime. */
 function interleave<T>(items: T[], stride = 7): T[] {

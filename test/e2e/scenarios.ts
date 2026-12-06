@@ -80,12 +80,12 @@ async function assertReasons(page: Page, fixture: Fixture): Promise<void> {
   }
 }
 
-/** Breakdowns resolve card by card, so the page settles once no pending card is inside the observer's 300px margin. */
+/** Breakdowns resolve card by card, so the page settles once no pending card is within a viewport's height of it. */
 async function settleBreakdowns(page: Page): Promise<void> {
   await waitFor(page, 'breakdowns near the viewport to resolve', () =>
     [...document.querySelectorAll('[data-shortlister-state="pending"]')].every((card) => {
       const rect = card.getBoundingClientRect();
-      return rect.top >= innerHeight + 300 || rect.bottom <= -300;
+      return rect.top >= 2 * innerHeight || rect.bottom <= -innerHeight;
     }),
   );
 }
@@ -246,6 +246,21 @@ export const SCENARIOS: Scenario[] = [
       await reveal(page);
       await assertReasons(page, fixture);
       assert.ok((await readBar(page))!.buttons.includes('Hide again'));
+      const fading = await page.evaluate(() => {
+        const opacity = (element: Element | null): number =>
+          element ? Number(getComputedStyle(element).opacity) * opacity(element.parentElement) : 1;
+        const cards = [...document.querySelectorAll('[data-shortlister-state="hidden"]:has([data-shortlister-label])')];
+        return {
+          cards: cards.length,
+          labels: [...new Set(cards.map((card) => opacity(card.querySelector('[data-shortlister-label]'))))],
+          content: [...new Set(cards.map((card) => opacity(card.querySelector('h2'))))],
+        };
+      });
+      assert.deepEqual(
+        { labels: fading.labels, content: fading.content },
+        { labels: [1], content: [0.5] },
+        `hidden cards fade their content and not their reason (${fading.cards} cards)`,
+      );
 
       await clickBarButton(page, 'pause');
       await waitFor(page, 'the paused bar', () => {

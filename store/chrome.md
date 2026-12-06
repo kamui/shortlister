@@ -35,7 +35,7 @@ Google requires disclosure of [data that is only handled locally](https://develo
 
 **`storage`**
 
-> Saves the user's settings in sync storage and applies changes to open search tabs. When a 5★ or 1★ filter is on, also keeps each checked breakdown (store, product ID, two percentages, time) in local storage, used for 24 hours, and the time until which checks are on hold after Amazon limits requests.
+> Saves the user's settings in sync storage and applies changes to open search tabs. When a 5★ or 1★ filter is on, also keeps each checked breakdown (store, product ID, two percentages, time) in local storage, used for 24 hours and deleted when both filters are turned off, and the time until which checks are on hold after Amazon limits requests.
 
 **Host access to Amazon**
 

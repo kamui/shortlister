@@ -64,8 +64,7 @@ export function readCard(el: Element, baseUrl: string): CardData {
   };
 }
 
-export function parseBreakdown(html: string): { fiveStarPct: number; oneStarPct: number } | null {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+export function parseBreakdown(doc: Document): { fiveStarPct: number; oneStarPct: number } | null {
   const byStar = new Map<unknown, Element>();
   for (const row of doc.querySelectorAll('a[data-reviews-state-param]')) {
     const star = jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar');
@@ -84,8 +83,7 @@ export function parseBreakdown(html: string): { fiveStarPct: number; oneStarPct:
   return fiveStarPct === null || oneStarPct === null ? null : { fiveStarPct, oneStarPct };
 }
 
-export function isCaptchaPage(html: string): boolean {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+export function isCaptchaPage(doc: Document): boolean {
   return doc.querySelector('form[action*="validateCaptcha"], img[src*="captcha"]') !== null;
 }
 

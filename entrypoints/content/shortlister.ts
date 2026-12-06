@@ -16,6 +16,7 @@ const LABEL = 'data-shortlister-label';
 const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
+const BREAKDOWN_DEBOUNCE_MS = 100;
 const BAR_INTERVAL_MS = 500;
 const ORDER_BEFORE_RESULTS = -2000000;
 const ORDER_SHOWN = -1000000;
@@ -45,6 +46,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const written = new WeakMap<Element, Written>();
   const ids = new WeakMap<Element, number>();
   const cardData = new WeakMap<Element, { data: CardData; content: Element | null }>();
+  const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
@@ -180,8 +182,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
     mode = 'active';
 
-    const display = getComputedStyle(slot).display;
-    const reorder = display === 'grid' || display === 'flex';
+    const reorder = reorders(slot);
     const children = Array.from(slot.children);
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
@@ -252,6 +253,16 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         firstApplyFrom = undefined;
       }
     }
+  }
+
+  function reorders(slot: Element): boolean {
+    const cached = slotReorders.get(slot);
+    if (cached !== undefined) return cached;
+    const { display } = getComputedStyle(slot);
+    const reorder = display === 'grid' || display === 'flex';
+    // A stylesheet still loading can change the slot's display, so only a loaded page's answer is kept.
+    if (document.readyState === 'complete') slotReorders.set(slot, reorder);
+    return reorder;
   }
 
   function parse(card: HTMLElement): CardData {
@@ -436,7 +447,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         breakdownTimer ??= setTimeout(() => {
           breakdownTimer = undefined;
           run(true);
-        }, 0);
+        }, BREAKDOWN_DEBOUNCE_MS);
       });
     }
   }

@@ -243,14 +243,16 @@ describe('the mobile layout', () => {
   });
 });
 
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
 describe('parseBreakdown', () => {
   test('maps rows by filterByStar', () => {
     const shuffled = ['one_star', 'two_star', 'three_star', 'four_star', 'five_star'];
-    expect(parseBreakdown(popover([4, 3, 5, 10, 78], { order: shuffled }))).toEqual({ fiveStarPct: 78, oneStarPct: 4 });
+    expect(parseBreakdown(parse(popover([4, 3, 5, 10, 78], { order: shuffled })))).toEqual({ fiveStarPct: 78, oneStarPct: 4 });
   });
 
   test('falls back to meter order without the mapping', () => {
-    expect(parseBreakdown(popover([87, 8, 2, 1, 2], { mapped: false }))).toEqual({ fiveStarPct: 87, oneStarPct: 2 });
+    expect(parseBreakdown(parse(popover([87, 8, 2, 1, 2], { mapped: false })))).toEqual({ fiveStarPct: 87, oneStarPct: 2 });
   });
 
   test.each([
@@ -260,7 +262,7 @@ describe('parseBreakdown', () => {
     ['a value over 100', popover([101, 8, 2, 1, 1])],
     ['an empty page', '<html><body></body></html>'],
   ])('returns null for %s', (_, html) => {
-    expect(parseBreakdown(html)).toBeNull();
+    expect(parseBreakdown(parse(html))).toBeNull();
   });
 });
 
@@ -270,6 +272,6 @@ describe('isCaptchaPage', () => {
     ['captcha image', CAPTCHA_IMAGE_PAGE, true],
     ['popover', popover([87, 8, 2, 1, 2]), false],
   ])('%s → %s', (_, html, expected) => {
-    expect(isCaptchaPage(html)).toBe(expected);
+    expect(isCaptchaPage(parse(html))).toBe(expected);
   });
 });

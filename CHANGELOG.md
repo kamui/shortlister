@@ -4,8 +4,13 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- Search pages with the 5★ or 1★ filter on do less work: Shortlister tidies its stored rating breakdowns at most once an hour, re-filters the page at most every 100 ms while breakdowns arrive, and reads each rating popup once.
+
 ### Fixed
 
+- Turning both the 5★ and 1★ filters off now deletes the stored rating breakdowns. Before, they stayed until you removed Shortlister.
 - On a search page slow to finish loading, results no longer appear unfiltered for a moment and then disappear. They stay hidden until Shortlister has filtered them: at most 1.5 seconds after the page's HTML finishes loading, and at most 5 seconds before it does.
 - A script on Amazon's page can no longer switch Shortlister off for that page.
 - Opening the settings menu on the page no longer shows Amazon's scripts the extension's address, which in Firefox is unique to your browser profile.

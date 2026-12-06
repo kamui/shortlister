@@ -12,7 +12,9 @@ interface CacheEntry {
 
 const PREFIX = 'bd:';
 const BACKOFF_KEY = 'bd:backoffUntil';
+const PRUNED_KEY = 'bd:prunedAt';
 const TTL_MS = 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 const BACKOFF_MS = 30 * 60 * 1000;
 const CONCURRENCY = 3;
 const CAP = 20;
@@ -23,6 +25,14 @@ const unavailable = (reason: 'no-url' | 'cap' | 'backoff' | 'error'): BreakdownR
   state: 'unavailable',
   reason,
 });
+
+/** Deletes the cached breakdowns. The backoff stays, so switching the filters off and on can't skip it. */
+export async function clearBreakdownCache(): Promise<void> {
+  const keys = Object.keys(await browser.storage.local.get(null)).filter(
+    (key) => key.startsWith(PREFIX) && key !== BACKOFF_KEY,
+  );
+  if (keys.length > 0) await browser.storage.local.remove(keys);
+}
 
 export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fetch; now?: () => number }): {
   request(asin: string, popoverUrl: string | null): Promise<BreakdownResult>;
@@ -56,17 +66,20 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
   };
 
   async function prune() {
+    const prunedAt = (await browser.storage.local.get(PRUNED_KEY))[PRUNED_KEY];
+    if (typeof prunedAt === 'number' && prunedAt <= now() && now() - prunedAt < PRUNE_INTERVAL_MS) return;
     const all = await browser.storage.local.get(null);
     const fresh: [string, number][] = [];
     const remove: string[] = [];
     for (const [key, value] of Object.entries(all)) {
-      if (!key.startsWith(PREFIX) || key === BACKOFF_KEY) continue;
+      if (!key.startsWith(PREFIX) || key === BACKOFF_KEY || key === PRUNED_KEY) continue;
       if (isFresh(value)) fresh.push([key, value.at]);
       else remove.push(key);
     }
     fresh.sort((a, b) => b[1] - a[1]);
     remove.push(...fresh.slice(MAX_ENTRIES).map(([key]) => key));
     if (remove.length > 0) await browser.storage.local.remove(remove);
+    await browser.storage.local.set({ [PRUNED_KEY]: now() });
   }
 
   async function acquire(): Promise<boolean> {
@@ -107,8 +120,9 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       } catch {
         return unavailable('error');
       }
-      if (isCaptchaPage(html)) return await backOff();
-      const parsed = response.ok ? parseBreakdown(html) : null;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (isCaptchaPage(doc)) return await backOff();
+      const parsed = response.ok ? parseBreakdown(doc) : null;
       if (!parsed) return unavailable('error');
       await browser.storage.local.set({ [key]: { at: now(), ...parsed } satisfies CacheEntry }).catch(() => {});
       return { state: 'ready', ...parsed };

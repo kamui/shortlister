@@ -94,11 +94,11 @@ Why Shortlister requests Amazon's rating popup: search results show only the ave
 - the request is sent with the user's session, as the page's own requests are;
 - only for results that pass the star and rating-count thresholds, as they near the viewport;
 - at most 20 per page load, 3 at a time;
-- results are cached for 24 hours;
+- results are cached for 24 hours, and the cache is deleted when both filters are turned off;
 - after a 429, a 503 or a captcha page, checks stop for 30 minutes.
 The response is parsed with DOMParser to read two numbers. It is not inserted into the page, and nothing in it runs.
 
-There is no background script, no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
+The background script only deletes that cache when both filters are off. There is no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
 ```
 
 ## Images

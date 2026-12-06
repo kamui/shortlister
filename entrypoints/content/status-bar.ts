@@ -92,7 +92,8 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   // Built in, because a page can define a custom element first and read even its closed root through ElementInternals.
   const host = document.createElement('div');
   host.setAttribute(STATUS_BAR_ATTR, '');
-  // Closed, so page scripts can't read the menu frame's extension URL; the e2e harness reads the bar through an open one.
+  // Closed, so page scripts can't reach into the bar, though Firefox can still hand them the menu frame (see
+  // settings-menu.ts). The e2e harness reads the bar through an open root.
   const root = host.attachShadow({ mode: __SHORTLISTER_E2E__ ? 'open' : 'closed' });
   root.appendChild(document.createElement('style')).textContent = CSS;
   const bar = root.appendChild(document.createElement('div'));

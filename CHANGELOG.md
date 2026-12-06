@@ -4,19 +4,27 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- Search pages with the 5★ or 1★ filter on do less work: Shortlister tidies its stored rating breakdowns at most once an hour, re-filters the page at most every 100 ms while breakdowns arrive, and reads each rating popup once.
+- Results still being checked against their rating breakdown fade less, so they stay readable.
+- Rating breakdowns are checked when a result is within a screen's height of view, rather than 300 pixels, so fewer results disappear while you're looking at them.
+- The settings page lays out right to left for a right-to-left translation.
+- With Shortlister switched off, the settings below the switch are greyed out and can't be changed, since none of them apply.
+
 ### Fixed
 
+- Turning both the 5★ and 1★ filters off now deletes the stored rating breakdowns. Before, they stayed until you removed Shortlister.
 - On a search page slow to finish loading, results no longer appear unfiltered for a moment and then disappear. They stay hidden until Shortlister has filtered them: at most 1.5 seconds after the page's HTML finishes loading, and at most 5 seconds before it does.
 - A script on Amazon's page can no longer switch Shortlister off for that page.
 - Opening the settings menu on the page no longer shows Amazon's scripts the extension's address, which in Firefox is unique to your browser profile.
 - `bun run package` stops when the sources zip would include files Git doesn't track, such as logs.
 - The settings menu no longer opens blank after Amazon's page moves the Shortlister bar.
 - Amazon's scripts can no longer see Shortlister's timing entries in the page's performance timeline, or the message it posted to the page on start-up.
+- With "Show hidden" on, the reason a result is hidden stays at full contrast while the rest of the result fades.
+- The settings menu on the page closes when you tab out of it, and screen readers announce the gear as opening a dialog.
+- A result hidden for too few ratings says "Ratings: 1, under 650" instead of "1 ratings, under 650".
 - On a search with no results, the Shortlister bar says "No results to filter" instead of "Showing 0 of 0".
-
-### Changed
-
-- With Shortlister switched off, the settings below the switch are greyed out and can't be changed, since none of them apply.
 
 ## [0.2.0] - 2026-12-02
 

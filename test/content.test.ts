@@ -177,9 +177,9 @@ describe('first apply', () => {
     barButton('Show hidden').click();
     expect(reasons()).toEqual({
       D: '4.2★, under 4.6★',
-      E: '10 ratings, under 800',
+      E: 'Ratings: 10, under 800',
       F: 'Sponsored',
-      H: '4.5★, under 4.6★ · 600 ratings, under 800',
+      H: '4.5★, under 4.6★ · Ratings: 600, under 800',
     });
     barButton('Hide again').click();
     expect(reasons()).toEqual({});
@@ -709,7 +709,7 @@ describe('breakdowns', () => {
     await load('/s?k=cable', PAGE_ONE);
 
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
-    expect(options).toEqual({ rootMargin: '300px' });
+    expect(options).toEqual({ rootMargin: '100% 0px' });
     expect(['A', 'B', 'C'].map(state)).toEqual(['pending', 'pending', 'pending']);
     expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
     expect(barLines()).toContain('Checking rating breakdowns: 3');
@@ -850,7 +850,7 @@ describe('breakdowns', () => {
     await vi.advanceTimersByTimeAsync(0);
     for (const resolve of responses.splice(0)) {
       resolve(new Response(popover([80, 10, 5, 3, 2])));
-      await vi.advanceTimersByTimeAsync(20);
+      await vi.advanceTimersByTimeAsync(150);
     }
     expect(update).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(500);
@@ -860,6 +860,51 @@ describe('breakdowns', () => {
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     await vi.advanceTimersByTimeAsync(1000);
     expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  test('runs once for breakdowns that arrive within 100 ms of each other', async () => {
+    const responses: ((response: Response) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => responses.push(resolve))),
+    );
+    await saveSettings({ fiveStar: { enabled: true, minPct: 70 }, minResults: 0 });
+    await load('/s?k=cable', PAGE_ONE);
+    intersect!([cardEl('A'), cardEl('B'), cardEl('C')]);
+    await vi.advanceTimersByTimeAsync(0);
+    const runs = vi.mocked(sift).mock.calls.length;
+
+    for (const resolve of responses.splice(0)) {
+      resolve(new Response(popover([80, 10, 5, 3, 2])));
+      await vi.advanceTimersByTimeAsync(30);
+    }
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.mocked(sift).mock.calls.length).toBe(runs + 1);
+    expect(['A', 'B', 'C'].map(state)).toEqual(['pass', 'pass', 'pass']);
+  });
+});
+
+describe('the slot display', () => {
+  const slotReads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([element]) => element === slot()).length;
+
+  test('is read once per slot once the page has loaded', async () => {
+    const read = vi.spyOn(window, 'getComputedStyle');
+    await load('/s?k=cable', PAGE_ONE);
+    pageShow(true);
+    pageShow(true);
+    expect(slotReads(read)).toBe(1);
+
+    await load('/s?k=cable', PAGE_TWO);
+    pageShow(true);
+    expect(slotReads(read)).toBe(1);
+  });
+
+  test('is read on every run while stylesheets may still be loading', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    const read = vi.spyOn(window, 'getComputedStyle');
+    await load('/s?k=cable', PAGE_ONE);
+    pageShow(true);
+    expect(slotReads(read)).toBe(2);
   });
 });
 
@@ -879,7 +924,7 @@ describe('the mobile layout', () => {
     expect(document.querySelector('.AdHolder[data-index="1"]')!.getAttribute('data-shortlister-state')).toBe('hidden');
     expect(barText()).toBe('Showing 4 of 8');
     barButton('Show hidden').click();
-    expect(reasons()).toMatchObject({ F: 'Sponsored', H: '4.5★, under 4.6★ · 600 ratings, under 800' });
+    expect(reasons()).toMatchObject({ F: 'Sponsored', H: '4.5★, under 4.6★ · Ratings: 600, under 800' });
   });
 
   test('page 2 keeps the lock through the Next link of an autocorrected search', async () => {

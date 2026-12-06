@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { createBreakdownLoader } from '../lib/breakdown';
+import { clearBreakdownCache, createBreakdownLoader } from '../lib/breakdown';
 import { CAPTCHA_FORM_PAGE, CAPTCHA_IMAGE_PAGE, popover, popoverPath } from './fixtures/amazon';
 
 const ORIGIN = 'https://www.amazon.com';
@@ -54,6 +54,16 @@ describe('no-url', () => {
     expect(await loader(fetch).request('B0', url)).toEqual({ state: 'unavailable', reason: 'no-url' });
     expect(fetch).not.toHaveBeenCalled();
   });
+});
+
+test('parses each popover response once', async () => {
+  const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+  try {
+    expect(await request(loader(respond()), 'B1')).toEqual(READY);
+    expect(parse).toHaveBeenCalledOnce();
+  } finally {
+    parse.mockRestore();
+  }
 });
 
 test('fetches the given URL with credentials and caches the parsed breakdown', async () => {
@@ -195,6 +205,7 @@ describe('pruning', () => {
       [cacheKey('BAD')]: 'corrupt',
       [cacheKey('FRESH')]: { at: T0 - DAY + 1, fiveStarPct: 1, oneStarPct: 1 },
       'bd:backoffUntil': T0 - HOUR,
+      'bd:prunedAt': T0 - 2 * HOUR,
       other: { at: 0 },
     });
     const get = vi.spyOn(fakeBrowser.storage.local, 'get');
@@ -210,8 +221,39 @@ describe('pruning', () => {
       new Set([cacheKey('OLD1'), 'bd:www.amazon.co.jp:OLD2', cacheKey('BAD')]),
     );
     expect(Object.keys(await fakeBrowser.storage.local.get(null)).sort()).toEqual(
-      ['bd:backoffUntil', cacheKey('B1'), cacheKey('B2'), cacheKey('B3'), cacheKey('FRESH'), 'other'].sort(),
+      ['bd:backoffUntil', 'bd:prunedAt', cacheKey('B1'), cacheKey('B2'), cacheKey('B3'), cacheKey('FRESH'), 'other'].sort(),
     );
+    expect(await fakeBrowser.storage.local.get('bd:prunedAt')).toEqual({ 'bd:prunedAt': T0 });
+  });
+
+  test('prunes at most once an hour across loaders', async () => {
+    const expired = (asin: string) => ({ [cacheKey(asin)]: { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1 } });
+    const get = vi.spyOn(fakeBrowser.storage.local, 'get');
+    const fullReads = () => get.mock.calls.filter(([keys]) => keys === null).length;
+    await fakeBrowser.storage.local.set(expired('OLD1'));
+    await request(loader(respond()), 'B1');
+    expect(fullReads()).toBe(1);
+
+    await fakeBrowser.storage.local.set(expired('OLD2'));
+    clock = T0 + HOUR - 1;
+    await request(loader(respond()), 'B2');
+    expect(fullReads()).toBe(1);
+    expect(await fakeBrowser.storage.local.get(cacheKey('OLD2'))).not.toEqual({});
+
+    clock = T0 + HOUR;
+    await request(loader(respond()), 'B3');
+    expect(fullReads()).toBe(2);
+    expect(await fakeBrowser.storage.local.get(cacheKey('OLD2'))).toEqual({});
+  });
+
+  test('a future-dated prune time does not hold pruning off', async () => {
+    await fakeBrowser.storage.local.set({
+      'bd:prunedAt': T0 + DAY,
+      [cacheKey('OLD1')]: { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1 },
+    });
+    await request(loader(respond()), 'B1');
+    expect(await fakeBrowser.storage.local.get(cacheKey('OLD1'))).toEqual({});
+    expect(await fakeBrowser.storage.local.get('bd:prunedAt')).toEqual({ 'bd:prunedAt': T0 });
   });
 
   test('skips the remove call when nothing has expired', async () => {
@@ -229,11 +271,24 @@ describe('pruning', () => {
     await request(loader(respond()), 'NEW0000001');
 
     const left = new Set(Object.keys(await fakeBrowser.storage.local.get(null)));
-    expect(left.size).toBe(1981);
+    expect(left.size).toBe(1982);
+    expect(left.has('bd:prunedAt')).toBe(true);
     expect(seeded.slice(0, 20).filter((asin) => left.has(cacheKey(asin)))).toEqual([]);
     expect(seeded.slice(20).every((asin) => left.has(cacheKey(asin)))).toBe(true);
     expect(left.has(cacheKey('NEW0000001'))).toBe(true);
   });
+});
+
+test('clearing the cache deletes every breakdown and keeps the backoff', async () => {
+  await fakeBrowser.storage.local.set({
+    [cacheKey('B1')]: { at: T0, fiveStarPct: 1, oneStarPct: 1 },
+    'bd:www.amazon.co.jp:B2': { at: T0, fiveStarPct: 1, oneStarPct: 1 },
+    'bd:prunedAt': T0,
+    'bd:backoffUntil': T0 + BACKOFF,
+    other: 1,
+  });
+  await clearBreakdownCache();
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({ 'bd:backoffUntil': T0 + BACKOFF, other: 1 });
 });
 
 describe('backoff', () => {

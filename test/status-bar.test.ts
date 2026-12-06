@@ -298,7 +298,7 @@ test('only the summary text is a live region', () => {
   ];
   for (const [state, summary] of states) {
     bar.update(state);
-    const live = [...root.querySelectorAll('[role], [aria-live]')];
+    const live = [...root.querySelectorAll('[role="status"], [role="alert"], [role="log"], [aria-live]')];
     expect(live).toHaveLength(1);
     expect(live[0]!.getAttribute('role')).toBe('status');
     expect(live[0]!.getAttribute('aria-live')).toBeNull();
@@ -366,11 +366,15 @@ describe('settings menu', () => {
   test.each<StatusBarState>([normal(), { mode: 'paused' }, { mode: 'unreadable' }, { mode: 'empty' }, { mode: 'off' }])(
     'offers a labelled gear in $mode mode',
     (state) => {
-      const { bar, gear } = setup();
+      const { bar, root, gear } = setup();
       bar.update(state);
       expect(gear.closest('[hidden]')).toBeNull();
       expect(gear.getAttribute('aria-label')).toBe('Settings');
       expect(gear.getAttribute('aria-expanded')).toBe('false');
+      expect(gear.getAttribute('aria-haspopup')).toBe('dialog');
+      const panel = root.getElementById(gear.getAttribute('aria-controls')!)!;
+      expect(panel.getAttribute('role')).toBe('dialog');
+      expect(panel.getAttribute('aria-label')).toBe('Shortlister settings');
     },
   );
 
@@ -421,6 +425,36 @@ describe('settings menu', () => {
     expect(frame.style.height).toBe('');
     fromFrame(second, { kind: 'height', height: 300 });
     await vi.waitFor(() => expect(frame.style.height).toBe('300px'));
+  });
+
+  test('sends a page the page navigated the frame to back to the popup once, without a port', async () => {
+    const { root, gear } = setup();
+    gear.click();
+    const frame = frameOf(root)!;
+    await portOf(frame);
+
+    const replace = vi.fn();
+    const postMessage = vi.fn();
+    Object.defineProperty(frame, 'contentWindow', { value: { location: { replace }, postMessage }, configurable: true });
+    Object.defineProperty(frame, 'contentDocument', { value: { URL: 'about:blank#x' }, configurable: true });
+    frame.dispatchEvent(new Event('load'));
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(postMessage).not.toHaveBeenCalled();
+
+    frame.dispatchEvent(new Event('load'));
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test('gives a popup that reads as itself the port', async () => {
+    const { root, gear } = setup();
+    gear.click();
+    const frame = frameOf(root)!;
+    await portOf(frame);
+    Object.defineProperty(frame, 'contentDocument', { value: { URL: 'about:blank#/popup.html' }, configurable: true });
+    const reloaded = portOf(frame);
+    frame.dispatchEvent(new Event('load'));
+    await reloaded;
   });
 
   test('moves focus into the frame when it opens', () => {
@@ -483,6 +517,18 @@ describe('settings menu', () => {
     expect(menu.hidden).toBe(false);
 
     document.querySelector('h1')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    expect(menu.hidden).toBe(true);
+  });
+
+  test('closes when focus moves outside the bar, not inside it', () => {
+    const { bar, gear, menu, button } = setup();
+    bar.update(normal());
+    gear.click();
+
+    button('Pause').dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    expect(menu.hidden).toBe(false);
+
+    document.querySelector('h1')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
     expect(menu.hidden).toBe(true);
   });
 

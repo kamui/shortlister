@@ -4,6 +4,10 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
+Fixes and refinements: Amazon's page sees less of Shortlister, the settings menu on the page behaves better, and the 5★ and 1★ filters do less work and no longer leave stored ratings behind.
+
 ### Changed
 
 - Search pages with the 5★ or 1★ filter on do less work: Shortlister tidies its stored rating breakdowns at most once an hour, re-filters the page at most every 100 ms while breakdowns arrive, and reads each rating popup once.
@@ -60,6 +64,7 @@ The first release of Shortlister, a browser extension that hides weak and sponso
 
 - There is no Safari package, and Safari hasn't been tested on a device ([#54](https://github.com/kamui/shortlister/issues/54)).
 
-[Unreleased]: https://github.com/kamui/shortlister/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kamui/shortlister/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/kamui/shortlister/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/kamui/shortlister/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kamui/shortlister/releases/tag/v0.1.0

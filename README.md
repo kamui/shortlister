@@ -11,7 +11,7 @@ Shortlister collects no data; see the [privacy policy](PRIVACY.md). It is not af
 ## Install
 
 - **Chrome:** [Chrome Web Store](https://chromewebstore.google.com/detail/shortlister-amazon-search/ojcidpdcbnbbongnhenlnmgjjlagfnag)
-- **Firefox:** `https://addons.mozilla.org/firefox/addon/…`, pending review
+- **Firefox:** [Firefox Add-ons](https://addons.mozilla.org/addon/shortlister/)
 - **Safari** on a Mac, iPhone or iPad: for now, a [local build](#safari)
 
 ## Develop

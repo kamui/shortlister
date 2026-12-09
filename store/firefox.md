@@ -1,6 +1,6 @@
 # Firefox Add-ons (AMO)
 
-Listing: `https://addons.mozilla.org/firefox/addon/…`, pending review
+Listing: <https://addons.mozilla.org/addon/shortlister/>
 
 Upload `release/shortlister-<version>-firefox.zip`, with `release/shortlister-<version>-sources.zip` as the source code. Text shared with the other stores is in [README.md](README.md).
 

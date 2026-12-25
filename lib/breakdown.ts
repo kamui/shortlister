@@ -19,8 +19,11 @@ const CAP = 20;
 // Leaves room for one page's worth of new entries under the spec's 2,000-entry ceiling.
 const MAX_ENTRIES = 2000 - CAP;
 
+const isPct = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+
 const isMiddlePcts = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((pct) => typeof pct === 'number');
+  Array.isArray(value) && value.length === 3 && value.every(isPct);
 
 const unavailable = (reason: 'no-url' | 'cap' | 'backoff' | 'error'): BreakdownResult => ({
   state: 'unavailable',
@@ -55,8 +58,8 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
     const entry = value as Partial<CacheEntry> | undefined;
     return (
       typeof entry?.at === 'number' &&
-      typeof entry.fiveStarPct === 'number' &&
-      typeof entry.oneStarPct === 'number' &&
+      isPct(entry.fiveStarPct) &&
+      isPct(entry.oneStarPct) &&
       // Entries stored before the rating bars lack this, and are fetched again.
       (entry.middlePcts === null || isMiddlePcts(entry.middlePcts)) &&
       entry.at <= now() &&

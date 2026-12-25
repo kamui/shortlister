@@ -10,7 +10,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ### Changed
 
-- Shortlister now requests Amazon's rating popups while the rating bars are on, even with both the 5★ and 1★ filters off. The same limits apply. Turn the filters and the bars all off to make no requests and delete the stored rating breakdowns.
+- Shortlister now requests Amazon's rating popups while the rating bars are on, even with both the 5★ and 1★ filters off. The same limits apply. Turn the filters and the bars all off to stop scheduling checks and delete the stored rating breakdowns. Checks already queued can still run.
 
 ## [0.2.1] - 2026-12-06
 

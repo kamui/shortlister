@@ -39,11 +39,13 @@ export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
   );
 }
 
+const COUNT_LABEL = '[aria-label]:not([data-shortlister-rating-bars])';
+
 export function findRatingsCount(card: Element): Element | null {
   return (
-    card.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] [aria-label]') ??
+    card.querySelector(`[data-csa-c-content-id="alf-customer-ratings-count-component"] ${COUNT_LABEL}`) ??
     card.querySelector('a[href*="#customerReviews"]') ??
-    card.querySelector('i[data-cy="reviews-ratings-slot"] ~ [aria-label]')
+    card.querySelector(`i[data-cy="reviews-ratings-slot"] ~ ${COUNT_LABEL}`)
   );
 }
 

@@ -4,6 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App, MAX_RETRY_MS, UNDO_MS, WRITE_INTERVAL_MS } from '../entrypoints/popup/App';
 import { HOLD_DELAY_MS, HOLD_REPEAT_MS, TYPING_DEBOUNCE_MS } from '../entrypoints/popup/controls';
 import { hostPermissions } from '../lib/amazon-domains';
+import { loadSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 
 type PermissionCheck = (permissions: { origins: string[] }) => Promise<boolean>;
@@ -36,7 +37,7 @@ function deferred<T>() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function renderPopup(stored?: Settings) {
-  if (stored) await fakeBrowser.storage.sync.set({ settings: stored });
+  if (stored) await fakeBrowser.storage.sync.set(saved(stored));
   const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
   render(() => <App />);
   await screen.findByRole('switch', { name: 'Filter Amazon searches' });
@@ -48,8 +49,7 @@ const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { 
 const toggle = (name: string) => screen.getByRole<HTMLInputElement>('switch', { name });
 const stepper = (name: string, direction: 'up' | 'down') =>
   field(name).parentElement!.querySelector<HTMLButtonElement>(`.${direction}`)!;
-const saved = (settings: Settings) => ({ settings });
-const storedSettings = async () => (await fakeBrowser.storage.sync.get('settings')).settings;
+const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
 const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
 const info = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: `About ${name}` });
 const expanded = (name: string) => info(name).getAttribute('aria-expanded');
@@ -175,7 +175,7 @@ test('clearing a field after its typed value was saved restores the saved value'
   fireEvent.change(field('Shortlist size'), { target: { value: '' } });
 
   expect(set).toHaveBeenCalledOnce();
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } });
   expect(field('Shortlist size').value).toBe('25');
 });
 
@@ -191,7 +191,7 @@ test('clearing a field restores a value synced in while it had focus', async () 
   await settle();
 
   expect(set).not.toHaveBeenCalled();
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } });
   expect(field('Shortlist size').value).toBe('20');
 });
 
@@ -226,11 +226,11 @@ test('rejected writes are retried after a delay that doubles up to a cap and res
     await vi.advanceTimersByTimeAsync(1);
     expect(set).toHaveBeenCalledTimes(index + 2);
   }
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false });
 
   fireEvent.click(toggle('Show unrated results'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, showUnrated: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, showUnrated: false });
 });
 
 test('a commit while a write is in flight waits for it to settle', async () => {
@@ -275,7 +275,7 @@ async function readBackInFlight(set: Awaited<ReturnType<typeof renderPopup>>) {
   set.mockImplementationOnce(() => write.promise);
   fireEvent.click(toggle('Sort by score'));
   await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
-  const snapshot = await fakeBrowser.storage.sync.get('settings');
+  const snapshot = await fakeBrowser.storage.sync.get(null);
   const read = deferred<typeof snapshot>();
   const get = vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => read.promise);
 
@@ -711,7 +711,7 @@ test('closing the popup while undo is offered keeps the reset', async () => {
 
   expect(set).toHaveBeenCalledTimes(2);
   expect(set).toHaveBeenLastCalledWith(saved(DEFAULT_SETTINGS));
-  expect(await storedSettings()).toEqual(DEFAULT_SETTINGS);
+  expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
 test('an outside watchSettings change updates the controls', async () => {
@@ -735,7 +735,7 @@ test('an outside change does not overwrite a pending typed value', async () => {
 
 test('the controls wait for the stored settings', async () => {
   await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
-  const stored = await fakeBrowser.storage.sync.get('settings');
+  const stored = await fakeBrowser.storage.sync.get(null);
   const load = deferred<typeof stored>();
   vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => load.promise);
 
@@ -802,7 +802,7 @@ test('the undo offer ends when the first read succeeds, so undo never saves unre
 
   await vi.advanceTimersByTimeAsync(UNDO_MS);
   expect(set).not.toHaveBeenCalled();
-  expect(await storedSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
 });
 
 test('the access banner shows when host access is missing and requests it on click', async () => {

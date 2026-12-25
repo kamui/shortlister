@@ -286,6 +286,7 @@ describe('classification', () => {
       fallbackAdded: 0,
       sponsoredHidden: 0,
       awaitingBreakdown: [],
+      ratingBars: new Map(),
       breakdownUnavailable: 0,
       pageUnreadable: true,
     });
@@ -490,6 +491,7 @@ test('an empty page has fallbackStep 0', () => {
     fallbackAdded: 0,
     sponsoredHidden: 0,
     awaitingBreakdown: [],
+    ratingBars: new Map(),
     breakdownUnavailable: 0,
     pageUnreadable: false,
   });

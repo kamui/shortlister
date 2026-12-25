@@ -146,6 +146,15 @@ describe('readCard', () => {
     });
   });
 
+  test.each(['component', 'bare'] as const)('ignores the bars after a %s count disappears', (countShape) => {
+    const html = mobileCard({ countShape, ratingLabel: '4.7 out of 5 stars', countLabel: '100 ratings' });
+    const [el] = findResultCards(mount(mobileSearchPage(html)));
+    expect(readCard(el!, BASE_URL).ratingsCount).toBe(100);
+    el!.querySelector('[aria-label="100 ratings"]')!.outerHTML =
+      '<span data-shortlister-rating-bars aria-label="5★ 81%, 4★ 9%, 3★ 4%, 2★ 1%, 1★ 5%"></span>';
+    expect(readCard(el!, BASE_URL).ratingsCount).toBeNull();
+  });
+
   test('reads a rating without a count', () => {
     expect(readOne(card({ ratingLabel: '5.0 out of 5 stars' }))).toMatchObject({ rating: 5, ratingsCount: null });
   });

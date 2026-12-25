@@ -40,6 +40,7 @@ export interface SiftResult {
   fallbackAdded: number;
   sponsoredHidden: number;
   awaitingBreakdown: number[];
+  ratingBars: Map<number, RatingShares>;
   breakdownUnavailable: number;
   pageUnreadable: boolean;
 }
@@ -98,12 +99,14 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
   const thresholdTenths = tenths(thresholds.stars);
   const filtering = settings.fiveStar.enabled || settings.oneStar.enabled;
   const awaitingBreakdown: number[] = [];
+  const ratingBars = new Map<number, RatingShares>();
   let breakdownUnavailable = 0;
   let counted = 0;
 
   for (const card of rated) {
     if (card.count < thresholds.ratings || card.tenths < thresholdTenths) continue;
     const breakdown = card.product.breakdown;
+    if (settings.ratingBars && breakdown?.state === 'ready') ratingBars.set(card.product.id, breakdown);
     if (!filtering) {
       card.status = 'pass';
       if (settings.ratingBars && !breakdown) awaitingBreakdown.push(card.product.id);
@@ -166,6 +169,7 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     fallbackAdded,
     sponsoredHidden,
     awaitingBreakdown,
+    ratingBars,
     breakdownUnavailable,
     pageUnreadable: false,
   };
@@ -180,6 +184,7 @@ function unreadablePage(products: Product[]): SiftResult {
     fallbackAdded: 0,
     sponsoredHidden: 0,
     awaitingBreakdown: [],
+    ratingBars: new Map(),
     breakdownUnavailable: 0,
     pageUnreadable: true,
   };

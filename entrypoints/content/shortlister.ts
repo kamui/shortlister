@@ -10,7 +10,7 @@ import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown
 import { t } from '../../lib/i18n';
 import { loadSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
-import { sift, type HiddenReason, type Product, type SiftResult } from '../../lib/sift';
+import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
 import { createRatingBars } from './rating-bars';
 import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
@@ -38,7 +38,7 @@ interface Mark {
   order: string;
   label: { kind: LabelKind; text: string } | null;
   /** The breakdown the rating bars draw. Each one is loaded once, so the same object means the same bars. */
-  bars: BreakdownResult | null;
+  bars: RatingShares | null;
 }
 
 interface Written extends Mark {
@@ -160,7 +160,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (slot !== lastSlot || queryKey(location) !== lastKey) return true;
     if (!slot || mode === 'noslot') return false;
     if (!barMounted(slot)) return true;
-    return mode === 'active' && findResultCards(document).some((card) => !card.hasAttribute(ID));
+    if (mode !== 'active') return false;
+    return findResultCards(document).some((card) => {
+      if (!card.hasAttribute(ID)) return true;
+      const bars = written.get(card)?.barsElement;
+      return bars && !bars.isConnected && findRatingsCount(card);
+    });
   }
 
   function barMounted(slot: Element) {
@@ -218,7 +223,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (!locked && result.thresholds && products.length > 0) writeLock(searchKeys(key), current, result.thresholds);
 
     const marks = new Map<Element, Mark>();
-    const barsFor = (asin: string) => (current.ratingBars ? (breakdowns.get(asin) ?? null) : null);
     const indexOf = new Map(products.map((product, index) => [product.id, index]));
     result.shown.forEach(({ id, placement, unchecked }, position) => {
       const index = indexOf.get(id)!;
@@ -231,7 +235,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         state: placement,
         order: reorder ? String(ORDER_SHOWN + position) : '',
         label,
-        bars: barsFor(products[index]!.asin),
+        bars: result.ratingBars.get(id) ?? null,
       });
     });
     for (const { id, reasons } of result.hidden) {
@@ -241,7 +245,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         state: 'hidden',
         order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
         label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
-        bars: revealed ? barsFor(products[index]!.asin) : null,
+        bars: revealed ? (result.ratingBars.get(id) ?? null) : null,
       });
     }
     const hiddenWidgets = result.pageUnreadable ? [] : widgets;
@@ -372,10 +376,9 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     let barsElement = prev.barsElement;
     if (prev.bars !== mark.bars) {
       barsElement?.remove();
-      barsElement =
-        mark.bars?.state === 'ready' && mark.bars.middlePcts
-          ? createRatingBars([mark.bars.fiveStarPct, ...mark.bars.middlePcts, mark.bars.oneStarPct])
-          : null;
+      barsElement = mark.bars?.middlePcts
+        ? createRatingBars([mark.bars.fiveStarPct, ...mark.bars.middlePcts, mark.bars.oneStarPct])
+        : null;
     }
     if (barsElement && !barsElement.isConnected) findRatingsCount(element)?.after(barsElement);
 
@@ -462,9 +465,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function onIntersect(entries: IntersectionObserverEntry[]) {
     for (const { isIntersecting, target } of entries) {
       const data = cardData.get(target)?.data;
-      if (!isIntersecting || !data || !loader) continue;
+      if (!isIntersecting || !data || !loader || !watched.delete(target)) continue;
       intersections?.unobserve(target);
-      watched.delete(target);
       if (requested.has(data.asin)) continue;
       requested.add(data.asin);
       void loader.request(data.asin, data.popoverUrl).then((breakdown) => {

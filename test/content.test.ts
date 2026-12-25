@@ -5,7 +5,7 @@ import { queryKey } from '../entrypoints/content/session';
 import { startShortlister } from '../entrypoints/content/shortlister';
 import { readCard } from '../lib/amazon';
 import { createBreakdownLoader } from '../lib/breakdown';
-import { watchSettings } from '../lib/settings';
+import { saveSettings as persistSettings, watchSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 import { sift } from '../lib/sift';
 import {
@@ -110,7 +110,7 @@ const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
 };
 
 async function saveSettings(overrides: Partial<Settings>) {
-  await fakeBrowser.storage.sync.set({ settings: { ...PAGE_ORDER_NO_BREAKDOWNS, ...overrides } });
+  await persistSettings({ ...PAGE_ORDER_NO_BREAKDOWNS, ...overrides });
 }
 
 function open(path: string, body: string, head = GRID) {
@@ -761,6 +761,63 @@ describe('breakdowns', () => {
       expect(bars('A')!.getAttribute('aria-label')).toBe('5★ 81%, 4★ 9%, 3★ 4%, 2★ 1%, 1★ 5%');
       expect(bars('B')).toBeNull();
       expect(barLines().some((line) => line?.includes('breakdown'))).toBe(false);
+    });
+
+    test('a tighter cutoff removes loaded bars from best available and revealed results', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', searchPage(rated('A', 4.7, 100)));
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(bars('A')).not.toBeNull();
+
+      await saveSettings({ ratingBars: true, minStars: 4.8, minResults: 1 });
+      expect(state('A')).toBe('fallback');
+      expect(bars('A')).toBeNull();
+      await saveSettings({ ratingBars: true, minRatings: 101, minResults: 0 });
+      barButton('Show hidden').click();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    test('a revealed sponsored copy cannot borrow bars from a passing result', async () => {
+      respondWith(81, 9, 4, 1, 5);
+      const ad = card({ asin: 'A', ratingLabel: '4.7 out of 5 stars', countLabel: '100 ratings', sponsored: 'label' });
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', searchPage(rated('A', 4.7, 100), ad));
+      intersect!([cardEl('A')]);
+      await flush();
+      barButton('Show hidden').click();
+      expect(bars('A')).not.toBeNull();
+      expect(slot().querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(1);
+    });
+
+    test('reattach after Amazon replaces the card contents without another request', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      const product = rated('A', 4.7, 100);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', searchPage(product));
+      intersect!([cardEl('A')]);
+      await flush();
+      const original = bars('A');
+      expect(original).not.toBeNull();
+
+      cardEl('A').innerHTML = cardContent(product);
+      expect(bars('A')).toBeNull();
+      await flush();
+      expect(bars('A')).toBe(original);
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    test('ignore queued intersections after the last switch goes off', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', PAGE_ONE);
+      await saveSettings({ ratingBars: false });
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(fetch).not.toHaveBeenCalled();
     });
 
     test('draw nothing for a 0% share', async () => {

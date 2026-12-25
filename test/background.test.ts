@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../entrypoints/background';
+import { saveSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 
 const CACHED = { 'bd:www.amazon.com:B1': { at: 1, fiveStarPct: 70, oneStarPct: 5, middlePcts: null }, 'bd:prunedAt': 1 };
@@ -22,18 +23,18 @@ beforeEach(async () => {
 test('turning off the last of both breakdown filters and the rating bars deletes the cache', async () => {
   background.main();
   for (const stillOn of [{ oneStar: DEFAULT_SETTINGS.oneStar }, { ratingBars: true }]) {
-    await fakeBrowser.storage.sync.set({ settings: { ...ALL_OFF, ...stillOn } });
+    await saveSettings({ ...ALL_OFF, ...stillOn });
     await flush();
     expect(await cached()).toEqual(Object.keys(CACHED).sort());
   }
 
-  await fakeBrowser.storage.sync.set({ settings: ALL_OFF });
+  await saveSettings(ALL_OFF);
   await flush();
   expect(await cached()).toEqual([]);
 });
 
 test.each(['onInstalled', 'onStartup'] as const)('%s deletes the cache when nothing needs it', async (event) => {
-  await fakeBrowser.storage.sync.set({ settings: ALL_OFF });
+  await saveSettings(ALL_OFF);
   background.main();
   await fakeBrowser.runtime[event].trigger({ reason: 'update', previousVersion: '0.2.0' });
   await flush();

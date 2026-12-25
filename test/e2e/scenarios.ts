@@ -718,10 +718,9 @@ export const SCENARIOS: Scenario[] = [
       await presetSettings(page, { ratingBars: true });
       server.reset();
       await openSearch(page, urlOf(fixture, 'breakdown'));
-      await waitFor(page, 'rating bars', () => document.querySelector('[data-shortlister-rating-bars]') !== null);
+      const productBars = await page.waitForSelector('[data-asin="BD-P01"] [data-shortlister-rating-bars]');
 
-      const drawn = await page.evaluate(() => {
-        const bars = document.querySelector('[data-shortlister-rating-bars]')!;
+      const drawn = await productBars!.evaluate((bars) => {
         const box = bars.getBoundingClientRect();
         const count = bars.previousElementSibling!.getBoundingClientRect();
         return {
@@ -734,7 +733,7 @@ export const SCENARIOS: Scenario[] = [
           afterCount: box.left >= count.right && box.top < count.bottom && box.bottom > count.top,
         };
       });
-      // The first passing card's popup says 82, 10, 3, 2 and 3%, of a 36 px track.
+      // BD-P01's popup says 82, 10, 3, 2 and 3%, of a 36 px track.
       assert.deepEqual(drawn.size, [36, 14], 'size of the bars');
       assert.deepEqual(drawn.fills, [29.5, 3.6, 1.1, 1, 1.1], 'bar widths');
       assert.equal(drawn.label, '5★ 82%, 4★ 10%, 3★ 3%, 2★ 2%, 1★ 3%');

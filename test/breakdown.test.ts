@@ -190,6 +190,9 @@ describe('cache', () => {
   test.each([
     ['stored before the rating bars', {}],
     ['with malformed middle shares', { middlePcts: [10, 'x', 3] }],
+    ['over 100%', { middlePcts: [120, 3, 2] }],
+    ['with a negative share', { middlePcts: null, fiveStarPct: -1 }],
+    ['with a fractional share', { middlePcts: null, oneStarPct: 1.5 }],
   ])('an entry %s is a miss', async (_, extra) => {
     await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0, fiveStarPct: 61, oneStarPct: 7, ...extra } });
     const fetch = respond();

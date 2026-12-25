@@ -17,31 +17,59 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 /** Writes immediately; `storage.sync` allows 120 writes a minute, so frequent callers must batch. */
-export async function saveSettings(settings: Settings): Promise<void> {
+export async function saveSettings(settings: Settings, previous?: Settings): Promise<void> {
   const { ratingBars, ...rest } = normalizeSettings(settings);
-  await browser.storage.sync.set({ [KEY]: rest, [BARS]: ratingBars });
+  // A delayed popup save must leave the other key alone if it changed on another device.
+  const update: Record<string, unknown> = {};
+  const { ratingBars: previousBars, ...previousRest } = previous ?? {};
+  if (!previous || JSON.stringify(previousRest) !== JSON.stringify(rest)) update[KEY] = rest;
+  if (previousBars !== ratingBars) update[BARS] = ratingBars;
+  await browser.storage.sync.set(update);
 }
 
-export function watchSettings(cb: (settings: Settings) => void): () => void {
-  let revision = 0;
-  const listener = (changes: Record<string, { newValue?: unknown }>) => {
-    if (!(KEY in changes || BARS in changes)) return;
-    const current = ++revision;
-    if (KEY in changes && BARS in changes) {
-      cb(fromStorage(changes[KEY]?.newValue, changes[BARS]?.newValue));
-      return;
-    }
-    // Sync can deliver just one key. Read both and ignore a read overtaken by another change.
-    void loadSettings().then(
+type Changes = Record<string, { newValue?: unknown }>;
+
+export function watchSettings(cb: (settings: Settings) => void, initial?: Promise<Settings>): () => void {
+  let snapshot: Settings | undefined;
+  let pending: Changes | undefined;
+  let reading = false;
+  let stopped = false;
+
+  const apply = (changes: Changes) => {
+    const raw = KEY in changes ? changes[KEY]?.newValue : { ...snapshot, ratingBars: undefined };
+    const bars = BARS in changes ? changes[BARS]?.newValue : snapshot?.ratingBars;
+    snapshot = fromStorage(raw, bars);
+    cb(snapshot);
+  };
+
+  // A change can arrive before the initial read. Keep it even if the read returns an older value.
+  const seed = (read: Promise<Settings>, retry = true) => {
+    reading = true;
+    void read.then(
       (settings) => {
-        if (current === revision) cb(settings);
+        if (stopped || snapshot) return;
+        snapshot = settings;
+        if (pending) apply(pending);
+        pending = undefined;
       },
-      () => {},
+      () => {
+        reading = false;
+        if (!stopped && !snapshot && pending && retry) seed(loadSettings(), false);
+      },
     );
   };
+
+  const listener = (changes: Changes) => {
+    if (!(KEY in changes || BARS in changes)) return;
+    if (snapshot) return apply(changes);
+    pending = { ...pending, ...changes };
+    if (KEY in pending && BARS in pending) apply(pending);
+    else if (!reading) seed(loadSettings());
+  };
   browser.storage.sync.onChanged.addListener(listener);
+  if (initial) seed(initial);
   return () => {
-    revision++;
+    stopped = true;
     browser.storage.sync.onChanged.removeListener(listener);
   };
 }

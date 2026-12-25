@@ -1,6 +1,6 @@
 import { t } from '../../lib/i18n';
 
-const RATING_BARS_ATTR = 'data-shortlister-rating-bars';
+export const RATING_BARS_ATTR = 'data-shortlister-rating-bars';
 
 /** Amazon's 5★ to 1★ histogram in miniature. `pcts` runs from 5★ to 1★. */
 export function createRatingBars(pcts: number[]): HTMLElement {

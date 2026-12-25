@@ -24,10 +24,10 @@ function createSettings() {
   let dirty = false;
   let writing = 0;
   let missedOutside = false;
-  let synced = false;
+  let replaceAll = false;
   let failures = 0;
   let lastWrite = Number.NEGATIVE_INFINITY;
-  let stored = '';
+  let stored: Settings | undefined;
   let sent = '';
 
   const normalize = () => {
@@ -37,9 +37,9 @@ function createSettings() {
   };
 
   const accept = (next: Settings) => {
-    if (!synced) endUndo();
-    synced = true;
-    stored = JSON.stringify(next);
+    if (!stored) endUndo();
+    replaceAll = false;
+    stored = structuredClone(next);
     setSettings(reconcile(next));
   };
 
@@ -52,7 +52,7 @@ function createSettings() {
     const next = normalize();
     const json = JSON.stringify(next);
     dirty = false;
-    if (synced && json === stored) {
+    if (json === JSON.stringify(stored) && !replaceAll) {
       if (!writing) catchUp();
       return;
     }
@@ -60,11 +60,16 @@ function createSettings() {
     sent = json;
     lastWrite = Date.now();
     // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
-    const request = synced ? saveSettings(next).then(() => (stored = json)) : loadSettings().then(accept);
+    const all = replaceAll;
+    replaceAll = false;
+    const request = stored
+      ? saveSettings(next, all ? undefined : stored).then(() => (stored = next))
+      : loadSettings().then(accept);
     request
       .then(
         () => (failures = 0),
         () => {
+          replaceAll ||= all;
           failures++;
           dirty = true;
         },
@@ -109,6 +114,7 @@ function createSettings() {
   };
 
   const replace = (next: Settings) => {
+    replaceAll = true;
     setSettings(reconcile(structuredClone(next)));
     commit();
   };
@@ -137,10 +143,11 @@ function createSettings() {
     change();
   };
 
+  const initial = loadSettings();
   const unwatch = watchSettings((next) => {
     if (!dirty && !writing) accept(next);
     else if (JSON.stringify(next) !== sent) missedOutside = true;
-  });
+  }, initial);
   const flush = () => dirty && write(true);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
@@ -152,9 +159,9 @@ function createSettings() {
   });
 
   onMount(async () => {
-    const next = await loadSettings().catch(() => undefined);
-    if (next) accept(next);
-    else {
+    const next = await initial.catch(() => undefined);
+    if (next && !stored) accept(next);
+    else if (!stored) {
       dirty = true;
       schedule();
     }

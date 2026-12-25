@@ -11,7 +11,7 @@ import { t } from '../../lib/i18n';
 import { loadSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
-import { createRatingBars } from './rating-bars';
+import { createRatingBars, RATING_BARS_ATTR } from './rating-bars';
 import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
 
@@ -56,7 +56,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const written = new WeakMap<Element, Written>();
   const ids = new WeakMap<Element, number>();
-  const cardData = new WeakMap<Element, { data: CardData; content: Element | null }>();
+  const cardData = new WeakMap<Element, { data: CardData; content: Element | null; count: Element | null }>();
   const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
   const requested = new Set<string>();
@@ -107,15 +107,19 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   };
   addEventListener('pageshow', onPageShow);
 
+  const initial = loadSettings().catch(loadSettings);
   const unwatch = watchSettings((next) => {
     settings = next;
     run();
-  });
+  }, initial);
 
-  const loaded = loadSettings().then((value) => {
-    settings ??= value;
-    if (!settings.enabled) finishLoading();
-  });
+  const loaded = initial.then(
+    (value) => {
+      settings ??= value;
+      if (!settings.enabled) finishLoading();
+    },
+    finishLoading,
+  );
 
   void Promise.all([loaded, domReady]).then(() => {
     if (invalidated) return;
@@ -162,9 +166,9 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (!barMounted(slot)) return true;
     if (mode !== 'active') return false;
     return findResultCards(document).some((card) => {
-      if (!card.hasAttribute(ID)) return true;
+      if (!card.hasAttribute(ID) || countChanged(card)) return true;
       const bars = written.get(card)?.barsElement;
-      return bars && !bars.isConnected && findRatingsCount(card);
+      return bars && !card.contains(bars);
     });
   }
 
@@ -283,13 +287,19 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return reorder;
   }
 
+  function countChanged(card: HTMLElement) {
+    const count = cardData.get(card)?.count;
+    return count ? !card.contains(count) : findRatingsCount(card) !== null;
+  }
+
   function parse(card: HTMLElement): CardData {
     const cached = cardData.get(card);
     // Shortlister only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
     const content = card.lastElementChild;
-    if (cached?.content === content && cached.data.asin === (card.getAttribute('data-asin') ?? '')) return cached.data;
-    const data = readCard(card, location.href);
-    cardData.set(card, { data, content });
+    if (cached?.content === content && cached.data.asin === card.dataset.asin && !countChanged(card)) return cached.data;
+    const count = findRatingsCount(card);
+    const data = readCard(card, location.href, count);
+    cardData.set(card, { data, content, count });
     return data;
   }
 
@@ -374,13 +384,20 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
 
     let barsElement = prev.barsElement;
+    // Amazon can rebuild a ratings row from its decorated markup, including a copy of our bars.
+    if ((barsElement || mark.bars) && !element.contains(barsElement)) {
+      for (const copy of element.querySelectorAll(`[${RATING_BARS_ATTR}]`)) copy.remove();
+    }
     if (prev.bars !== mark.bars) {
       barsElement?.remove();
       barsElement = mark.bars?.middlePcts
         ? createRatingBars([mark.bars.fiveStarPct, ...mark.bars.middlePcts, mark.bars.oneStarPct])
         : null;
     }
-    if (barsElement && !barsElement.isConnected) findRatingsCount(element)?.after(barsElement);
+    if (barsElement) {
+      const count = cardData.get(element)?.count;
+      if (count && count.nextElementSibling !== barsElement) count.after(barsElement);
+    }
 
     if (mark === UNMARKED) written.delete(element);
     else written.set(element, { ...mark, labelElement, barsElement });

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../entrypoints/background';
 import { saveSettings } from '../lib/settings';
@@ -31,6 +31,19 @@ test('turning off the last of both breakdown filters and the rating bars deletes
   await saveSettings(ALL_OFF);
   await flush();
   expect(await cached()).toEqual([]);
+});
+
+test('a cold background retries a failed read when only the bars switch syncs', async () => {
+  await saveSettings({ ...ALL_OFF, ratingBars: true });
+  background.main();
+  const get = vi.spyOn(fakeBrowser.storage.sync, 'get').mockRejectedValueOnce(new Error('storage unavailable'));
+  try {
+    await fakeBrowser.storage.sync.set({ ratingBars: false });
+    await flush();
+    expect(await cached()).toEqual([]);
+  } finally {
+    get.mockRestore();
+  }
 });
 
 test.each(['onInstalled', 'onStartup'] as const)('%s deletes the cache when nothing needs it', async (event) => {

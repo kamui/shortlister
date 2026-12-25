@@ -48,6 +48,21 @@ test('a late read of one sync change cannot undo a newer opt-out', async () => {
   get.mockRestore();
 });
 
+test('a single-key change wins over an older initial snapshot and removal restores the default', async () => {
+  const initial = Promise.withResolvers<Settings>();
+  const cb = vi.fn();
+  const unwatch = watchSettings(cb, initial.promise);
+  await fakeBrowser.storage.sync.set({ ratingBars: false });
+  const snapshot = { ...DEFAULT_SETTINGS, minResults: 5 };
+  initial.resolve(snapshot);
+  await initial.promise;
+  expect(cb).toHaveBeenCalledExactlyOnceWith({ ...snapshot, ratingBars: false });
+
+  await fakeBrowser.storage.sync.remove('ratingBars');
+  expect(cb).toHaveBeenLastCalledWith(snapshot);
+  unwatch();
+});
+
 test('saveSettings then loadSettings returns normalised values', async () => {
   await saveSettings({ ...DEFAULT_SETTINGS, minStars: 4.24, minRatings: 1e9, shortlist: { enabled: true, size: 0 } });
   const expected = { ...DEFAULT_SETTINGS, minStars: 4.2, minRatings: 100000, shortlist: { enabled: true, size: 1 } };

@@ -49,11 +49,10 @@ export function findRatingsCount(card: Element): Element | null {
   );
 }
 
-export function readCard(el: Element, baseUrl: string): CardData {
+export function readCard(el: Element, baseUrl: string, countElement = findRatingsCount(el)): CardData {
   const ratingText =
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
     el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
-  const countElement = findRatingsCount(el);
   const countText = countElement?.textContent?.trim() ?? '';
   const asin = el.getAttribute('data-asin') ?? '';
   const rating = parseRating(ratingText?.textContent ?? '');

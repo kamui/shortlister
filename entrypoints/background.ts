@@ -10,7 +10,7 @@ export default defineBackground(() => {
   const clearIfUnused = (settings: Settings) => {
     if (!usesBreakdowns(settings)) void clearBreakdownCache().catch(() => {});
   };
-  const check = () => void loadSettings().then(clearIfUnused, () => {});
+  const check = () => void loadSettings().catch(loadSettings).then(clearIfUnused, () => {});
   watchSettings(clearIfUnused);
   browser.runtime.onInstalled.addListener(check);
   browser.runtime.onStartup.addListener(check);

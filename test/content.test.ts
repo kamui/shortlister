@@ -810,6 +810,65 @@ describe('breakdowns', () => {
       expect(fetch).toHaveBeenCalledOnce();
     });
 
+    test.each(['rejected', 'delayed'])('a bars-only opt-out stops checks even with a %s storage read', async (mode) => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', PAGE_ONE);
+      const read = Promise.withResolvers<Record<string, unknown>>();
+      const get = vi.spyOn(fakeBrowser.storage.sync, 'get');
+      if (mode === 'rejected') get.mockRejectedValueOnce(new Error('storage unavailable'));
+      else get.mockImplementationOnce(() => read.promise);
+
+      await fakeBrowser.storage.sync.set({ ratingBars: false });
+      intersect!([cardEl('A')]);
+      await flush();
+      read.resolve({});
+      expect(fetch).not.toHaveBeenCalled();
+      expect(get).not.toHaveBeenCalled();
+    });
+
+    test('recheck cutoffs when only the ratings row changes or the count disappears', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true, minResults: 0 });
+      await load('/s?k=cable', searchPage(rated('A', 4.7, 100), rated('B', 4.7, 100)));
+      intersect!([cardEl('A')]);
+      await flush();
+      const row = () => cardEl('A').querySelector('.a-size-small')!;
+      const original = row().outerHTML;
+      expect(bars('A')).not.toBeNull();
+
+      row().outerHTML = original.replace('100 ratings', '10 ratings');
+      await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+
+      row().outerHTML = original;
+      await flush();
+      expect(state('A')).toBe('pass');
+      expect(bars('A')).not.toBeNull();
+      expect(fetch).toHaveBeenCalledOnce();
+
+      bars('A')!.previousElementSibling!.remove();
+      await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+    });
+
+    test('a copied ratings row has one chart while on and none while off', async () => {
+      respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', PAGE_ONE);
+      intersect!([cardEl('A')]);
+      await flush();
+      const row = bars('A')!.parentElement!;
+      row.innerHTML = row.innerHTML;
+      await flush();
+      expect(row.querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(1);
+      row.innerHTML = row.innerHTML;
+      await saveSettings({ ratingBars: false });
+      expect(bars('A')).toBeNull();
+    });
+
     test('ignore queued intersections after the last switch goes off', async () => {
       const fetch = respondWith(81, 9, 4, 1, 5);
       await saveSettings({ ratingBars: true });

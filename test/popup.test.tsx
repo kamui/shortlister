@@ -625,11 +625,18 @@ test('reset writes DEFAULT_SETTINGS', async () => {
   expect(field('Shortlist size').value).toBe('10');
 });
 
-test('the rating breakdown note says what turning a filter on does', async () => {
+test('Show rating bars is on by default and can be switched off', async () => {
+  const set = await renderPopup();
+  expect(toggle('Show rating bars').checked).toBe(true);
+  fireEvent.click(toggle('Show rating bars'));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, ratingBars: false }));
+});
+
+test('the rating breakdown note says what turning a switch on does', async () => {
   await renderPopup();
 
   expect(
-    screen.getByText("These filters load Amazon's rating breakdown for up to 20 results per page, as you scroll near them."),
+    screen.getByText("These load Amazon's rating breakdown for up to 20 results per page, as you scroll near them."),
   ).toBeTruthy();
 });
 

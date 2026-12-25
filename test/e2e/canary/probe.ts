@@ -1,4 +1,5 @@
 import { findResultCards, findSponsoredWidgets, isCaptchaPage, parseBreakdown, readCard } from '../../../lib/amazon';
+import type { RatingShares } from '../../../lib/sift';
 import { isBlockStatus } from './verdict';
 
 // Bundled and evaluated in the live page, so every count comes from the parser the extension ships.
@@ -21,7 +22,7 @@ export interface ParseProbe {
 export interface BreakdownProbe {
   status: number;
   blocked: boolean;
-  breakdown: { fiveStarPct: number; oneStarPct: number } | null;
+  breakdown: RatingShares | null;
 }
 
 const MAX_UNPARSED = 5;

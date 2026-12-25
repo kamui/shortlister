@@ -1,9 +1,17 @@
-import { findPaginationLinks, findResultCards, findSponsoredWidgets, readCard, type CardData } from '../../lib/amazon';
+import {
+  findPaginationLinks,
+  findRatingsCount,
+  findResultCards,
+  findSponsoredWidgets,
+  readCard,
+  type CardData,
+} from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
 import { t } from '../../lib/i18n';
 import { loadSettings, watchSettings } from '../../lib/settings';
-import type { Settings } from '../../lib/settings-model';
+import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type SiftResult } from '../../lib/sift';
+import { createRatingBars } from './rating-bars';
 import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
 
@@ -29,15 +37,18 @@ interface Mark {
   state: string | null;
   order: string;
   label: { kind: LabelKind; text: string } | null;
+  /** The breakdown the rating bars draw. Each one is loaded once, so the same object means the same bars. */
+  bars: BreakdownResult | null;
 }
 
 interface Written extends Mark {
   labelElement: HTMLElement | null;
+  barsElement: HTMLElement | null;
 }
 
 type Mode = 'off' | 'paused' | 'noslot' | 'active';
 
-const UNMARKED: Mark = { id: null, state: null, order: '', label: null };
+const UNMARKED: Mark = { id: null, state: null, order: '', label: null, bars: null };
 
 export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): void {
   const html = document.documentElement;
@@ -201,12 +212,13 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
-    if (filtering) loader ??= createBreakdownLoader({ origin: location.origin });
+    if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
     const result = sift(products, current, locked);
     if (!locked && result.thresholds && products.length > 0) writeLock(searchKeys(key), current, result.thresholds);
 
     const marks = new Map<Element, Mark>();
+    const barsFor = (asin: string) => (current.ratingBars ? (breakdowns.get(asin) ?? null) : null);
     const indexOf = new Map(products.map((product, index) => [product.id, index]));
     result.shown.forEach(({ id, placement, unchecked }, position) => {
       const index = indexOf.get(id)!;
@@ -219,6 +231,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         state: placement,
         order: reorder ? String(ORDER_SHOWN + position) : '',
         label,
+        bars: barsFor(products[index]!.asin),
       });
     });
     for (const { id, reasons } of result.hidden) {
@@ -228,6 +241,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         state: 'hidden',
         order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
         label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
+        bars: revealed ? barsFor(products[index]!.asin) : null,
       });
     }
     const hiddenWidgets = result.pageUnreadable ? [] : widgets;
@@ -327,7 +341,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function write(element: HTMLElement, mark: Mark) {
     const before = written.get(element);
     if (!before && mark === UNMARKED) return;
-    const prev = before ?? { ...UNMARKED, labelElement: null };
+    const prev = before ?? { ...UNMARKED, labelElement: null, barsElement: null };
     if (prev.id !== mark.id) setAttribute(element, ID, mark.id);
     if (prev.state !== mark.state) setAttribute(element, STATE, mark.state);
     if (prev.order !== mark.order) {
@@ -355,8 +369,18 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       if (!labelElement.isConnected) (element.querySelector(':scope > .sg-col-inner') ?? element).prepend(labelElement);
     }
 
+    let barsElement = prev.barsElement;
+    if (prev.bars !== mark.bars) {
+      barsElement?.remove();
+      barsElement =
+        mark.bars?.state === 'ready' && mark.bars.middlePcts
+          ? createRatingBars([mark.bars.fiveStarPct, ...mark.bars.middlePcts, mark.bars.oneStarPct])
+          : null;
+    }
+    if (barsElement && !barsElement.isConnected) findRatingsCount(element)?.after(barsElement);
+
     if (mark === UNMARKED) written.delete(element);
-    else written.set(element, { ...mark, labelElement });
+    else written.set(element, { ...mark, labelElement, barsElement });
   }
 
   function restore(slot: Element | null) {

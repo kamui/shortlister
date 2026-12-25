@@ -248,11 +248,23 @@ const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html
 describe('parseBreakdown', () => {
   test('maps rows by filterByStar', () => {
     const shuffled = ['one_star', 'two_star', 'three_star', 'four_star', 'five_star'];
-    expect(parseBreakdown(parse(popover([4, 3, 5, 10, 78], { order: shuffled })))).toEqual({ fiveStarPct: 78, oneStarPct: 4 });
+    expect(parseBreakdown(parse(popover([4, 3, 5, 10, 78], { order: shuffled })))).toEqual({
+      fiveStarPct: 78,
+      oneStarPct: 4,
+      middlePcts: [10, 5, 3],
+    });
   });
 
   test('falls back to meter order without the mapping', () => {
-    expect(parseBreakdown(parse(popover([87, 8, 2, 1, 2], { mapped: false })))).toEqual({ fiveStarPct: 87, oneStarPct: 2 });
+    expect(parseBreakdown(parse(popover([87, 8, 2, 1, 2], { mapped: false })))).toEqual({
+      fiveStarPct: 87,
+      oneStarPct: 2,
+      middlePcts: [8, 2, 1],
+    });
+  });
+
+  test('keeps the 5★ and 1★ shares when a middle one is unreadable', () => {
+    expect(parseBreakdown(parse(popover([87, 8, 2.5, 1, 2])))).toEqual({ fiveStarPct: 87, oneStarPct: 2, middlePcts: null });
   });
 
   test.each([

@@ -3,11 +3,12 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../entrypoints/background';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 
-const CACHED = { 'bd:www.amazon.com:B1': { at: 1, fiveStarPct: 70, oneStarPct: 5 }, 'bd:prunedAt': 1 };
-const BOTH_OFF: Settings = {
+const CACHED = { 'bd:www.amazon.com:B1': { at: 1, fiveStarPct: 70, oneStarPct: 5, middlePcts: null }, 'bd:prunedAt': 1 };
+const ALL_OFF: Settings = {
   ...DEFAULT_SETTINGS,
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+  ratingBars: false,
 };
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -18,26 +19,28 @@ beforeEach(async () => {
   await fakeBrowser.storage.local.set(CACHED);
 });
 
-test('turning both breakdown filters off deletes the cache', async () => {
+test('turning off the last of both breakdown filters and the rating bars deletes the cache', async () => {
   background.main();
-  await fakeBrowser.storage.sync.set({ settings: { ...BOTH_OFF, oneStar: DEFAULT_SETTINGS.oneStar } });
-  await flush();
-  expect(await cached()).toEqual(Object.keys(CACHED).sort());
+  for (const stillOn of [{ oneStar: DEFAULT_SETTINGS.oneStar }, { ratingBars: true }]) {
+    await fakeBrowser.storage.sync.set({ settings: { ...ALL_OFF, ...stillOn } });
+    await flush();
+    expect(await cached()).toEqual(Object.keys(CACHED).sort());
+  }
 
-  await fakeBrowser.storage.sync.set({ settings: BOTH_OFF });
+  await fakeBrowser.storage.sync.set({ settings: ALL_OFF });
   await flush();
   expect(await cached()).toEqual([]);
 });
 
-test.each(['onInstalled', 'onStartup'] as const)('%s deletes the cache when both filters are already off', async (event) => {
-  await fakeBrowser.storage.sync.set({ settings: BOTH_OFF });
+test.each(['onInstalled', 'onStartup'] as const)('%s deletes the cache when nothing needs it', async (event) => {
+  await fakeBrowser.storage.sync.set({ settings: ALL_OFF });
   background.main();
   await fakeBrowser.runtime[event].trigger({ reason: 'update', previousVersion: '0.2.0' });
   await flush();
   expect(await cached()).toEqual([]);
 });
 
-test('keeps the cache at start-up while a filter is on', async () => {
+test('keeps the cache at start-up with the default settings', async () => {
   background.main();
   await fakeBrowser.runtime.onStartup.trigger();
   await flush();

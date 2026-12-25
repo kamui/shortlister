@@ -1,13 +1,11 @@
 import { browser } from '#imports';
 import { isCaptchaPage, parseBreakdown } from './amazon';
-import type { Breakdown } from './sift';
+import type { Breakdown, RatingShares } from './sift';
 
 export type BreakdownResult = Exclude<Breakdown, { state: 'pending' }>;
 
-interface CacheEntry {
+interface CacheEntry extends RatingShares {
   at: number;
-  fiveStarPct: number;
-  oneStarPct: number;
 }
 
 const PREFIX = 'bd:';
@@ -21,12 +19,15 @@ const CAP = 20;
 // Leaves room for one page's worth of new entries under the spec's 2,000-entry ceiling.
 const MAX_ENTRIES = 2000 - CAP;
 
+const isMiddlePcts = (value: unknown): boolean =>
+  Array.isArray(value) && value.length === 3 && value.every((pct) => typeof pct === 'number');
+
 const unavailable = (reason: 'no-url' | 'cap' | 'backoff' | 'error'): BreakdownResult => ({
   state: 'unavailable',
   reason,
 });
 
-/** Deletes the cached breakdowns. The backoff stays, so switching the filters off and on can't skip it. */
+/** Deletes the cached breakdowns. The backoff stays, so switching the filters and bars off and on can't skip it. */
 export async function clearBreakdownCache(): Promise<void> {
   const keys = Object.keys(await browser.storage.local.get(null)).filter(
     (key) => key.startsWith(PREFIX) && key !== BACKOFF_KEY,
@@ -56,6 +57,8 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       typeof entry?.at === 'number' &&
       typeof entry.fiveStarPct === 'number' &&
       typeof entry.oneStarPct === 'number' &&
+      // Entries stored before the rating bars lack this, and are fetched again.
+      (entry.middlePcts === null || isMiddlePcts(entry.middlePcts)) &&
       entry.at <= now() &&
       now() - entry.at < TTL_MS
     );
@@ -138,7 +141,10 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       const stored = await browser.storage.local.get([BACKOFF_KEY, key]);
       noteBackoff(stored[BACKOFF_KEY]);
       const cached = stored[key];
-      if (isFresh(cached)) return { state: 'ready', fiveStarPct: cached.fiveStarPct, oneStarPct: cached.oneStarPct };
+      if (isFresh(cached)) {
+        const { fiveStarPct, oneStarPct, middlePcts } = cached;
+        return { state: 'ready', fiveStarPct, oneStarPct, middlePcts };
+      }
       if (backoffUntil > now()) return unavailable('backoff');
       if (reserved >= CAP) return unavailable('cap');
       reserved++;

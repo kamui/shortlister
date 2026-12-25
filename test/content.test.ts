@@ -106,6 +106,7 @@ const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
   sortByScore: false,
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+  ratingBars: false,
 };
 
 async function saveSettings(overrides: Partial<Settings>) {
@@ -690,7 +691,7 @@ describe('breakdowns', () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   });
 
-  test('with both filters off, no loader is created and nothing is fetched', async () => {
+  test('with both filters and the rating bars off, no loader is created and nothing is fetched', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     vi.stubGlobal('fetch', fetch);
     await load('/s?k=cable', PAGE_ONE);
@@ -733,6 +734,104 @@ describe('breakdowns', () => {
     expect(observed).toHaveLength(0);
     expect(disconnected).toBe(1);
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
+  });
+
+  describe('rating bars', () => {
+    const bars = (asin: string) => cardEl(asin).querySelector<HTMLElement>('[data-shortlister-rating-bars]');
+    const widths = (asin: string) =>
+      [...(bars(asin)?.querySelectorAll<HTMLElement>(':scope > span > span') ?? [])].map((fill) => fill.style.width);
+    const respondWith = (...pcts: number[]) => {
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(popover(pcts)));
+      vi.stubGlobal('fetch', fetch);
+      return fetch;
+    };
+
+    test('appear after the ratings count with both filters off, without marking cards as being checked', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true, minResults: 0 });
+      await load('/s?k=cable', PAGE_ONE);
+      expect(['A', 'B', 'C'].map(state)).toEqual(['pass', 'pass', 'pass']);
+      expect(observed.map((element) => element.getAttribute('data-asin'))).toEqual(['A', 'B', 'C']);
+
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(widths('A')).toEqual(['81%', '9%', '4%', '1%', '5%']);
+      expect(bars('A')!.previousElementSibling!.getAttribute('aria-label')).toBe('5,000 ratings');
+      expect(bars('A')!.getAttribute('aria-label')).toBe('5★ 81%, 4★ 9%, 3★ 4%, 2★ 1%, 1★ 5%');
+      expect(bars('B')).toBeNull();
+      expect(barLines().some((line) => line?.includes('breakdown'))).toBe(false);
+    });
+
+    test('draw nothing for a 0% share', async () => {
+      respondWith(97, 0, 0, 0, 3);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', PAGE_ONE);
+      intersect!([cardEl('A')]);
+      await flush();
+      expect([...bars('A')!.children].map((track) => track.childElementCount)).toEqual([1, 0, 0, 0, 1]);
+    });
+
+    test('follow their setting without another request, and leave the page as it was', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 4);
+      const on = { ...FIVE_STAR, ratingBars: true };
+      await saveSettings({ ...FIVE_STAR, ratingBars: false });
+      open('/s?k=cable', PAGE_ONE);
+      const before = slot().outerHTML;
+      start();
+      await flush();
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(bars('A')).toBeNull();
+
+      await saveSettings(on);
+      expect(bars('A')).not.toBeNull();
+      expect(fetch).toHaveBeenCalledOnce();
+
+      barButton('Pause').click();
+      expect(slot().outerHTML).toBe(before);
+    });
+
+    test('show on a result a filter hid only while it is revealed', async () => {
+      respondWith(50, 20, 10, 10, 10);
+      await saveSettings({ ...FIVE_STAR, ratingBars: true });
+      await load('/s?k=cable', PAGE_ONE);
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+      barButton('Show hidden').click();
+      expect(bars('A')).not.toBeNull();
+      barButton('Hide again').click();
+      expect(bars('A')).toBeNull();
+    });
+
+    test('are left out when the breakdown cannot be loaded', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', PAGE_ONE);
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(bars('A')).toBeNull();
+      expect(cardEl('A').querySelector('[data-shortlister-label]')).toBeNull();
+    });
+
+    test('appear on a mobile card', async () => {
+      respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', MOBILE_PAGE_ONE);
+      intersect!([cardEl('A')]);
+      await flush();
+      expect(widths('A')).toHaveLength(5);
+    });
+
+    test('are never requested on a page Shortlister cannot read', async () => {
+      const fetch = respondWith(81, 9, 4, 1, 5);
+      await saveSettings({ ratingBars: true });
+      await load('/s?k=cable', searchPage(card({ asin: 'U', ratingLabel: '4.8 out of 5 stars' }), card({ asin: 'V', ratingLabel: '4.7 out of 5 stars' })));
+      expect(intersect).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+    });
   });
 
   test('requests a mobile card breakdown from the desktop popover URL', async () => {

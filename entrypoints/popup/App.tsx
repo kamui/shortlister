@@ -393,6 +393,16 @@ export function App() {
               onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
             />
+            <div class="row">
+              <Switch
+                id="ratingBars"
+                checked={settings.ratingBars}
+                onChange={toggle((checked) => setSettings('ratingBars', checked))}
+              />
+              <label class="label" for="ratingBars">
+                {t('popup_ratingBars')}
+              </label>
+            </div>
           </div>
           <p class="note">{t('popup_breakdown_note')}</p>
 

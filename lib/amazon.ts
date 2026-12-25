@@ -1,3 +1,5 @@
+import type { RatingShares } from './sift';
+
 export interface CardData {
   asin: string;
   rating: number | null;
@@ -7,6 +9,7 @@ export interface CardData {
 }
 
 const RESULT_CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
+const STARS = ['five_star', 'four_star', 'three_star', 'two_star', 'one_star'];
 const DIGIT = /\p{Nd}/u;
 // Visible count text is often abbreviated ("(92.2K)", "(1.5万)"), so it's only trusted when it is a bare number.
 const PLAIN_COUNT = /^\(?[\p{Nd},.'\u0020\u00a0\u202f\u066c]+\)?$/u;
@@ -36,14 +39,19 @@ export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
   );
 }
 
+export function findRatingsCount(card: Element): Element | null {
+  return (
+    card.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] [aria-label]') ??
+    card.querySelector('a[href*="#customerReviews"]') ??
+    card.querySelector('i[data-cy="reviews-ratings-slot"] ~ [aria-label]')
+  );
+}
+
 export function readCard(el: Element, baseUrl: string): CardData {
   const ratingText =
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
     el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
-  const countElement =
-    el.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] [aria-label]') ??
-    el.querySelector('a[href*="#customerReviews"]') ??
-    el.querySelector('i[data-cy="reviews-ratings-slot"] ~ [aria-label]');
+  const countElement = findRatingsCount(el);
   const countText = countElement?.textContent?.trim() ?? '';
   const asin = el.getAttribute('data-asin') ?? '';
   const rating = parseRating(ratingText?.textContent ?? '');
@@ -64,7 +72,7 @@ export function readCard(el: Element, baseUrl: string): CardData {
   };
 }
 
-export function parseBreakdown(doc: Document): { fiveStarPct: number; oneStarPct: number } | null {
+export function parseBreakdown(doc: Document): RatingShares | null {
   const byStar = new Map<unknown, Element>();
   for (const row of doc.querySelectorAll('a[data-reviews-state-param]')) {
     const star = jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar');
@@ -72,15 +80,19 @@ export function parseBreakdown(doc: Document): { fiveStarPct: number; oneStarPct
     if (meter && !byStar.has(star)) byStar.set(star, meter);
   }
   const meters = doc.querySelectorAll('.a-meter');
-  const [five, one] =
+  const rows =
     byStar.has('five_star') && byStar.has('one_star')
-      ? [byStar.get('five_star'), byStar.get('one_star')]
+      ? STARS.map((star) => byStar.get(star))
       : meters.length === 5
-        ? [meters[0], meters[4]]
-        : [null, null];
-  const fiveStarPct = meterPct(five);
-  const oneStarPct = meterPct(one);
-  return fiveStarPct === null || oneStarPct === null ? null : { fiveStarPct, oneStarPct };
+        ? [...meters]
+        : [];
+  const [five, four, three, two, one] = [0, 1, 2, 3, 4].map((index) => meterPct(rows[index]));
+  if (five == null || one == null) return null;
+  return {
+    fiveStarPct: five,
+    oneStarPct: one,
+    middlePcts: four == null || three == null || two == null ? null : [four, three, two],
+  };
 }
 
 export function isCaptchaPage(doc: Document): boolean {

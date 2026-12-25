@@ -107,8 +107,11 @@
   "popup_oneStar_pct": {
     "message": "Maximum 1★ percentage"
   },
+  "popup_ratingBars": {
+    "message": "Show rating bars"
+  },
   "popup_breakdown_note": {
-    "message": "These filters load Amazon's rating breakdown for up to 20 results per page, as you scroll near them."
+    "message": "These load Amazon's rating breakdown for up to 20 results per page, as you scroll near them."
   },
   "popup_display": {
     "message": "Display"
@@ -202,6 +205,10 @@
   "card_not_checked": {
     "message": "Breakdown not checked",
     "description": "Marker on a result whose 5★/1★ breakdown couldn't be checked."
+  },
+  "card_rating_bars": {
+    "message": "5★ $1%, 4★ $2%, 3★ $3%, 2★ $4%, 1★ $5%",
+    "description": "Screen reader text for the small bars beside a result's number of ratings: the share of each star rating."
   },
   "card_hidden_stars": {
     "message": "$1★, under $2★",

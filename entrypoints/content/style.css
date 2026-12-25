@@ -34,7 +34,35 @@ html:not([data-shortlister-reveal]) [data-shortlister-state='hidden'] {
   background: #fdf0f1;
   color: #7a1f27;
 }
+[data-shortlister-rating-bars] {
+  display: inline-grid;
+  grid-auto-rows: 2px;
+  row-gap: 1px;
+  width: 36px;
+  margin-inline-start: 8px;
+  vertical-align: middle;
+}
+/* Translucent, so the track stays faint on a page darkened by another extension. */
+[data-shortlister-rating-bars] > span {
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgb(128 128 128 / 0.28);
+}
+/* At this size 1% is a third of a pixel, so the smallest shares are drawn at one. */
+[data-shortlister-rating-bars] > span > span {
+  display: block;
+  min-width: 1px;
+  height: 100%;
+  background: #d45500;
+}
 @media (forced-colors: active) {
+  [data-shortlister-rating-bars] > span {
+    forced-color-adjust: none;
+    background: none;
+  }
+  [data-shortlister-rating-bars] > span > span {
+    background: CanvasText;
+  }
   [data-shortlister-label] {
     border-color: CanvasText;
   }

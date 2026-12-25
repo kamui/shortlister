@@ -1,9 +1,16 @@
 import type { Settings } from './settings-model';
 
+export interface RatingShares {
+  fiveStarPct: number;
+  oneStarPct: number;
+  /** The 4★, 3★ and 2★ shares, in that order. Only the rating bars need them, so the filters work without. */
+  middlePcts: [number, number, number] | null;
+}
+
 export type Breakdown =
   | { state: 'pending' }
   | { state: 'unavailable'; reason: 'no-url' | 'cap' | 'backoff' | 'error' }
-  | { state: 'ready'; fiveStarPct: number; oneStarPct: number };
+  | ({ state: 'ready' } & RatingShares);
 
 export interface Product {
   id: number;
@@ -99,6 +106,7 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     const breakdown = card.product.breakdown;
     if (!filtering) {
       card.status = 'pass';
+      if (settings.ratingBars && !breakdown) awaitingBreakdown.push(card.product.id);
     } else if (!breakdown || breakdown.state === 'pending') {
       card.status = 'pending';
       awaitingBreakdown.push(card.product.id);

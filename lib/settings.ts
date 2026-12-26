@@ -6,7 +6,8 @@ type Stored = Record<string, unknown>;
 export const readRaw = () => browser.storage.sync.get(null);
 export const PROGRESS = 'settings-progress';
 
-export type Guard = Record<string, { id: string; written: number | boolean; value: number | boolean }>;
+// An opt-out can wait on a setting which has never had its own key or write ID.
+export type Guard = Record<string, { id?: string; written?: number | boolean; value: number | boolean }>;
 type Progress = { guard?: Guard };
 
 export async function readSettings(): Promise<Stored> {

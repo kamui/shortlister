@@ -89,6 +89,11 @@ function createSettings() {
           delete synced[key];
         }
       }
+      // The worker shows an opt-out to readers before it saves. That's this menu's own choice coming back, so it
+      // can't replace a newer click.
+      if (changes && PROGRESS in changes) {
+        for (const key of fields) if (!local[key]) delete synced[key];
+      }
       if (rollback) rollback = apply(rollback, synced);
       submitted = apply(submitted, synced);
       committed = apply(committed, synced);

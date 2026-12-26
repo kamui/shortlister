@@ -59,7 +59,8 @@ export type Batch = { owner: string; changes: Edits; time: number; sequence: num
 export const stampKey = (field: string) => 'settingsWrite:' + field;
 export const requestSwitches: readonly Field[] = ['enabled', 'ratingBars', 'fiveStar', 'oneStar'];
 export const offKey = (field: string) => 'settingsOff:' + field;
-export type Stamp = { id: string; owner: string; sequence: number; afterOff?: string | null };
+/** `legacy` is what the 0.2.1 settings object held for this field at the time of the write. */
+export type Stamp = { id: string; owner: string; sequence: number; legacy?: number | boolean; afterOff?: string | null };
 
 // The worker picks a fresh write ID on each retry. The popup submission stays the same.
 export const submission = (edit: Pick<Stamp, 'owner' | 'sequence'>) => edit.owner + ':' + edit.sequence;
@@ -67,9 +68,10 @@ export const submission = (edit: Pick<Stamp, 'owner' | 'sequence'>) => edit.owne
 let sequence = 0;
 let lastTime = 0;
 
-// Extension contexts have separate time origins. Keep adjacent events ordered even on a coarse clock.
+// Compared across menus and the worker, so it must keep up through sleep, which `performance.now()` may not.
+// Keep adjacent events in one context ordered within a millisecond.
 export function eventTime() {
-  lastTime = Math.max(lastTime + 0.001, performance.timeOrigin + performance.now());
+  lastTime = Math.max(lastTime + 0.001, Date.now());
   return lastTime;
 }
 

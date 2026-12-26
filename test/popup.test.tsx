@@ -289,7 +289,7 @@ test('an outside change during a write updates only the changed controls', async
 
   pending.resolve();
   await settle();
-  await save({ sortByScore: true, minResults: 9 });
+  await save({ sortByScore: true, 'settingsWrite:sortByScore': { id: 'remote', owner: 'other', legacy: false }, minResults: 9 });
   expect(field('Minimum results').value).toBe('9');
   expect(toggle('Sort by score').checked).toBe(true);
 });
@@ -2229,4 +2229,167 @@ test('a remote enable clearing the queue leaves the earlier in-flight save ident
   closePopup();
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
   expect((await loadSettings()).ratingBars).toBe(false);
+});
+
+// What 0.2.1 writes: the whole legacy object, and none of the separate keys.
+const saveOlder = ({ ratingBars, ...settings }: Settings) => fakeBrowser.storage.sync.set({ settings });
+
+test('an opt-out from 0.2.1 wins after this browser has changed the switch', async () => {
+  await renderPopup({ ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar });
+  vi.useFakeTimers();
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(toggle('5★ ratings at least'));
+    await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  }
+  await saveOlder(filtersOff);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('5★ ratings at least').checked).toBe(false);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('turning a switch on and back off in 0.2.1 undoes an enable it never saw', async () => {
+  await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(0);
+  await saveOlder({ ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar });
+  await vi.advanceTimersByTimeAsync(0);
+  await saveOlder(filtersOff);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('an unrelated 0.2.1 edit cannot undo choices saved separately', async () => {
+  await renderPopup(DEFAULT_SETTINGS);
+  vi.useFakeTimers();
+  fireEvent.click(toggle('5★ ratings at least'));
+  fireEvent.change(field('Shortlist size'), { target: { value: '20' } });
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  await saveOlder({ ...DEFAULT_SETTINGS, minResults: 7 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({
+    ...DEFAULT_SETTINGS, minResults: 7, shortlist: { enabled: true, size: 20 }, fiveStar: { enabled: false, minPct: 70 },
+  });
+});
+
+test('a browser keeps the opt-out it made in 0.2.1 when it updates', async () => {
+  await renderPopup({ ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar });
+  vi.useFakeTimers();
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(toggle('5★ ratings at least'));
+    await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  }
+  closePopup();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  await saveOlder(filtersOff);
+  await restartWriter();
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('a 0.2.1 opt-out during an enable wins after the enable lands', async () => {
+  await fakeBrowser.storage.sync.set({ fiveStar: false, 'settingsWrite:fiveStar': { id: 'a', owner: 'other', sequence: 1, legacy: true } });
+  const { release } = await holdSave({ ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar });
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(0);
+  await saveOlder(filtersOff);
+  release();
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(toggle('5★ ratings at least').checked).toBe(false);
+});
+
+test('a menu whose page clock stopped during sleep still saves the last click', async () => {
+  await renderPopup(filtersOff);
+  // Earlier tests moved the clock forward, and event times never go back.
+  vi.useFakeTimers({ now: Date.now() + 30 * 86_400_000 });
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  const stamp = (await fakeBrowser.storage.sync.get('settingsWrite:ratingBars'))['settingsWrite:ratingBars'] as { id: string };
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  // The older menu is a separate document, so it needs its own copy of the module's clock.
+  vi.resetModules();
+  const slept = await import('../lib/settings-edits');
+  const awake = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => awake() - 3_600_000);
+  await slept.queueEdits('slept', { ratingBars: { from: true, to: false, baseId: stamp.id } }).send();
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test.each([false, true])('an opt-out waiting to retry reaches searches and a reopened popup, with its own key %s', async (own) => {
+  const on = { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar };
+  if (own) await fakeBrowser.storage.sync.set({ fiveStar: true, 'settingsWrite:fiveStar': { id: 'a', owner: 'other', sequence: 1 } });
+  const set = await renderPopup(on);
+  vi.useFakeTimers();
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(seen.at(-1)).toEqual(filtersOff);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('5★ ratings at least').checked).toBe(false);
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+  expect(set).toHaveBeenCalledTimes(2);
+  stop();
+});
+
+test('an opt-out made while another setting waits to retry shows when the popup reopens', async () => {
+  const set = await renderPopup({ ...filtersOff, ratingBars: true });
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+});
+
+test.each(['before', 'after'])('turning a switch back on %s its opt-out fails keeps the last click', async (when) => {
+  const set = await renderPopup({ ...filtersOff, ratingBars: true });
+  vi.useFakeTimers();
+  const gate = deferred<void>();
+  set.mockImplementationOnce(() => gate.promise);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  if (when === 'before') fireEvent.click(toggle('Show rating bars'));
+  gate.reject(new Error('quota'));
+  await vi.advanceTimersByTimeAsync(0);
+  if (when === 'after') fireEvent.click(toggle('Show rating bars'));
+  expect(toggle('Show rating bars').checked).toBe(true);
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(toggle('Show rating bars').checked).toBe(true);
+  expect((await loadSettings()).ratingBars).toBe(true);
+  await vi.advanceTimersByTimeAsync(4 * WRITE_INTERVAL_MS);
+  expect((await loadSettings()).ratingBars).toBe(true);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a 0.2.1 switch flipped back during a retry replaces the change still waiting', async () => {
+  const on = { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar };
+  const save = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup(on);
+  vi.useFakeTimers();
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  await saveOlder(filtersOff);
+  await vi.advanceTimersByTimeAsync(0);
+  const older = ({ ratingBars, ...settings }: Settings) => save({ settings });
+  set.mockRejectedValueOnce(new Error('quota'));
+  await older(on);
+  await vi.advanceTimersByTimeAsync(0);
+  await older(filtersOff);
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
 });

@@ -1,5 +1,6 @@
 import { browser } from '#imports';
 import { fromStorage, readRaw, PROGRESS, type Guard, type Changes } from './settings';
+import { normalizeSettings } from './settings-model';
 import {
   edits, eventTime, fields, flatten, hasEdits, offKey, requestSwitches, QUEUE_PREFIX, retryDelay, stampKey, submission, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
@@ -43,6 +44,8 @@ export function listenForSettingsEdits() {
   let retirement: ReturnType<typeof setTimeout> | undefined;
   let checkpoint = Promise.resolve();
   let raw: Record<string, unknown> = {};
+  const owner = crypto.randomUUID();
+  let adopted = 0;
   const revisions: Partial<Record<Field, { time: number; stamp?: string }>> = {};
 
   const persist = (settled = false) => {
@@ -67,6 +70,34 @@ export function listenForSettingsEdits() {
   };
 
   const stampFor = (key: Field) => raw[stampKey(key)] as Stamp | undefined;
+
+  // While a save waits to retry, searches and reopened popups should already honour an opt-out.
+  const holdOff = (key: Field) => {
+    const edit = pending[key];
+    if (!edit || !requestSwitches.includes(key)) return;
+    const correction = guard[key];
+    const id = stampFor(key)?.id;
+    if (correction ? correction.id === id : edit.to === false) {
+      guard[key] = { id, written: raw[key] as Edit['to'] | undefined, value: edit.to };
+    }
+  };
+
+  // 0.2.1 only writes the legacy object, which a separate key hides. Each write records the legacy value it saw, so
+  // a different one is a newer choice, whether it arrived just now or before this browser updated. Matching values
+  // are saved too, or turning a switch on and back off in 0.2.1 would look like no change.
+  const adoptLegacy = (before?: unknown) => {
+    const legacy = flatten(normalizeSettings(raw.settings));
+    const previous = before === undefined ? undefined : flatten(normalizeSettings(before));
+    const stored = flatten(fromStorage(raw));
+    for (const key of fields) {
+      const stamp = stampFor(key);
+      if (stamp?.legacy === undefined) continue;
+      if (previous && previous[key] !== legacy[key]) revisions[key] = { time: eventTime() };
+      else if (stamp.legacy === legacy[key] || pending[key] || flight?.sent[key]) continue;
+      pending[key] = { owner, sequence: ++adopted, baseId: stamp.id, from: stored[key], to: legacy[key] };
+    }
+  };
+
   const enqueue = (id: string, batch: Batch) => {
     if (batches.has(id)) return;
     batches.add(id);
@@ -96,7 +127,7 @@ export function listenForSettingsEdits() {
       if (flight?.sent[key]?.to === true && requestSwitches.includes(key)) {
         if (edit.to === false) guard[key] = { id: flight.id, written: true, value: false };
         else if (guard[key]?.id === flight.id) delete guard[key];
-      }
+      } else if (retry) holdOff(key);
     }
     if (ready && (flight || retry)) persist();
   };
@@ -167,20 +198,20 @@ export function listenForSettingsEdits() {
       flight.confirm();
       flight = undefined;
     }
+    adoptLegacy(changes.settings && (changes.settings.oldValue ?? {}));
     if (!ready) return;
-    if (!batches.size && !late && !busy && !retry && !Object.keys(guard).length) return;
+    if (!batches.size && !late && !busy && !retry && !hasEdits(pending) && !Object.keys(guard).length) return;
     if (late && !batches.size && !hasEdits(pending) && !busy) {
       guard = {};
       void browser.storage.local.remove(PROGRESS).catch(() => {});
       return;
     }
     persist(!busy && !batches.size && !hasEdits(pending));
-    if (late) void drain();
     if (!hasEdits(pending)) {
       clearTimeout(retry);
       retry = undefined;
-      void drain();
     }
+    void drain();
   };
 
   browser.storage.sync.onChanged.addListener((changes) => {
@@ -219,6 +250,7 @@ export function listenForSettingsEdits() {
         if (changedDuringRead) continue;
         raw = snapshot;
         const stored = flatten(fromStorage(raw));
+        const legacy = flatten(normalizeSettings(raw.settings));
         const id = crypto.randomUUID();
         const values: Record<string, number | boolean | string | Stamp> = {};
         for (const key of fields) {
@@ -229,7 +261,8 @@ export function listenForSettingsEdits() {
           const correction = guard[key];
           const repairing = correction && correction.id === edit.baseId && correction.written === edit.from;
           const current = repairing ? raw[key] : stored[key];
-          if (replaced || current !== edit.from || current === edit.to) {
+          const settled = current === edit.to && (stampFor(key)?.legacy ?? legacy[key]) === legacy[key];
+          if (replaced || current !== edit.from || settled) {
             const old = interrupted?.sent[key];
             if (interrupted && old && old.to !== stored[key]) {
               guard[key] = { id: interrupted.id, written: old.to, value: stored[key] };
@@ -238,7 +271,7 @@ export function listenForSettingsEdits() {
             continue;
           }
           values[key] = edit.to;
-          const stamp: Stamp = { id, owner: edit.owner, sequence: edit.sequence };
+          const stamp: Stamp = { id, owner: edit.owner, sequence: edit.sequence, legacy: legacy[key] };
           if (requestSwitches.includes(key)) {
             const off = raw[offKey(key)];
             if (edit.to) stamp.afterOff = typeof off === 'string' ? off : null;
@@ -265,7 +298,7 @@ export function listenForSettingsEdits() {
       // A previous worker's write can land after startup replay has finished. Keep just its
       // per-field corrections until the acknowledgement or expiry, without holding up the queue.
       for (const key of fields) {
-        if (guard[key]?.id !== interrupted?.id) delete guard[key];
+        if (!interrupted || guard[key]?.id !== interrupted.id) delete guard[key];
       }
       const done = [...batches];
       if (interrupted && Object.keys(guard).length) {
@@ -282,6 +315,7 @@ export function listenForSettingsEdits() {
       void browser.alarms.clear(RETRY);
     } catch {
       flight = undefined;
+      for (const key of fields) holdOff(key);
       persist();
       backoff(drain);
     } finally {
@@ -328,7 +362,7 @@ export function listenForSettingsEdits() {
       if (!interrupted && progress?.retireAt) {
         for (const key of fields) {
           const correction = guard[key];
-          if (!correction) continue;
+          if (correction?.id === undefined || correction.written === undefined) continue;
           interrupted ??= { id: correction.id, sent: {} };
           interrupted.sent[key] = {
             owner: crypto.randomUUID(), sequence: 0, from: correction.value, to: correction.written,
@@ -348,6 +382,7 @@ export function listenForSettingsEdits() {
       }
       for (const { changes, time } of startup) receive(changes, time);
       startup.length = 0;
+      adoptLegacy();
       const entries = Object.entries(local).filter(([id]) => id.startsWith(QUEUE_PREFIX)) as [string, Batch][];
       entries.sort(([, a], [, b]) => a.time - b.time || a.sequence - b.sequence);
       for (const [id, batch] of entries) enqueue(id, batch);

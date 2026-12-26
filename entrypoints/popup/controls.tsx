@@ -12,21 +12,15 @@ export function NumberField(props: {
   id?: string;
   label?: string;
   value: number;
+  fallback: number;
   limits: Range;
   disabled?: boolean;
   onValue(value: number, commit: boolean): void;
 }) {
   let input!: HTMLInputElement;
-  let committed = props.value;
   let repeat: ReturnType<typeof setTimeout> | undefined;
-  let typed: ReturnType<typeof setTimeout> | undefined;
 
-  const commit = (value: number) => {
-    clearTimeout(typed);
-    typed = undefined;
-    props.onValue(value, true);
-    committed = props.value;
-  };
+  const commit = (value: number) => props.onValue(value, true);
   const step = (delta: number) => {
     const next = Math.min(props.limits.max, Math.max(props.limits.min, Math.round(props.value) + delta));
     if (next === props.value) return false;
@@ -48,10 +42,7 @@ export function NumberField(props: {
     };
     tick(HOLD_DELAY_MS);
   };
-  onCleanup(() => {
-    stop();
-    clearTimeout(typed);
-  });
+  onCleanup(stop);
 
   const stepper = (delta: number, atBound: () => boolean) => (
     <button
@@ -72,11 +63,10 @@ export function NumberField(props: {
       <input
         ref={(el) => {
           input = el;
-          // A field the user is clearing keeps its empty text while the store falls back to `committed`.
+          // A field the user is clearing keeps its empty text while the store falls back to the last committed or synced value.
           createRenderEffect(() => {
             const value = props.value;
             const editing = el === document.activeElement;
-            if (!editing || typed === undefined) committed = value;
             if (!editing || Number.isFinite(parse(el.value))) el.value = String(value);
           });
         }}
@@ -90,13 +80,7 @@ export function NumberField(props: {
         onBlur={stop}
         onInput={() => {
           const value = parse(input.value);
-          if (!Number.isFinite(value)) return commit(committed);
-          clearTimeout(typed);
-          // The writer commits a typed value after the same delay, so it becomes what a cleared field restores.
-          typed = setTimeout(() => {
-            typed = undefined;
-            committed = props.value;
-          }, TYPING_DEBOUNCE_MS);
+          if (!Number.isFinite(value)) return commit(props.fallback);
           props.onValue(value, false);
         }}
         onChange={() => {

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings-m
 const KEY = 'settings';
 const BARS = 'ratingBars';
 
-function fromStorage(raw: unknown, ratingBars: unknown): Settings {
+export function fromStorage(raw: unknown, ratingBars: unknown): Settings {
   const settings = normalizeSettings(raw);
   settings.ratingBars = typeof ratingBars === 'boolean' ? ratingBars : DEFAULT_SETTINGS.ratingBars;
   return settings;
@@ -17,9 +17,9 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 /** Writes immediately; `storage.sync` allows 120 writes a minute, so frequent callers must batch. */
-export async function saveSettings(settings: Settings): Promise<void> {
+export async function saveSettings(settings: Settings, keys = { settings: true, ratingBars: true }): Promise<void> {
   const { ratingBars, ...rest } = normalizeSettings(settings);
-  await browser.storage.sync.set({ [KEY]: rest, [BARS]: ratingBars });
+  await browser.storage.sync.set({ ...(keys.settings && { [KEY]: rest }), ...(keys.ratingBars && { [BARS]: ratingBars }) });
 }
 
 type Changes = Record<string, { newValue?: unknown }>;

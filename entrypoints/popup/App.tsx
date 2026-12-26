@@ -3,13 +3,11 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
+import { loadSettings, watchSettings } from '../../lib/settings';
+import { apply, edits, fields, hasEdits, retryDelay, sendEdits, WRITE_INTERVAL_MS } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
-/** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
-export const WRITE_INTERVAL_MS = 1000;
-export const MAX_RETRY_MS = 60_000;
 export const UNDO_MS = 8000;
 const STARS_LADDER = [1, 2, 3, 3.5, 4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
 const RATINGS_LADDER = [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
@@ -21,75 +19,72 @@ function createSettings() {
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let typing: ReturnType<typeof setTimeout> | undefined;
   let trailing: ReturnType<typeof setTimeout> | undefined;
-  let dirty = false;
-  let writing = 0;
-  let missedOutside = false;
-  let synced = false;
+  // Clearing a field restores its last commit. The draft can also be ahead of both storage and the writer.
+  let committed = DEFAULT_SETTINGS;
+  let stored: Settings | undefined;
+  let submitted: Settings | undefined;
   let failures = 0;
+  let sending = false;
+  let closed = false;
   let lastWrite = Number.NEGATIVE_INFINITY;
-  let stored = '';
-  let sent = '';
-
-  const normalize = () => {
-    const next = normalizeSettings(unwrap(settings));
-    setSettings(reconcile(next));
-    return next;
-  };
 
   const accept = (next: Settings) => {
-    if (!synced) endUndo();
-    synced = true;
-    stored = JSON.stringify(next);
-    setSettings(reconcile(next));
-  };
-
-  const write = (flush = false) => {
-    clearTimeout(trailing);
-    trailing = undefined;
-    if (typing !== undefined && !flush) return;
-    clearTimeout(typing);
-    typing = undefined;
-    const next = normalize();
-    const json = JSON.stringify(next);
-    dirty = false;
-    if (synced && json === stored) {
-      if (!writing) catchUp();
-      return;
+    if (!stored || !submitted) {
+      clearTimeout(trailing);
+      trailing = undefined;
+      endUndo();
+      committed = submitted = next;
+      setSettings(reconcile(structuredClone(next)));
+    } else {
+      // Only an actual change to this field supersedes a draft. Our own echo can arrive after a newer edit.
+      const synced = edits(stored, next);
+      const local = edits(stored, submitted);
+      for (const key of fields) {
+        if (synced[key]?.to === local[key]?.to) delete synced[key];
+      }
+      submitted = apply(submitted, synced);
+      committed = apply(committed, synced);
+      setSettings(reconcile(apply(unwrap(settings), synced)));
+      const undo = beforeReset();
+      if (undo) setBeforeReset(apply(undo, synced));
     }
-    writing++;
-    sent = json;
-    lastWrite = Date.now();
-    // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
-    const request = synced ? saveSettings(next).then(() => (stored = json)) : loadSettings().then(accept);
-    request
-      .then(
-        () => (failures = 0),
-        () => {
-          failures++;
-          dirty = true;
-        },
-      )
-      .finally(settle);
+    stored = next;
   };
 
-  const settle = () => {
-    if (--writing > 0) return;
-    if (dirty) schedule();
-    else catchUp();
-  };
-
-  const catchUp = () => {
-    if (!missedOutside) return;
-    missedOutside = false;
-    loadSettings().then(
-      (next) => dirty || writing || accept(next),
-      () => {},
+  const retryLoad = () => {
+    void loadSettings().then(
+      (next) => {
+        if (!stored && !closed) accept(next);
+      },
+      () => {
+        if (!stored && !closed) trailing = setTimeout(retryLoad, retryDelay(++failures));
+      },
     );
   };
 
+  const write = () => {
+    clearTimeout(trailing);
+    trailing = undefined;
+    if (!submitted || typing !== undefined) return;
+    const next = normalizeSettings(unwrap(settings));
+    const changes = edits(submitted, next);
+    if (!hasEdits(changes)) return;
+    submitted = next;
+    lastWrite = Date.now();
+    sending = true;
+    void sendEdits(changes)
+      .catch(() => {
+        submitted = stored;
+      })
+      .finally(() => {
+        sending = false;
+        if (!closed && submitted && hasEdits(edits(submitted, unwrap(settings)))) schedule();
+      });
+  };
+
   const schedule = () => {
-    if (writing || trailing !== undefined || typing !== undefined) return;
-    const wait = lastWrite + Math.min(WRITE_INTERVAL_MS * 2 ** failures, MAX_RETRY_MS) - Date.now();
+    if (sending || trailing !== undefined || typing !== undefined) return;
+    const wait = lastWrite + WRITE_INTERVAL_MS - Date.now();
     if (wait > 0) trailing = setTimeout(write, wait);
     else write();
   };
@@ -97,13 +92,12 @@ function createSettings() {
   const commit = () => {
     clearTimeout(typing);
     typing = undefined;
-    dirty = true;
-    normalize();
-    schedule();
+    committed = normalizeSettings(unwrap(settings));
+    setSettings(reconcile(structuredClone(committed)));
+    if (submitted) schedule();
   };
 
   const type = () => {
-    dirty = true;
     clearTimeout(typing);
     typing = setTimeout(commit, TYPING_DEBOUNCE_MS);
   };
@@ -138,14 +132,22 @@ function createSettings() {
   };
 
   const initial = loadSettings();
-  const unwatch = watchSettings((next) => {
-    if (!dirty && !writing) accept(next);
-    else if (JSON.stringify(next) !== sent) missedOutside = true;
-  }, initial);
-  const flush = () => dirty && write(true);
+  const unwatch = watchSettings(accept, initial);
+  const flush = () => {
+    closed = true;
+    clearTimeout(typing);
+    typing = undefined;
+    if (submitted) write();
+  };
+  const resume = () => {
+    closed = false;
+  };
+  window.addEventListener('pageshow', resume);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
+    closed = true;
     unwatch();
+    window.removeEventListener('pageshow', resume);
     window.removeEventListener('pagehide', flush);
     clearTimeout(typing);
     clearTimeout(trailing);
@@ -155,16 +157,14 @@ function createSettings() {
   onMount(async () => {
     const next = await initial.catch(() => undefined);
     // A change can arrive before this read, and is newer.
-    if (next && !synced) accept(next);
-    else if (!synced) {
-      dirty = true;
-      schedule();
-    }
+    if (!stored && next) accept(next);
+    else if (!stored) retryLoad();
     setLoaded(true);
   });
 
   return {
     settings,
+    committed: () => committed,
     setSettings,
     loaded,
     commit: edited(commit),
@@ -195,6 +195,7 @@ function Rule(props: {
   fieldLabel: string;
   enabled: boolean;
   value: number;
+  fallback: number;
   limits: Range;
   explainers?: Explainers;
   onToggle(checked: boolean): void;
@@ -215,6 +216,7 @@ function Rule(props: {
       <NumberField
         label={props.fieldLabel}
         value={props.value}
+        fallback={props.fallback}
         limits={props.limits}
         disabled={!props.enabled}
         onValue={props.onValue}
@@ -272,7 +274,7 @@ function HelpRow(props: Explained & { children: JSX.Element }) {
 }
 
 export function App() {
-  const { settings, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
+  const { settings, committed, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
@@ -356,6 +358,7 @@ export function App() {
               fieldLabel={t('popup_shortlist_size')}
               enabled={settings.shortlist.enabled}
               value={settings.shortlist.size}
+              fallback={committed().shortlist.size}
               limits={LIMITS.shortlist}
               explainers={explainers}
               onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
@@ -365,6 +368,7 @@ export function App() {
               <NumberField
                 id="minResults"
                 value={settings.minResults}
+                fallback={committed().minResults}
                 limits={LIMITS.minResults}
                 onValue={edit((value) => setSettings('minResults', value))}
               />
@@ -380,6 +384,7 @@ export function App() {
               fieldLabel={t('popup_fiveStar_pct')}
               enabled={settings.fiveStar.enabled}
               value={settings.fiveStar.minPct}
+              fallback={committed().fiveStar.minPct}
               limits={LIMITS.pct}
               onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
@@ -391,6 +396,7 @@ export function App() {
               fieldLabel={t('popup_oneStar_pct')}
               enabled={settings.oneStar.enabled}
               value={settings.oneStar.maxPct}
+              fallback={committed().oneStar.maxPct}
               limits={LIMITS.pct}
               onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}

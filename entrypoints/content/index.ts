@@ -1,12 +1,12 @@
 import { browser, defineContentScript } from '#imports';
 import { isSearchPath } from '../../lib/amazon';
-import { contentScriptMatches } from '../../lib/amazon-domains';
 import { startShortlister } from './shortlister';
 import { listenForE2eSettings } from './e2e';
 import './style.css';
 
 export default defineContentScript({
-  matches: contentScriptMatches(),
+  // wxt.config.ts fills these in, so the script doesn't ship the list of stores.
+  matches: [],
   runAt: 'document_start',
   noScriptStartedPostMessage: true,
   main(ctx) {

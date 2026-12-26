@@ -1,5 +1,5 @@
 import { defineConfig } from 'wxt';
-import { hostPermissions } from './lib/amazon-domains';
+import { contentScriptMatches, hostPermissions } from './lib/amazon-domains';
 
 // End-to-end builds compile in test-only hooks, so they get their own output directory.
 const e2e = process.env.SHORTLISTER_E2E === '1';
@@ -17,6 +17,13 @@ export default defineConfig({
   },
   outDir: e2e ? '.e2e/output' : 'dist',
   outDirTemplate: '{{browser}}{{modeSuffix}}',
+  hooks: {
+    'entrypoints:resolved': (_, entrypoints) => {
+      for (const entrypoint of entrypoints) {
+        if (entrypoint.type === 'content-script') entrypoint.options.matches = contentScriptMatches();
+      }
+    },
+  },
   vite: () => ({ define: { __SHORTLISTER_E2E__: JSON.stringify(e2e) } }),
   manifest: ({ browser }) => ({
     name: '__MSG_extName__',

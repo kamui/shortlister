@@ -6,7 +6,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ### Added
 
-- Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings. They're on by default. To hide them, turn off "Show rating bars" under "Rating breakdown".
+- Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings. They appear on results that meet the cutoffs, once their breakdown is checked. They're on by default. To hide them, turn off "Show rating bars" under "Rating breakdown".
 - On Amazon's Featured sort, use the Shortlister bar to choose "Score", "Lowest price", "Most ratings" or "Amazon order" for one page. The order changes right away. Your settings and the cutoffs stay the same. Shortlister checks rating breakdowns as results move near the screen, subject to the same limit as before. The filters may then hide those results. On other Amazon sorts, the bar says "✓ Using Amazon's order" in place of the menu ([#88](https://github.com/kamui/shortlister/issues/88)).
 
   When Shortlister sorts the page, results that pass come first, followed by "Best available" and then unrated results. With "Lowest price", results without a single clear price come last in each group.
@@ -19,6 +19,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
   New breakdowns don't reorder the page as they arrive. They count the next time you load a search, change the sort or a filter on Amazon, resume after a pause, or switch to another order and back to "Score".
 - Shortlister now applies breakdowns it checked in the last 24 hours as soon as the search loads. You no longer have to scroll near each result first.
+- The extension's description now mentions sorting.
 
 ### Fixed
 

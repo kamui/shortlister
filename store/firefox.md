@@ -15,13 +15,13 @@ Upload `release/shortlister-<version>-firefox.zip`, with `release/shortlister-<v
 | Category | Shopping |
 | License | MIT |
 | Platforms | Firefox for desktop only. Leave Firefox for Android unchecked. |
-| Screenshots | The five in [Screenshots](README.md#screenshots), in order |
+| Screenshots | All of the [Screenshots](README.md#screenshots), in order |
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
 
-The summary is 238 characters. AMO limits it to [250](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/):
+The summary is 240 characters. AMO limits it to [250](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/):
 
-> Hide poorly rated and sponsored Amazon results. Cutoffs for stars and number of ratings adapt to each search. Set a minimum number of results to keep. By default, filters check the share of 5★ and 1★ ratings. Shortlister collects no data.
+> Hide poorly rated and sponsored Amazon results. Cutoffs for stars and number of ratings adapt to each search. Sort by score, price or number of ratings. By default, filters check the share of 5★ and 1★ ratings. Shortlister collects no data.
 
 ## Privacy
 
@@ -34,11 +34,11 @@ For the version after 0.2.1:
 
 ```text
 New
-• Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings. To hide them, turn off "Show rating bars".
-• Use the Shortlister bar to sort one page by score, lowest price or most ratings, or keep Amazon's order. To set your default, use "Sort each page by" in the settings. It replaces "Sort by score".
+• Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings on results that meet the cutoffs, once their breakdown is checked. To hide them, turn off "Show rating bars".
+• When Amazon's sort is Featured, use the Shortlister bar to sort one page by score, lowest price or most ratings, or keep Amazon's order. To set your default, use "Sort each page by" in the settings. It replaces "Sort by score".
 
 Changed
-• When scores are close, a product can move up if its share of 1★ ratings is lower than usual for its star rating.
+• When scores are close, a product can move up if its share of 1★ ratings is lower than usual for its star rating, or down if it's higher.
 • If you had "Sort by score" off, your default is now "Amazon order". It leaves every result where Amazon put it.
 • Rating bars are on by default and use Amazon's rating popups. If you turned off both the 5★ and 1★ filters to avoid those requests, turn off "Show rating bars" too.
 

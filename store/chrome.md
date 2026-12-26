@@ -14,7 +14,7 @@ Upload `release/shortlister-<version>-chrome.zip`. Text shared with the other st
 | Category | Shopping |
 | Language | English |
 | Store icon | `store-icon-128.png` ([128×128](https://developer.chrome.com/docs/webstore/images)), the same image as `public/icon/128.png` in the zip |
-| Screenshots | The five in [Screenshots](README.md#screenshots), in order |
+| Screenshots | All of the [Screenshots](README.md#screenshots), in order |
 | Small promo tile | `promo-small-440x280.png` ([440×280](https://developer.chrome.com/docs/webstore/images)), a 24-bit PNG with no alpha |
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
@@ -29,13 +29,13 @@ Google requires disclosure of [data that is only handled locally](https://develo
 
 ### Single purpose
 
-> Filter Amazon search results: hide poorly rated and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search, and put what's left in the order the user picks.
+> Filter Amazon search results: hide poorly rated and sponsored results and keep the well-rated ones, using star and rating-count cutoffs that adapt to each search, and put what's left in the order the user picks.
 
 ### Permission justifications
 
 **`storage`**
 
-> Saves the user's settings in sync storage and applies changes to open search tabs. Keeps settings edits in local storage until they save, so they can be retried after the popup closes, and a record of an interrupted save that expires after five minutes. Keeps each checked breakdown (store, product ID, percentages, time) in local storage for use over 24 hours. Turning off both filters and the rating bars clears the cache. If they stay off, the next browser start clears any entries added by queued checks. Also stores the time until which checks are on hold after Amazon limits requests.
+> Saves the user's settings in sync storage and applies changes to open search tabs. Keeps settings edits in local storage until they save, so they can be retried after the popup closes, and a record of an interrupted save, which expires five minutes after the extension next starts. Keeps each checked breakdown (store, product ID, percentages, time) in local storage for use over 24 hours. Turning off both filters and the rating bars clears the cache. If they stay off, the next browser start clears any entries added by queued checks. Also stores the time until which checks are on hold after Amazon limits requests.
 
 **`alarms`**
 
@@ -63,7 +63,7 @@ The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.t
 | Authentication information | Leave blank |
 | Personal communications | Leave blank |
 | Location | Leave blank |
-| **Web history** | **Tick.** Shortlister files each tab's thresholds and pause state under the search page's address, which includes the search words. Google counts URLs the browser visits as web browsing activity even when they stay on the device. |
+| **Web history** | **Tick.** Shortlister files each tab's cutoffs and pause state under the search page's address, which includes the search words. Google counts URLs the browser visits as web browsing activity even when they stay on the device. |
 | User activity | Leave blank |
 | **Website content** | **Tick.** Shortlister reads product listings on search pages and caches rating percentages. |
 

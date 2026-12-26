@@ -12,7 +12,7 @@ Upload the Chrome package, `release/shortlister-<version>-chrome.zip`. Text shar
 | Category | Shopping |
 | Language | English |
 | Extension Store logo | `logo-300.png` ([300×300 recommended](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)) |
-| Screenshots | The five in [Screenshots](README.md#screenshots), in order. Edge takes up to 6. |
+| Screenshots | All of the [Screenshots](README.md#screenshots), in order. Edge takes up to 6. |
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
 

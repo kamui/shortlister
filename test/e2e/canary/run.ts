@@ -122,7 +122,7 @@ console.log(`\n${summary(reports, verdict)}`);
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `debug=${allPages.some((page) => page.outcome !== 'pass')}\n`);
 }
-// In Actions the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
+// In canary.yml the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
 let failed = verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true';
 // --strict is for a run nothing else judges, such as ci.yml's, so a page which couldn't be checked fails it too.
 if (values.strict) {
@@ -146,14 +146,14 @@ async function checkPage(name: BrowserName, executable: string, extensionDir: st
   return { ...base, ...judgePage(first, second), attempts: [first, second] };
 }
 
-/** Waits until the last page load is at least LOAD_SPACING_MS old, then claims the next slot. */
+/** On live Amazon, waits until the last page load is at least LOAD_SPACING_MS old. Then claims the next slot. */
 async function spaced(): Promise<void> {
-  await sleepUntil(lastLoadAt + LOAD_SPACING_MS);
+  await waitForAmazon(lastLoadAt + LOAD_SPACING_MS);
   lastLoadAt = Date.now();
 }
 
-/** Only Amazon needs its loads spaced out. */
-async function sleepUntil(time: number) {
+/** Waits until `time`, but only on live Amazon. The fixture server needs no spacing. */
+async function waitForAmazon(time: number) {
   const wait = time - Date.now();
   if (wait > 0 && !server) await Bun.sleep(wait);
 }
@@ -170,7 +170,7 @@ async function attempt(
   notBefore: number,
 ): Promise<Attempt> {
   const stem = `${name}-${search.id}-${n}`;
-  await sleepUntil(notBefore);
+  await waitForAmazon(notBefore);
   let session: Session | undefined;
   let page: Page | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;

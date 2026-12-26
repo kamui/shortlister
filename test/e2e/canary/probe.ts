@@ -92,8 +92,8 @@ const api = {
   },
 
   /**
-   * Pauses this search as the bar's button does. Release builds close the bar's shadow root, so the canary can't reach the
-   * button itself; e2e scenario 5 clicks it.
+   * Saves the pause the bar's button would, for this page's query only. Release builds close the bar's shadow root, so the
+   * canary can't reach the button itself; e2e scenario 5 clicks it.
    */
   pause(): void {
     setPaused([queryKey()], true);

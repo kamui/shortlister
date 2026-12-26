@@ -58,7 +58,7 @@ To keep a weekly check, schedule it on a machine Amazon doesn't block, from a de
 17 14 * * 1  { cd ~/shortlister-canary && git pull --ff-only && bun install --frozen-lockfile && bun run build:chrome && bun run canary; } >> ~/shortlister-canary.log 2>&1
 ```
 
-A local run opens no issues. It exits with 1 only when a page fails, and with 0 when Amazon blocks it, so read the verdict in the log as well as alerting on the exit status.
+A local run opens no issues. Without `--strict`, it exits with 1 only when a page fails, and with 0 when Amazon blocks it, so read the verdict in the log as well as alerting on the exit status.
 
 ## Build
 

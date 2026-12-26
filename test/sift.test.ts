@@ -806,12 +806,12 @@ describe('properties', () => {
     forAllPages(({ products, settings, locked, random }) => {
       const priced = products.map((p) => ({ ...p, price: random() < 0.8 ? Math.ceil(random() * 40) : null }));
       const [amazon, ...others] = (['amazon', 'score', 'price', 'ratings'] as const).map((sortBy) => {
-        const { shown, oneStarLevel: _, ...rest } = sift(priced, { ...settings, sortBy }, locked);
-        return { rest, order: shown.map(({ id }) => id).join(), shown: [...shown].sort((a, b) => a.id - b.id) };
+        const { shown, oneStarLevel: _, ratingBars, ...rest } = sift(priced, { ...settings, sortBy }, locked);
+        const sorted = [...shown].sort((a, b) => a.id - b.id);
+        return { order: shown.map(({ id }) => id).join(), rest: JSON.stringify([sorted, [...ratingBars], rest]) };
       });
-      for (const { rest, order, shown } of others) {
-        expect(shown).toEqual(amazon!.shown);
-        expect(rest).toEqual(amazon!.rest);
+      for (const { order, rest } of others) {
+        check(rest === amazon!.rest, 'something besides the order changed');
         if (order !== amazon!.order) moved++;
       }
     });

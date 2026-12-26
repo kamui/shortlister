@@ -123,8 +123,14 @@ if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `debug=${allPages.some((page) => page.outcome !== 'pass')}\n`);
 }
 // In Actions the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
-// --strict is for a run nothing else judges, such as ci.yml's, where a page which couldn't be checked is a failure too.
-const failed = values.strict ? allPages.some((page) => page.outcome !== 'pass') : verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true';
+let failed = verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true';
+// --strict is for a run nothing else judges, such as ci.yml's, so a page which couldn't be checked fails it too.
+if (values.strict) {
+  const unpassed = allPages.filter((page) => page.outcome !== 'pass');
+  failed = allPages.length === 0 || unpassed.length > 0;
+  const names = unpassed.map((page) => `${page.browser} ${page.search} (${page.outcome})`);
+  if (failed) console.error(`--strict: ${names.length ? `these pages didn't pass: ${names.join(', ')}` : 'no pages were checked'}`);
+}
 process.exit(failed ? 1 : 0);
 
 async function checkPage(name: BrowserName, executable: string, extensionDir: string, search: Search): Promise<PageResult> {

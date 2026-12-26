@@ -51,7 +51,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -99,7 +99,8 @@ jobs:
         run: |
           bun run build:${{ matrix.browser }}
           bun run canary --browser ${{ matrix.browser }} --target fixtures --strict
-        timeout-minutes: 2
+        # When a check times out on every page, both loads of each wait 10 s, and the table should still print.
+        timeout-minutes: 5
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

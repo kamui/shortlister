@@ -1691,3 +1691,63 @@ test('overlapping number edits during retry cannot replace a pending bars correc
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
   expect((await fakeBrowser.storage.sync.get('ratingBars')).ratingBars).toBe(false);
 });
+
+test('a newer stamped opt-out cancels a correction even if the raw switch was already off', async () => {
+  const { set, save, release } = await holdSave({ ...filtersOff, ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: false });
+  await save({ ratingBars: true });
+  set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await loadSettings()).ratingBars).toBe(true);
+  await save({ ratingBars: false, 'settingsWrite:ratingBars': { id: 'other', owner: 'remote', sequence: 1 } });
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  expect(set).toHaveBeenCalledTimes(2);
+});
+
+test('an interrupted enable which lands during startup preserves the earlier synced opt-out', async () => {
+  const { save, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  const initial = await fakeBrowser.storage.sync.get(null);
+  const read = deferred<Record<string, unknown>>();
+  vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => read.promise);
+  listenForSettingsEdits();
+  await save({ ratingBars: true });
+  await save({ ratingBars: false });
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  read.resolve(initial);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('an already saved disable stays visible during an unrelated number retry', async () => {
+  const { set, save, release } = await holdSave({ ...filtersOff, ratingBars: true });
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: false });
+  await save({ ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  fireEvent.change(field('Minimum results'), { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenLastCalledWith(written({ minResults: 5 }));
+  expect(seen.at(-1)).toEqual(filtersOff);
+  expect(await loadSettings()).toEqual(filtersOff);
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 5 });
+  stop();
+});

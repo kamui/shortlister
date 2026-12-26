@@ -4,7 +4,7 @@ import {
   edits, eventTime, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, stampKey, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
 
-type Pending = Edit & Pick<Batch, 'owner' | 'sequence'>;
+type Pending = Edit & Pick<Batch, 'owner' | 'sequence'> & { repairOf?: string };
 type Queue = Partial<Record<Field, Pending>>;
 type Progress = {
   batches: string[];
@@ -60,8 +60,9 @@ export function listenForSettingsEdits() {
       const newer = pending[key];
       const synced = guard[key]?.id === id ? guard[key].value : undefined;
       if (newer && (newer.owner !== edit.owner || newer.sequence !== edit.sequence)) newer.from = edit.to;
-      else if (synced !== undefined && synced !== edit.to) pending[key] = { ...edit, from: edit.to, to: synced };
-      else delete pending[key];
+      else if (synced !== undefined && synced !== edit.to) {
+        pending[key] = { ...edit, from: edit.to, to: synced, repairOf: id };
+      } else delete pending[key];
     }
   };
 
@@ -72,25 +73,30 @@ export function listenForSettingsEdits() {
       if (value == null) delete raw[key];
       else raw[key] = value;
     }
-    if (sending && fields.some((key) => (changes[stampKey(key)]?.newValue as Stamp | undefined)?.id === sending.id)) {
-      confirm(sending.id, sending.sent);
-      if (!flight) return;
-      flight.confirm();
-      flight = undefined;
-      persist();
-      return;
-    }
-
-    const synced = edits(before, fromStorage(raw));
+    const after = fromStorage(raw);
+    const synced = edits(before, after);
+    let acknowledged = false;
     for (const key of fields) {
-      const change = synced[key];
-      if (!change) continue;
+      const stamp = changes[stampKey(key)];
+      const id = (stamp?.newValue as Stamp | undefined)?.id;
+      const changedId = id && id !== (stamp?.oldValue as Stamp | undefined)?.id;
+      if (changedId && id === sending?.id) {
+        acknowledged = true;
+        continue;
+      }
+      // A new write can confirm the raw value while superseding a correction that hid it.
+      if (!synced[key] && !changedId) continue;
       revisions[key] = time;
-      const sent = flight?.sent[key];
-      if (flight && sent) {
-        guard[key] = { id: flight.id, written: sent.to, value: change.to };
+      const sent = sending?.sent[key];
+      if (sending && sent) {
+        guard[key] = { id: sending.id, written: sent.to, value: flatten(after)[key] };
       } else delete guard[key];
       delete pending[key];
+    }
+    if (acknowledged && sending) {
+      confirm(sending.id, sending.sent);
+      flight?.confirm();
+      flight = undefined;
     }
     if (!ready || !batches.size) return;
     persist();
@@ -130,7 +136,9 @@ export function listenForSettingsEdits() {
         for (const key of fields) {
           const edit = pending[key];
           if (!edit) continue;
-          if (stored[key] !== edit.from || stored[key] === edit.to) {
+          const replaced = edit.repairOf && (raw[stampKey(key)] as Stamp | undefined)?.id !== edit.repairOf;
+          if (replaced || stored[key] !== edit.from || stored[key] === edit.to) {
+            delete guard[key];
             delete pending[key];
             continue;
           }
@@ -200,7 +208,14 @@ export function listenForSettingsEdits() {
         guard = progress.guard ?? {};
         if (progress.sending) confirm(progress.sending.id, progress.sending.sent);
       }
-      for (const { changes, time } of startup) receive(changes, time, progress?.sending);
+      // An interrupted save may finish during startup. Treat it as outstanding until its stamp arrives.
+      const sending = progress?.sending;
+      const acknowledged = () => sending && fields.some((key) => (raw[stampKey(key)] as Stamp | undefined)?.id === sending.id);
+      let outstanding = acknowledged() ? undefined : sending;
+      for (const { changes, time } of startup) {
+        receive(changes, time, outstanding);
+        if (acknowledged()) outstanding = undefined;
+      }
       startup.length = 0;
       const entries = Object.entries(local).filter(([id]) => id.startsWith(QUEUE_PREFIX)) as [string, Batch][];
       entries.sort(([, a], [, b]) => a.time - b.time || a.sequence - b.sequence);

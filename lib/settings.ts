@@ -16,25 +16,10 @@ export async function loadSettings(): Promise<Settings> {
   return fromStorage(stored[KEY], stored[BARS]);
 }
 
-export type SettingsKey = typeof KEY | typeof BARS;
-
-export function changedKeys(next: Settings, previous?: Settings): Set<SettingsKey> {
-  if (!previous) return new Set([KEY, BARS]);
-  const { ratingBars, ...rest } = next;
-  const { ratingBars: previousBars, ...previousRest } = previous;
-  const keys = new Set<SettingsKey>();
-  if (JSON.stringify(previousRest) !== JSON.stringify(rest)) keys.add(KEY);
-  if (previousBars !== ratingBars) keys.add(BARS);
-  return keys;
-}
-
 /** Writes immediately; `storage.sync` allows 120 writes a minute, so frequent callers must batch. */
-export async function saveSettings(settings: Settings, keys = changedKeys(settings)): Promise<void> {
+export async function saveSettings(settings: Settings): Promise<void> {
   const { ratingBars, ...rest } = normalizeSettings(settings);
-  const update: Record<string, unknown> = {};
-  if (keys.has(KEY)) update[KEY] = rest;
-  if (keys.has(BARS)) update[BARS] = ratingBars;
-  await browser.storage.sync.set(update);
+  await browser.storage.sync.set({ [KEY]: rest, [BARS]: ratingBars });
 }
 
 type Changes = Record<string, { newValue?: unknown }>;

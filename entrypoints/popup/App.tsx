@@ -3,7 +3,7 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { changedKeys, loadSettings, saveSettings, watchSettings, type SettingsKey } from '../../lib/settings';
+import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -24,12 +24,11 @@ function createSettings() {
   let dirty = false;
   let writing = 0;
   let missedOutside = false;
+  let synced = false;
   let failures = 0;
   let lastWrite = Number.NEGATIVE_INFINITY;
-  let observed: Settings | undefined;
-  let sent: Settings | undefined;
-  let unconfirmed = new Set<SettingsKey>();
-  let explicit = new Set<SettingsKey>();
+  let stored = '';
+  let sent = '';
 
   const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
@@ -38,9 +37,9 @@ function createSettings() {
   };
 
   const accept = (next: Settings) => {
-    if (!sent) endUndo();
-    explicit.clear();
-    observed = sent = structuredClone(next);
+    if (!synced) endUndo();
+    synced = true;
+    stored = JSON.stringify(next);
     setSettings(reconcile(next));
   };
 
@@ -51,32 +50,21 @@ function createSettings() {
     clearTimeout(typing);
     typing = undefined;
     const next = normalize();
+    const json = JSON.stringify(next);
     dirty = false;
-    // On close, retry only the keys still unconfirmed and include any edits since the last submission.
-    const keys = changedKeys(next, sent);
-    for (const key of explicit) keys.add(key);
-    explicit.clear();
-    for (const key of unconfirmed) keys.add(key);
-    if (!keys.size) {
+    if (synced && json === stored) {
       if (!writing) catchUp();
       return;
     }
     writing++;
+    sent = json;
     lastWrite = Date.now();
     // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
-    let request: Promise<void>;
-    if (sent) {
-      sent = next;
-      unconfirmed = keys;
-      request = saveSettings(next, keys).then(() => keys.clear());
-    } else {
-      request = loadSettings().then(accept);
-    }
+    const request = synced ? saveSettings(next).then(() => (stored = json)) : loadSettings().then(accept);
     request
       .then(
         () => (failures = 0),
         () => {
-          if (sent && keys !== unconfirmed) return;
           failures++;
           dirty = true;
         },
@@ -121,7 +109,6 @@ function createSettings() {
   };
 
   const replace = (next: Settings) => {
-    explicit = changedKeys(next);
     setSettings(reconcile(structuredClone(next)));
     commit();
   };
@@ -145,21 +132,6 @@ function createSettings() {
     if (previous) replace(previous);
   };
 
-  type SwitchName = 'enabled' | 'shortlist' | 'fiveStar' | 'oneStar' | 'ratingBars'
-    | 'hideSponsored' | 'showUnrated' | 'sortByScore';
-  const toggle = (name: SwitchName) => (checked: boolean) => {
-    endUndo();
-    // A repeated choice matters if sync changed this switch while the popup was busy.
-    const nested = name === 'shortlist' || name === 'fiveStar' || name === 'oneStar';
-    const value = (source: Settings) => (nested ? source[name].enabled : source[name]);
-    if (observed && sent && value(observed) !== value(sent)) {
-      explicit.add(name === 'ratingBars' ? 'ratingBars' : 'settings');
-    }
-    if (nested) setSettings(name, 'enabled', checked);
-    else setSettings(name, checked);
-    commit();
-  };
-
   const edited = (change: () => void) => () => {
     endUndo();
     change();
@@ -168,14 +140,9 @@ function createSettings() {
   const initial = loadSettings();
   const unwatch = watchSettings((next) => {
     if (!dirty && !writing) accept(next);
-    else {
-      // A storage event can confirm or supersede one key before the save promise settles.
-      for (const key of changedKeys(next, observed)) unconfirmed.delete(key);
-      observed = next;
-      if (JSON.stringify(next) !== JSON.stringify(sent)) missedOutside = true;
-    }
+    else if (JSON.stringify(next) !== sent) missedOutside = true;
   }, initial);
-  const flush = () => (dirty || unconfirmed.size) && write(true);
+  const flush = () => dirty && write(true);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
     unwatch();
@@ -187,8 +154,9 @@ function createSettings() {
 
   onMount(async () => {
     const next = await initial.catch(() => undefined);
-    if (next && !sent) accept(next);
-    else if (!sent) {
+    // A change can arrive before this read, and is newer.
+    if (next && !synced) accept(next);
+    else if (!synced) {
       dirty = true;
       schedule();
     }
@@ -198,7 +166,6 @@ function createSettings() {
   return {
     settings,
     setSettings,
-    toggle,
     loaded,
     commit: edited(commit),
     type: edited(type),
@@ -305,7 +272,7 @@ function HelpRow(props: Explained & { children: JSX.Element }) {
 }
 
 export function App() {
-  const { settings, setSettings, toggle, loaded, commit, type, reset, undo, undoable } = createSettings();
+  const { settings, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
@@ -321,6 +288,10 @@ export function App() {
     if (done) commit();
     else type();
   };
+  const toggle = (apply: (checked: boolean) => void) => (checked: boolean) => {
+    apply(checked);
+    commit();
+  };
 
   return (
     <>
@@ -331,7 +302,11 @@ export function App() {
           <p>{t('popup_tagline')}</p>
         </div>
         <Show when={loaded()}>
-          <Switch label={t('popup_enabled')} checked={settings.enabled} onChange={toggle('enabled')} />
+          <Switch
+            label={t('popup_enabled')}
+            checked={settings.enabled}
+            onChange={toggle((checked) => setSettings('enabled', checked))}
+          />
         </Show>
       </header>
 
@@ -383,7 +358,7 @@ export function App() {
               value={settings.shortlist.size}
               limits={LIMITS.shortlist}
               explainers={explainers}
-              onToggle={toggle('shortlist')}
+              onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
               onValue={edit((value) => setSettings('shortlist', 'size', value))}
             />
             <HelpRow id="minResults" explainers={explainers}>
@@ -406,7 +381,7 @@ export function App() {
               enabled={settings.fiveStar.enabled}
               value={settings.fiveStar.minPct}
               limits={LIMITS.pct}
-              onToggle={toggle('fiveStar')}
+              onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
             />
             <Rule
@@ -417,11 +392,15 @@ export function App() {
               enabled={settings.oneStar.enabled}
               value={settings.oneStar.maxPct}
               limits={LIMITS.pct}
-              onToggle={toggle('oneStar')}
+              onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
             />
             <div class="row">
-              <Switch id="ratingBars" checked={settings.ratingBars} onChange={toggle('ratingBars')} />
+              <Switch
+                id="ratingBars"
+                checked={settings.ratingBars}
+                onChange={toggle((checked) => setSettings('ratingBars', checked))}
+              />
               <label class="label" for="ratingBars">
                 {t('popup_ratingBars')}
               </label>
@@ -433,14 +412,21 @@ export function App() {
           <div class="card">
             <label class="row">
               <span class="label">{t('popup_hideSponsored')}</span>
-              <Switch checked={settings.hideSponsored} onChange={toggle('hideSponsored')} />
+              <Switch
+                checked={settings.hideSponsored}
+                onChange={toggle((checked) => setSettings('hideSponsored', checked))}
+              />
             </label>
             <label class="row">
               <span class="label">{t('popup_showUnrated')}</span>
-              <Switch checked={settings.showUnrated} onChange={toggle('showUnrated')} />
+              <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
             </label>
             <HelpRow id="sortByScore" explainers={explainers}>
-              <Switch id="sortByScore" checked={settings.sortByScore} onChange={toggle('sortByScore')} />
+              <Switch
+                id="sortByScore"
+                checked={settings.sortByScore}
+                onChange={toggle((checked) => setSettings('sortByScore', checked))}
+              />
             </HelpRow>
           </div>
         </fieldset>

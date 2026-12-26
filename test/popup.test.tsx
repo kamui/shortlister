@@ -37,7 +37,7 @@ function deferred<T>() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function renderPopup(stored?: Settings) {
-  if (stored) await fakeBrowser.storage.sync.set(savedAll(stored));
+  if (stored) await fakeBrowser.storage.sync.set(saved(stored));
   const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
   render(() => <App />);
   await screen.findByRole('switch', { name: 'Filter Amazon searches' });
@@ -49,8 +49,7 @@ const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { 
 const toggle = (name: string) => screen.getByRole<HTMLInputElement>('switch', { name });
 const stepper = (name: string, direction: 'up' | 'down') =>
   field(name).parentElement!.querySelector<HTMLButtonElement>(`.${direction}`)!;
-const saved = ({ ratingBars: _, ...settings }: Settings) => ({ settings });
-const savedAll = (settings: Settings) => ({ ...saved(settings), ratingBars: settings.ratingBars });
+const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
 const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
 const info = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: `About ${name}` });
 const expanded = (name: string) => info(name).getAttribute('aria-expanded');
@@ -183,7 +182,7 @@ test('clearing a field after its typed value was saved restores the saved value'
 test('clearing a field restores a value synced in while it had focus', async () => {
   const set = await renderPopup();
   field('Shortlist size').focus();
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } }));
   expect(field('Shortlist size').value).toBe('20');
   set.mockClear();
 
@@ -257,7 +256,7 @@ test('an outside change during a write waits for it, then is read back; later on
   set.mockImplementationOnce(() => pending.promise);
 
   fireEvent.click(toggle('Sort by score'));
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
   expect(field('Minimum results').value).toBe('3');
   expect(toggle('Sort by score').checked).toBe(false);
 
@@ -265,7 +264,7 @@ test('an outside change during a write waits for it, then is read back; later on
   await waitFor(() => expect(field('Minimum results').value).toBe('7'));
   expect(toggle('Sort by score').checked).toBe(true);
 
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, minResults: 9 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 9 }));
   expect(field('Minimum results').value).toBe('9');
 });
 
@@ -275,7 +274,7 @@ async function readBackInFlight(set: Awaited<ReturnType<typeof renderPopup>>) {
   const write = deferred<void>();
   set.mockImplementationOnce(() => write.promise);
   fireEvent.click(toggle('Sort by score'));
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
   const snapshot = await fakeBrowser.storage.sync.get(null);
   const read = deferred<typeof snapshot>();
   const get = vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => read.promise);
@@ -335,7 +334,7 @@ test("a write's own echo is not read back, and a missed change is read back only
   const write = deferred<void>();
   set.mockImplementationOnce(() => write.promise);
   fireEvent.click(toggle('Hide sponsored results'));
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
   write.resolve();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(get).toHaveBeenCalledOnce();
@@ -353,7 +352,7 @@ test('an outside change missed during an edit that ends unchanged is read back',
 
   fireEvent.input(field('Minimum results'), { target: { value: '5' } });
   fireEvent.input(field('Minimum results'), { target: { value: '3' } });
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 20 } }));
   expect(field('Shortlist size').value).toBe('10');
 
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
@@ -621,166 +620,30 @@ test('reset writes DEFAULT_SETTINGS', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
 
-  expect(set).toHaveBeenCalledExactlyOnceWith(savedAll(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved(DEFAULT_SETTINGS));
   expect(toggle('Filter Amazon searches').checked).toBe(true);
   expect(field('Shortlist size').value).toBe('10');
 });
 
-test('Show rating bars is on by default and can be switched off', async () => {
+test('Show rating bars is on by default, and Undo restores an opt-out after a reset', async () => {
   const set = await renderPopup();
   expect(toggle('Show rating bars').checked).toBe(true);
   fireEvent.click(toggle('Show rating bars'));
-  expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: false });
-});
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved({ ...DEFAULT_SETTINGS, ratingBars: false }));
+  await settle();
 
-const breakdownsOff = {
-  ...DEFAULT_SETTINGS,
-  ratingBars: false,
-  fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
-  oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
-};
-
-test('clearing a pending number edit leaves synced-off filters alone', async () => {
-  const set = await renderPopup({ ...DEFAULT_SETTINGS, ratingBars: false });
-  vi.useFakeTimers();
-  const input = field('Minimum results');
-  input.focus();
-  fireEvent.input(input, { target: { value: '5' } });
-  await fakeBrowser.storage.sync.set(saved(breakdownsOff));
-  set.mockClear();
-  fireEvent.input(input, { target: { value: '' } });
-  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  window.dispatchEvent(new Event('pagehide'));
-  expect(await loadSettings()).toEqual(breakdownsOff);
-  expect(set).not.toHaveBeenCalled();
-});
-
-async function holdFirstSave(initial = breakdownsOff) {
-  const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
-  const set = await renderPopup(initial);
-  const pending = deferred<void>();
-  set.mockImplementationOnce(async (update) => {
-    await persist(update);
-    await pending.promise;
-  });
-  return { set, persist, pending };
-}
-
-test.each(['switch', 'reset'])('pagehide preserves an opt-out synced during a %s save', async (action) => {
-  const { set, persist, pending } = await holdFirstSave();
-  if (action === 'reset') fireEvent.click(button('Reset to defaults')!);
-  else fireEvent.click(toggle('Show rating bars'));
-  expect((await loadSettings()).ratingBars).toBe(true);
-  await persist({ ratingBars: false });
-  window.dispatchEvent(new Event('pagehide'));
-  pending.resolve();
-  expect(set).toHaveBeenCalledOnce();
-  expect((await loadSettings()).ratingBars).toBe(false);
-});
-
-test.each([
-  ['Show rating bars', { ...breakdownsOff, ratingBars: true }],
-  ['5★ ratings at least', { ...breakdownsOff, fiveStar: DEFAULT_SETTINGS.fiveStar }],
-  ['1★ ratings at most', { ...breakdownsOff, oneStar: DEFAULT_SETTINGS.oneStar }],
-] as const)('pagehide saves a fresh opt-out for %s even when it matches the value sent before sync', async (name, initial) => {
-  const { set, persist, pending } = await holdFirstSave(initial);
-  fireEvent.click(toggle(name));
-  if (name === 'Show rating bars') await persist({ ratingBars: true });
-  else await persist(saved(initial));
-  fireEvent.click(toggle(name));
-  fireEvent.click(toggle(name));
-  window.dispatchEvent(new Event('pagehide'));
-  pending.resolve();
-  expect(await loadSettings()).toEqual(breakdownsOff);
-  expect(set).toHaveBeenCalledTimes(2);
-});
-
-test('pagehide saves a later number edit without replaying the bars setting from Reset', async () => {
-  const { set, persist, pending } = await holdFirstSave();
-  fireEvent.click(button('Reset to defaults')!);
-  await persist({ ratingBars: false });
-  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
-  window.dispatchEvent(new Event('pagehide'));
-  pending.resolve();
-  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, minResults: 5 }));
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minResults: 5, ratingBars: false });
-});
-
-test('pagehide preserves synced filter settings when the bars are edited again after Reset', async () => {
-  const { set, persist, pending } = await holdFirstSave();
-  fireEvent.click(button('Reset to defaults')!);
-  await persist(saved(breakdownsOff));
-  fireEvent.click(toggle('Show rating bars'));
-  window.dispatchEvent(new Event('pagehide'));
-  pending.resolve();
-  expect(set).toHaveBeenLastCalledWith({ ratingBars: false });
-  expect(await loadSettings()).toEqual(breakdownsOff);
-});
-
-test.each([false, true])('pagehide saves a switch reversed during a write (edit a number too: %s)', async (edit) => {
-  const { set, pending } = await holdFirstSave();
-  fireEvent.click(toggle('Show rating bars'));
-  expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: true });
-  fireEvent.click(toggle('Show rating bars'));
-  if (edit) fireEvent.input(field('Minimum results'), { target: { value: '5' } });
-  window.dispatchEvent(new Event('pagehide'));
-  pending.resolve();
-  const expected = edit ? { ...breakdownsOff, minResults: 5 } : breakdownsOff;
-  expect(set).toHaveBeenLastCalledWith(edit ? savedAll(expected) : { ratingBars: false });
-  expect(await loadSettings()).toEqual(expected);
-});
-
-test.each([false, true])('pagehide keeps the opt-out if the first save fails (edit a number too: %s)', async (edit) => {
-  const initial = {
-    ...DEFAULT_SETTINGS,
-    fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
-    oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
-  };
-  const set = await renderPopup(initial);
-  vi.useFakeTimers();
-  const pending = deferred<void>();
-  set.mockImplementationOnce(() => pending.promise);
-  fireEvent.click(toggle('Show rating bars'));
-  if (edit) fireEvent.input(field('Minimum results'), { target: { value: '5' } });
-  window.dispatchEvent(new Event('pagehide'));
-  expect(set).toHaveBeenCalledTimes(2);
-  pending.reject(new Error('storage unavailable'));
-  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS + WRITE_INTERVAL_MS);
-  expect(set).toHaveBeenCalledTimes(2);
-  expect(await loadSettings()).toEqual({ ...initial, minResults: edit ? 5 : initial.minResults, ratingBars: false });
-});
-
-test('number edit while a reset is in flight preserves a later synced bars opt-out', async () => {
-  const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
-  const set = await renderPopup({ ...DEFAULT_SETTINGS, minResults: 9 });
-  vi.useFakeTimers();
-  const pending = deferred<void>();
-  set.mockImplementationOnce(async (update) => {
-    await persist(update);
-    await pending.promise;
-  });
-  fireEvent.click(button('Reset to defaults')!);
-  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
-  pending.resolve();
-  await vi.advanceTimersByTimeAsync(100);
-  await persist({ ratingBars: false });
-  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(await loadSettings()).toMatchObject({ minResults: 5, ratingBars: false });
-});
-
-test('a pending number edit and a synced bars opt-out both stick', async () => {
-  await renderPopup({
-    ...DEFAULT_SETTINGS,
-    fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
-    oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
-  });
-  vi.useFakeTimers();
-  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
-  await fakeBrowser.storage.sync.set({ ratingBars: false });
-  await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
-
-  expect(await loadSettings()).toMatchObject({ minResults: 5, ratingBars: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+  expect(toggle('Show rating bars').checked).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(toggle('Show rating bars').checked).toBe(false);
+});
+
+test('a bars opt-out synced while the popup is open shows at once and survives a later edit', async () => {
+  await renderPopup();
+  await fakeBrowser.storage.sync.set({ ratingBars: false });
+  expect(toggle('Show rating bars').checked).toBe(false);
+  fireEvent.click(toggle('Sort by score'));
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, ratingBars: false, sortByScore: false });
 });
 
 test('the rating breakdown note says what turning a switch on does', async () => {
@@ -795,7 +658,7 @@ const button = (name: string) => screen.queryByRole('button', { name });
 const resetStatus = () => screen.getByRole('status').textContent;
 
 test('undo after a reset restores and saves the previous settings', async () => {
-  const previous = { ...DEFAULT_SETTINGS, ratingBars: false, enabled: false, shortlist: { enabled: true, size: 40 }, minStars: 4.8 };
+  const previous = { ...DEFAULT_SETTINGS, enabled: false, shortlist: { enabled: true, size: 40 }, minStars: 4.8 };
   const set = await renderPopup(previous);
   vi.useFakeTimers();
 
@@ -807,7 +670,7 @@ test('undo after a reset restores and saves the previous settings', async () => 
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
 
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(savedAll(previous));
+  expect(set).toHaveBeenLastCalledWith(saved(previous));
   expect(toggle('Filter Amazon searches').checked).toBe(false);
   expect(field('Shortlist size').value).toBe('40');
   expect(resetStatus()).toBe('');
@@ -826,7 +689,7 @@ test('the undo offer ends after its timeout and the reset stays', async () => {
   expect(button('Undo')).toBeNull();
   expect(resetStatus()).toBe('');
   expect(button('Reset to defaults')).toBeTruthy();
-  expect(set).toHaveBeenCalledExactlyOnceWith(savedAll(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenCalledExactlyOnceWith(saved(DEFAULT_SETTINGS));
 });
 
 test('another edit ends the undo offer', async () => {
@@ -861,14 +724,14 @@ test('closing the popup while undo is offered keeps the reset', async () => {
   await vi.advanceTimersByTimeAsync(UNDO_MS);
 
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(savedAll(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenLastCalledWith(saved(DEFAULT_SETTINGS));
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
 test('an outside watchSettings change updates the controls', async () => {
   await renderPopup();
 
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, sortByScore: false, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, sortByScore: false, minResults: 7 }));
 
   expect(toggle('Sort by score').checked).toBe(false);
   expect(field('Minimum results').value).toBe('7');
@@ -879,14 +742,14 @@ test('an outside change does not overwrite a pending typed value', async () => {
   vi.useFakeTimers();
 
   fireEvent.input(field('Minimum results'), { target: { value: '5' } });
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
 
   expect(field('Minimum results').value).toBe('5');
 });
 
 test('the controls wait for the stored settings', async () => {
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
-  const stored = await fakeBrowser.storage.sync.get(null);
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
+  const stored = await fakeBrowser.storage.sync.get('settings');
   const load = deferred<typeof stored>();
   vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => load.promise);
 
@@ -909,7 +772,7 @@ test('a failed load still renders the defaults', async () => {
 });
 
 test('a failed load retries the read with backoff, and edits made before it succeeds are dropped', async () => {
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
   const get = vi
     .spyOn(fakeBrowser.storage.sync, 'get')
     .mockRejectedValueOnce(new Error('storage unavailable'))
@@ -934,7 +797,7 @@ test('a failed load retries the read with backoff, and edits made before it succ
 });
 
 test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
-  await fakeBrowser.storage.sync.set(savedAll({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } }));
   vi.spyOn(fakeBrowser.storage.sync, 'get')
     .mockRejectedValueOnce(new Error('storage unavailable'))
     .mockRejectedValueOnce(new Error('storage unavailable'));

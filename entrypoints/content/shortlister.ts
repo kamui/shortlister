@@ -62,14 +62,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const written = new Map<HTMLElement, Written>();
-  const ids = new WeakMap<Element, number>();
   const cardData = new WeakMap<Element, CachedCard>();
   const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
   const reasonTexts = new Map<string, string>();
-  let nextId = 1;
   let settings: Settings | undefined;
   let started = false;
   let invalidated = false;
@@ -81,6 +79,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let settleAt = 0;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
   let mutationAt = 0;
+  let pendingSlot: Element | null = null;
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
   let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
   let loader: ReturnType<typeof createBreakdownLoader> | undefined;
@@ -105,12 +104,20 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     failsafe = setTimeout(finishLoading, FAILSAFE_MS);
   });
 
-  const mutations = new MutationObserver(() => {
-    mutationAt = Date.now();
+  const mutations = new MutationObserver((records) => {
+    // Ignore unrelated page updates while waiting to process the current batch.
+    const slot = document.querySelector(SLOT);
+    const touchesResults = ({ target, addedNodes, removedNodes }: MutationRecord) => {
+      if (target !== slot) return slot?.contains(target);
+      return [...addedNodes, ...removedNodes].some((node) => node instanceof HTMLElement && node.dataset.asin);
+    };
+    if (!mutationAt || slot !== pendingSlot || records.some(touchesResults)) mutationAt = Date.now();
+    pendingSlot = slot;
     mutationTimer ??= setTimeout(() => {
       mutationTimer = undefined;
       if (needsRun()) run();
       mutationAt = 0;
+      pendingSlot = null;
     }, MUTATION_DEBOUNCE_MS);
   });
 
@@ -241,12 +248,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       settleAt = deadline;
     }
     lastResults = results;
-    const products: Product[] = cards.map((card, i) => {
-      const data = results[i]!;
-      let id = ids.get(card);
-      if (!id) ids.set(card, (id = nextId++));
-      return { id, ...data, breakdown: breakdowns.get(data.asin) };
-    });
+    // sift returns IDs for this run only. Async lookups use the element and ASIN.
+    const products: Product[] = results.map((data, id) => ({ id, ...data, breakdown: breakdowns.get(data.asin) }));
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
@@ -261,14 +264,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
 
     const marks = new Map<Element, Mark>();
-    const indexOf = new Map(products.map((product, index) => [product.id, index]));
     result.shown.forEach(({ id, placement, unchecked }, position) => {
-      const index = indexOf.get(id)!;
       let label: Mark['label'] = null;
       if (placement === 'fallback') label = { kind: 'badge', text: t('card_best_available') };
       else if (placement === 'unrated') label = { kind: 'badge', text: t('card_hidden_unrated') };
       else if (unchecked) label = { kind: 'unchecked', text: t('card_not_checked') };
-      marks.set(cards[index]!, {
+      marks.set(cards[id]!, {
         id: String(id),
         state: placement,
         order: reorder ? String(ORDER_SHOWN + position) : '',
@@ -277,11 +278,10 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       });
     });
     for (const { id, reasons } of result.hidden) {
-      const index = indexOf.get(id)!;
-      marks.set(cards[index]!, {
+      marks.set(cards[id]!, {
         id: String(id),
         state: 'hidden',
-        order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
+        order: reorder && revealed ? String(ORDER_REVEALED + id) : '',
         label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
         bars: revealed ? (result.ratingBars.get(id) ?? null) : null,
       });
@@ -299,7 +299,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     for (const child of children) write(child as HTMLElement, marks.get(child) ?? UNMARKED);
     finishLoading();
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
-    trackBreakdowns(cards, products, result.awaitingBreakdown);
+    trackBreakdowns(cards, result.awaitingBreakdown);
 
     // The page's own timeline holds these, where its real-user monitoring could collect them.
     if (__SHORTLISTER_E2E__) {
@@ -497,9 +497,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     run();
   }
 
-  function trackBreakdowns(cards: HTMLElement[], products: Product[], awaiting: number[]) {
-    const awaitingIds = new Set(awaiting);
-    const targets = new Set<Element>(cards.filter((card, index) => awaitingIds.has(products[index]!.id)));
+  function trackBreakdowns(cards: HTMLElement[], awaiting: number[]) {
+    const targets = new Set<Element>(awaiting.map((id) => cards[id]!));
     for (const card of targets) if (requested.has(cardData.get(card)!.data.asin)) targets.delete(card);
     if (targets.size === 0) return stopBreakdowns();
     intersections ??= new IntersectionObserver(onIntersect, { rootMargin: '100% 0px' });

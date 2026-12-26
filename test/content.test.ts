@@ -622,7 +622,10 @@ describe('pause and locked thresholds across pages', () => {
       await load('/s?k=charger', PAGE_TWO);
       history.replaceState(null, '', '/s?k=cable');
       slot().innerHTML = cardContent(PAGE_ONE);
-      await vi.advanceTimersByTimeAsync(550);
+      await vi.advanceTimersByTimeAsync(100);
+      document.body.append(document.createElement('aside'));
+      slot().insertAdjacentHTML('beforeend', PLAIN_WIDGET);
+      await vi.advanceTimersByTimeAsync(450);
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
       if (how === 'reload') await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
       else await change('/s?k=cable&page=2', HIGH_RATED_PAGE);
@@ -666,6 +669,19 @@ describe('pause and locked thresholds across pages', () => {
       await vi.advanceTimersByTimeAsync(500);
       await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
       expect(lockArg()).toEqual({ stars: 4.5, ratings: 600 });
+    });
+
+    test('a second batch during the mutation delay restarts the wait', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(searchPage(rated('A', 4.8, 5000)));
+      await vi.advanceTimersByTimeAsync(100);
+      slot().insertAdjacentHTML('beforeend', rated('B', 4.7, 3000));
+      await vi.advanceTimersByTimeAsync(450);
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(550);
+      await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
     });
 
     test('the last batch can land while its mutation is still waiting to run', async () => {

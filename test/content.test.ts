@@ -84,7 +84,7 @@ let invalidate: (() => void) | undefined;
 const slot = () => document.querySelector<HTMLElement>('.s-main-slot')!;
 const cardEl = (asin: string) => document.querySelector<HTMLElement>(`[data-asin="${asin}"]`)!;
 const state = (asin: string) => cardEl(asin).getAttribute('data-shortlister-state');
-const order = (element: Element) => (element as HTMLElement).style.order;
+const order = (element: Element) => (element as HTMLElement).style.getPropertyValue('--shortlister-order');
 const ordered = () => slot().querySelectorAll(':scope > [style*="order"]');
 const barRoot = () => document.querySelector('[shortlister-status-bar]')?.shadowRoot ?? null;
 const barText = () => barRoot()?.querySelector('[role="status"]')?.textContent ?? null;
@@ -301,6 +301,43 @@ describe('first apply', () => {
         expect(ordered()).toHaveLength(0);
       },
     );
+
+    test('replaying Featured HTML on a price sort clears copied order from cards and the header', async () => {
+      await load('/s?k=cable', MIXED);
+      barButton('Show hidden').click();
+      const html = slot().innerHTML;
+      history.replaceState(null, '', '/s?k=cable&s=price-asc-rank');
+      slot().innerHTML = html;
+      await flush();
+      expect(byOrder()).toEqual(['U', 'B', 'A', 'C', 'E']);
+      expect(ordered()).toHaveLength(0);
+      expect(reasons()).toHaveProperty('D');
+    });
+
+    test.each(['same cards', 'cloned cards'])('a price sort preserves Amazon’s inline styles (%s)', async (how) => {
+      const page = MIXED.replace('data-asin="A"', 'data-asin="A" style="order: 7; color: red;"');
+      await load('/s?k=cable', page);
+      history.replaceState(null, '', '/s?k=cable&s=price-desc-rank');
+      if (how === 'cloned cards') slot().replaceWith(slot().cloneNode(true));
+      else document.body.append(document.createElement('aside'));
+      await flush();
+      expect(cardEl('A').style.order).toBe('7');
+      expect(cardEl('A').style.color).toBe('red');
+      expect(cardEl('B').style.order).toBe('');
+    });
+
+    test.each(['before', 'after'])('restores HTML copied %s pausing', async (when) => {
+      open('/s?k=cable', MIXED);
+      const original = slot().outerHTML;
+      start();
+      await flush();
+      const html = slot().innerHTML;
+      if (when === 'before') slot().innerHTML = html;
+      barButton('Pause').click();
+      if (when === 'after') slot().innerHTML = html;
+      await flush();
+      expect(slot().outerHTML).toBe(original);
+    });
 
     test('switching sorts on the same page drops the score order and brings it back, without touching settings', async () => {
       await load('/s?k=cable', MIXED);

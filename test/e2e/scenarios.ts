@@ -332,7 +332,7 @@ export const SCENARIOS: Scenario[] = [
       );
       await waitFor(page, 'the cards to be reordered', () => {
         const first = [...document.querySelectorAll<HTMLElement>('[data-shortlister-state="pass"]')].sort(
-          (a, b) => Number(a.style.order) - Number(b.style.order),
+          (a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order),
         )[0];
         return first !== undefined && first.dataset.asin !== 'RICH-P01';
       });
@@ -761,6 +761,18 @@ export const SCENARIOS: Scenario[] = [
         await openSearch(page, urlOf(fixture, name, '&s=relevanceblender'));
         const featured = visualOrder(await readCards(page));
         assert.notDeepEqual(featured, shown(fixture), `${name}: Featured results are reordered`);
+
+        await page.evaluate(() => {
+          const slot = document.querySelector('.s-main-slot')!;
+          const url = new URL(location.href);
+          url.searchParams.set('s', 'price-asc-rank');
+          history.replaceState(null, '', url);
+          slot.innerHTML = slot.innerHTML;
+        });
+        await waitFor(page, 'copied Featured order to clear', () =>
+          [...document.querySelectorAll('.s-main-slot > *')].every((child) => getComputedStyle(child).order === '0'),
+        );
+        assert.deepEqual(visualOrder(await readCards(page)), shown(fixture), `${name}: copied cards keep the price order`);
 
         for (const sort of ['price-asc-rank', 'a-sort-amazon-adds-later']) {
           await openSearch(page, urlOf(fixture, name, `&s=${sort}`));

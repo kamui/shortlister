@@ -326,6 +326,32 @@ describe('first apply', () => {
       expect(cardEl('B').style.order).toBe('');
     });
 
+    test.each(['same cards', 'cloned cards'])('restores an important inline order after Featured (%s)', async (how) => {
+      await load('/s?k=cable', MIXED.replace('data-asin="C"', 'data-asin="C" style="order: 7 !important; color: red;"'));
+      expect(cardEl('C').style.getPropertyPriority('order')).toBe('');
+      expect(order(cardEl('C'))).toBe('-1000000');
+      barButton('Show hidden').click();
+      history.replaceState(null, '', '/s?k=cable&s=price-asc-rank');
+      if (how === 'cloned cards') slot().replaceWith(slot().cloneNode(true));
+      else document.body.append(document.createElement('aside'));
+      await flush();
+      const card = cardEl('C');
+      expect(card.style.order).toBe('7');
+      expect(card.style.getPropertyPriority('order')).toBe('important');
+      expect(card.style.color).toBe('red');
+      expect(order(card)).toBe('');
+      expect(card.hasAttribute('data-shortlister-order')).toBe(false);
+    });
+
+    test.each(['3', ''])('pausing keeps a newer inline order from the page (%j)', async (order) => {
+      await load('/s?k=cable', MIXED.replace('data-asin="C"', 'data-asin="C" style="order: 7 !important;"'));
+      cardEl('C').style.order = order;
+      barButton('Pause').click();
+      expect(cardEl('C').style.order).toBe(order);
+      expect(cardEl('C').style.getPropertyPriority('order')).toBe('');
+      expect(cardEl('C').hasAttribute('data-shortlister-order')).toBe(false);
+    });
+
     test.each(['before', 'after'])('restores HTML copied %s pausing', async (when) => {
       open('/s?k=cable', MIXED);
       const original = slot().outerHTML;

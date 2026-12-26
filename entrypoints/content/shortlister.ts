@@ -25,6 +25,7 @@ const STATE = 'data-shortlister-state';
 const ID = 'data-shortlister-id';
 const LABEL = 'data-shortlister-label';
 const ORDER = '--shortlister-order';
+const SAVED_ORDER = 'data-shortlister-order';
 const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
@@ -397,11 +398,20 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   function write(element: HTMLElement, mark: Mark) {
     const prev = written.get(element);
-    // A copied row carries our marks but has no entry in written. Leave the page's own order intact.
-    if (element.getAttribute(ID) !== mark.id) setAttribute(element, ID, mark.id);
-    if (element.getAttribute(STATE) !== mark.state) setAttribute(element, STATE, mark.state);
-    if (element.style.getPropertyValue(ORDER) !== mark.order) {
-      element.style.setProperty(ORDER, mark.order);
+    // A copied row carries our marks but has no entry in written.
+    setAttribute(element, ID, mark.id);
+    setAttribute(element, STATE, mark.state);
+    const { style } = element;
+    // Drop inline !important while ranking. A copy can restore it unless the page has changed the order.
+    if (mark.order && style.getPropertyPriority('order')) {
+      element.setAttribute(SAVED_ORDER, style.order);
+      style.setProperty('order', style.order);
+    } else if (!mark.order && element.hasAttribute(SAVED_ORDER)) {
+      if (style.order === element.getAttribute(SAVED_ORDER)) style.setProperty('order', style.order, 'important');
+      element.removeAttribute(SAVED_ORDER);
+    }
+    if (style.getPropertyValue(ORDER) !== mark.order) {
+      style.setProperty(ORDER, mark.order);
       if (element.getAttribute('style') === '') element.removeAttribute('style');
     }
 
@@ -414,9 +424,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         labelElement = document.createElement('span');
         labelElement.dir = 'auto';
       }
-      if (labelElement.getAttribute(LABEL) !== mark.label.kind) {
-        labelElement.setAttribute(LABEL, mark.label.kind);
-      }
+      setAttribute(labelElement, LABEL, mark.label.kind);
       if (labelElement.textContent !== mark.label.text) labelElement.textContent = mark.label.text;
       if (!labelElement.isConnected) (element.querySelector(':scope > .sg-col-inner') ?? element).prepend(labelElement);
     }
@@ -544,6 +552,7 @@ function searchKeys(key: string): string[] {
 }
 
 function setAttribute(element: Element, name: string, value: string | null) {
+  if (element.getAttribute(name) === value) return;
   if (value === null) element.removeAttribute(name);
   else element.setAttribute(name, value);
 }

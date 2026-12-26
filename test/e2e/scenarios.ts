@@ -774,6 +774,30 @@ export const SCENARIOS: Scenario[] = [
         );
         assert.deepEqual(visualOrder(await readCards(page)), shown(fixture), `${name}: copied cards keep the price order`);
 
+        // An inline !important order would beat the Featured stylesheet and push the top result to the end.
+        await page.evaluate((asin) => {
+          const card = document.querySelector<HTMLElement>(`[data-asin="${asin}"]`)!;
+          card.style.setProperty('order', '7', 'important');
+          const url = new URL(location.href);
+          url.searchParams.delete('s');
+          history.replaceState(null, '', url);
+          const slot = document.querySelector('.s-main-slot')!;
+          slot.replaceWith(slot.cloneNode(true));
+        }, featured[0]!);
+        await waitFor(page, 'Featured order to return', () =>
+          document.querySelector('.s-main-slot > [style*="--shortlister-order:"]') !== null,
+        );
+        assert.deepEqual(visualOrder(await readCards(page)), featured, `${name}: Featured beats inline !important`);
+        await clickBarButton(page, 'pause');
+        await waitFor(page, 'Pause to clear the cards', () => document.querySelector('[data-shortlister-state]') === null);
+        const restored = await page.evaluate((asin) => {
+          const { style } = document.querySelector<HTMLElement>(`[data-asin="${asin}"]`)!;
+          return [style.order, style.getPropertyPriority('order')];
+        }, featured[0]!);
+        assert.deepEqual(restored, ['7', 'important'], `${name}: Pause restores inline priority`);
+        await clickBarButton(page, 'pause');
+        await waitFor(page, 'Featured to resume', () => document.querySelector('[data-shortlister-state]') !== null);
+
         for (const sort of ['price-asc-rank', 'a-sort-amazon-adds-later']) {
           await openSearch(page, urlOf(fixture, name, `&s=${sort}`));
           assert.deepEqual(visualOrder(await readCards(page)), shown(fixture), `${name}: ${sort} keeps the page order`);

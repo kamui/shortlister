@@ -18,8 +18,14 @@ export type Progress = {
 
 const RETRY = 'retry-settings';
 const RETIRE = 'retire-settings';
-// Bound the time we remember an interrupted write once the edits themselves are settled.
+// Bound the time a restarted worker remembers an interrupted write.
 const LATE_WRITE_MS = 5 * 60_000;
+
+// A record this version can't read would otherwise fail every recovery, and no edit could save.
+const isProgress = (value: unknown): value is Progress => {
+  const record = value as Partial<Progress> | undefined;
+  return Array.isArray(record?.batches) && typeof record.pending === 'object' && record.pending !== null;
+};
 
 function scheduleAlarm(name: string, when: number) {
   void Promise.resolve(browser.alarms.create(name, { when })).catch(() => {});
@@ -94,12 +100,13 @@ export function listenForSettingsEdits() {
       if (stamp?.legacy === undefined) continue;
       const arrived = changes && stampKey(key) in changes;
       const waiting = pending[key] || flight?.sent[key];
-      // The key was written after this legacy value, whichever of the two reached this browser first.
+      // The key was written after this legacy value.
       if (stamp.legacy === legacy[key] && (arrived || !waiting)) continue;
       if (before && before[key] !== legacy[key]) revisions[key] = { time: eventTime() };
       // Another browser's key may have seen a legacy value which is still on its way here.
       else if (waiting || (changes && !(arrived && own?.has(stamp.id)))) continue;
       pending[key] = { owner, sequence: ++adopted, baseId: stamp.id, from: stored[key], to: legacy[key] };
+      if (retry) holdOff(key);
     }
   };
 
@@ -358,7 +365,8 @@ export function listenForSettingsEdits() {
           else raw[key] = value;
         }
       }
-      const progress = local[PROGRESS] as Progress | undefined;
+      const saved: unknown = local[PROGRESS];
+      const progress = isProgress(saved) ? saved : undefined;
       if (progress) {
         for (const id of progress.batches) batches.add(id);
         Object.assign(pending, progress.pending);
@@ -400,7 +408,7 @@ export function listenForSettingsEdits() {
       ready = true;
       if (!batches.size && !hasEdits(pending)) {
         void browser.alarms.clear(RETRY);
-        if (progress && !interrupted) void browser.storage.local.remove(PROGRESS).catch(() => {});
+        if (saved && !interrupted) void browser.storage.local.remove(PROGRESS).catch(() => {});
       }
       void drain();
     } catch {

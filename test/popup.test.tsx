@@ -2444,3 +2444,39 @@ test('a newer sync leaves nothing behind when it cancels a 0.2.1 change waiting 
   expect(await loadSettings()).toEqual(filtersOff);
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });
+
+test('a 0.2.1 opt-out shows at once while another setting waits to retry', async () => {
+  const on = { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar };
+  await fakeBrowser.storage.sync.set({ fiveStar: true, 'settingsWrite:fiveStar': { id: 'a', owner: 'other', sequence: 1, legacy: true } });
+  const save = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup(on);
+  vi.useFakeTimers();
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  const { ratingBars, ...settings } = filtersOff;
+  await save({ settings });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledOnce();
+  expect(toggle('5★ ratings at least').checked).toBe(false);
+  expect(seen.at(-1)).toEqual(filtersOff);
+  expect(await loadSettings()).toEqual(filtersOff);
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+  stop();
+});
+
+test.each([{ pending: {} }, { batches: [] }, 'damaged'])('an unreadable retry record %j cannot stop saves', async (record) => {
+  await fakeBrowser.storage.local.set({ 'settings-progress': record });
+  vi.useFakeTimers();
+  await restartWriter();
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+  await fakeBrowser.storage.local.set({
+    'settings-edit:pending': { owner: 'a', time: Date.now(), sequence: 1, changes: { ratingBars: { from: true, to: false } } },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await loadSettings()).ratingBars).toBe(false);
+});

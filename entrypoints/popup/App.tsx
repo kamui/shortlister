@@ -28,7 +28,7 @@ function createSettings() {
   let failures = 0;
   let lastWrite = Number.NEGATIVE_INFINITY;
   let stored: Settings | undefined;
-  let sent = '';
+  let sent: Settings | undefined;
 
   const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
@@ -50,20 +50,21 @@ function createSettings() {
     clearTimeout(typing);
     typing = undefined;
     const next = normalize();
-    const json = JSON.stringify(next);
+    // Pagehide can flush another edit before the previous write settles.
+    const previous = writing ? sent : stored;
     dirty = false;
-    if (json === JSON.stringify(stored) && !replaceAll) {
+    if (JSON.stringify(next) === JSON.stringify(previous) && !replaceAll) {
       if (!writing) catchUp();
       return;
     }
     writing++;
-    sent = json;
+    sent = next;
     lastWrite = Date.now();
     // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
     const all = replaceAll;
     replaceAll = false;
     const request = stored
-      ? saveSettings(next, all ? undefined : stored).then(() => (stored = next))
+      ? saveSettings(next, all ? undefined : previous).then(() => (stored = next))
       : loadSettings().then(accept);
     request
       .then(
@@ -146,7 +147,7 @@ function createSettings() {
   const initial = loadSettings();
   const unwatch = watchSettings((next) => {
     if (!dirty && !writing) accept(next);
-    else if (JSON.stringify(next) !== sent) missedOutside = true;
+    else if (JSON.stringify(next) !== JSON.stringify(sent)) missedOutside = true;
   }, initial);
   const flush = () => dirty && write(true);
   window.addEventListener('pagehide', flush);

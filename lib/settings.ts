@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import { normalizeSettings, type Settings } from './settings-model';
+import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings-model';
 
 // Older versions replace the whole settings object on every save. Keep the opt-out where they can't erase it.
 const KEY = 'settings';
@@ -7,7 +7,7 @@ const BARS = 'ratingBars';
 
 function fromStorage(raw: unknown, ratingBars: unknown): Settings {
   const settings = normalizeSettings(raw);
-  if (typeof ratingBars === 'boolean') settings.ratingBars = ratingBars;
+  settings.ratingBars = typeof ratingBars === 'boolean' ? ratingBars : DEFAULT_SETTINGS.ratingBars;
   return settings;
 }
 
@@ -36,7 +36,7 @@ export function watchSettings(cb: (settings: Settings) => void, initial?: Promis
   let stopped = false;
 
   const apply = (changes: Changes) => {
-    const raw = KEY in changes ? changes[KEY]?.newValue : { ...snapshot, ratingBars: undefined };
+    const raw = KEY in changes ? changes[KEY]?.newValue : snapshot;
     const bars = BARS in changes ? changes[BARS]?.newValue : snapshot?.ratingBars;
     snapshot = fromStorage(raw, bars);
     cb(snapshot);

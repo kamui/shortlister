@@ -13,6 +13,16 @@ test('loadSettings returns the defaults when nothing is stored', async () => {
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
+test('reads and sync changes take the bars preference only from its own key', async () => {
+  const cb = vi.fn();
+  const unwatch = watchSettings(cb, loadSettings());
+  await fakeBrowser.storage.sync.set({ settings: { ratingBars: false, minResults: 5 } });
+  const expected = { ...DEFAULT_SETTINGS, minResults: 5 };
+  expect(await loadSettings()).toEqual(expected);
+  expect(cb).toHaveBeenLastCalledWith(expected);
+  unwatch();
+});
+
 test('an older browser can change a setting without turning the bars back on', async () => {
   const optedOut = {
     ...DEFAULT_SETTINGS,

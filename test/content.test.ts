@@ -347,7 +347,7 @@ describe('restore', () => {
 });
 
 describe('re-runs', () => {
-  test('runs once per page load, once more per unindexed card, never for attribute changes', async () => {
+  test('runs once per page load, once more per unindexed card, and skips unrelated attributes', async () => {
     await load('/s?k=cable', PAGE_ONE);
     await vi.advanceTimersByTimeAsync(5000);
     expect(sift).toHaveBeenCalledTimes(1);
@@ -827,12 +827,17 @@ describe('breakdowns', () => {
       expect(get).not.toHaveBeenCalled();
     });
 
-    test('recheck cutoffs when only the ratings row changes or the count disappears', async () => {
+    async function loadBars() {
       const fetch = respondWith(81, 9, 4, 1, 5);
       await saveSettings({ ratingBars: true, minResults: 0 });
       await load('/s?k=cable', searchPage(rated('A', 4.7, 100), rated('B', 4.7, 100)));
       intersect!([cardEl('A')]);
       await flush();
+      return fetch;
+    }
+
+    test('recheck cutoffs when only the ratings row changes or the count disappears', async () => {
+      const fetch = await loadBars();
       const row = () => cardEl('A').querySelector('.a-size-small')!;
       const original = row().outerHTML;
       expect(bars('A')).not.toBeNull();
@@ -854,12 +859,63 @@ describe('breakdowns', () => {
       expect(bars('A')).toBeNull();
     });
 
-    test('a copied ratings row has one chart while on and none while off', async () => {
-      respondWith(81, 9, 4, 1, 5);
-      await saveSettings({ ratingBars: true });
-      await load('/s?k=cable', PAGE_ONE);
-      intersect!([cardEl('A')]);
+    test('recheck the same count link when its label or visible number changes', async () => {
+      const fetch = await loadBars();
+      const link = bars('A')!.previousElementSibling!;
+      link.setAttribute('aria-label', '10 ratings');
       await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+
+      link.removeAttribute('aria-label');
+      link.textContent = '120';
+      await flush();
+      expect(state('A')).toBe('pass');
+      expect(bars('A')).not.toBeNull();
+
+      link.firstChild!.nodeValue = '10';
+      await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    test('the bars follow a moved count and stay next to it when another sibling appears', async () => {
+      const fetch = await loadBars();
+      const chart = bars('A')!;
+      const link = chart.previousElementSibling!;
+      link.parentElement!.append(link);
+      await flush();
+      expect(link.nextElementSibling).toBe(chart);
+      link.after(document.createElement('span'));
+      await flush();
+      expect(link.nextElementSibling).toBe(chart);
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    test('remove copied bars with the original row still present and after switching off', async () => {
+      await loadBars();
+      const chart = bars('A')!;
+      const row = chart.parentElement!;
+      const copy = row.outerHTML;
+      row.insertAdjacentHTML('afterend', copy);
+      await flush();
+      expect([...cardEl('A').querySelectorAll('[data-shortlister-rating-bars]')]).toEqual([chart]);
+      await saveSettings({ ratingBars: false });
+      row.outerHTML = copy;
+      await flush();
+      expect(bars('A')).toBeNull();
+    });
+
+    test('switching off before the mutation timer removes the bars from a cloned card', async () => {
+      await loadBars();
+      cardEl('A').replaceWith(cardEl('A').cloneNode(true));
+      await saveSettings({ ratingBars: false });
+      expect(bars('A')).toBeNull();
+    });
+
+    test('a copied ratings row has one chart while on and none while off', async () => {
+      await loadBars();
       const row = bars('A')!.parentElement!;
       row.innerHTML = row.innerHTML;
       await flush();

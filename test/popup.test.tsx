@@ -633,6 +633,30 @@ test('Show rating bars is on by default and can be switched off', async () => {
   expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: false });
 });
 
+test.each([false, true])('pagehide saves a switch reversed during a write (edit a number too: %s)', async (edit) => {
+  const initial = {
+    ...DEFAULT_SETTINGS,
+    ratingBars: false,
+    fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
+    oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+  };
+  const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup(initial);
+  const pending = deferred<void>();
+  set.mockImplementationOnce(async (update) => {
+    await persist(update);
+    await pending.promise;
+  });
+  fireEvent.click(toggle('Show rating bars'));
+  expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  if (edit) fireEvent.input(field('Minimum results'), { target: { value: '5' } });
+  window.dispatchEvent(new Event('pagehide'));
+  pending.resolve();
+  expect(set).toHaveBeenLastCalledWith(edit ? savedAll({ ...initial, minResults: 5 }) : { ratingBars: false });
+  expect(await loadSettings()).toEqual(edit ? { ...initial, minResults: 5 } : initial);
+});
+
 test('a pending number edit and a synced bars opt-out both stick', async () => {
   await renderPopup({
     ...DEFAULT_SETTINGS,

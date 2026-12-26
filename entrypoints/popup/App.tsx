@@ -3,13 +3,12 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
+import { fromStorage, PROGRESS, readSettings, watchVisible, type Changes } from '../../lib/settings';
+import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, submission, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
+import type { Progress } from '../../lib/settings-writer';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
-/** `storage.sync` rejects more than 120 writes a minute, so commits closer together than this share one write. */
-export const WRITE_INTERVAL_MS = 1000;
-export const MAX_RETRY_MS = 60_000;
 export const UNDO_MS = 8000;
 const STARS_LADDER = [1, 2, 3, 3.5, 4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 5];
 const RATINGS_LADDER = [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
@@ -21,75 +20,154 @@ function createSettings() {
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let typing: ReturnType<typeof setTimeout> | undefined;
   let trailing: ReturnType<typeof setTimeout> | undefined;
-  let dirty = false;
-  let writing = 0;
-  let missedOutside = false;
-  let synced = false;
+  const owner = crypto.randomUUID();
+  // Clearing a field restores its last commit. The draft can also be ahead of both storage and the writer.
+  let committed = DEFAULT_SETTINGS;
+  let stored: Settings | undefined;
+  let submitted: Settings | undefined;
   let failures = 0;
-  let lastWrite = Number.NEGATIVE_INFINITY;
-  let stored = '';
-  let sent = '';
-
-  const normalize = () => {
-    const next = normalizeSettings(unwrap(settings));
-    setSettings(reconcile(next));
-    return next;
-  };
-
-  const accept = (next: Settings) => {
-    if (!synced) endUndo();
-    synced = true;
-    stored = JSON.stringify(next);
-    setSettings(reconcile(next));
-  };
-
-  const write = (flush = false) => {
-    clearTimeout(trailing);
-    trailing = undefined;
-    if (typing !== undefined && !flush) return;
-    clearTimeout(typing);
-    typing = undefined;
-    const next = normalize();
-    const json = JSON.stringify(next);
-    dirty = false;
-    if (synced && json === stored) {
-      if (!writing) catchUp();
-      return;
+  let sending: ReturnType<typeof queueEdits> | undefined;
+  const latest: Partial<Record<Field, number>> = {};
+  const observed: Partial<Record<Field, string | null>> = {};
+  // Another popup's submission can still be in backoff when this one edits the field.
+  let progress: Progress | undefined;
+  const earlier: Partial<Record<Field, string[]>> = {};
+  const submittedAfter: Partial<Record<Field, string[]>> = {};
+  const noteDraft = () => {
+    if (!submitted || !progress) return;
+    const draft = edits(submitted, unwrap(settings));
+    for (const key of fields) {
+      if (!draft[key]) continue;
+      // Sync can replace or clear the queue while the old write is still in flight.
+      const prior = new Set<string>();
+      for (const edit of [progress.pending[key], progress.sending?.sent[key]]) {
+        if (edit && edit.owner !== owner) prior.add(submission(edit));
+      }
+      if (prior.size) earlier[key] = [...prior];
     }
-    writing++;
-    sent = json;
-    lastWrite = Date.now();
-    // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
-    const request = synced ? saveSettings(next).then(() => (stored = json)) : loadSettings().then(accept);
-    request
-      .then(
-        () => (failures = 0),
-        () => {
-          failures++;
-          dirty = true;
-        },
-      )
-      .finally(settle);
+  };
+  let accepted = false;
+  let rollback: Settings | undefined;
+  let closed = false;
+  let lastWrite = Number.NEGATIVE_INFINITY;
+
+  const accept = (next: Settings, changes?: Changes, snapshot?: Record<string, unknown>) => {
+    if (!stored || !submitted) {
+      progress ??= snapshot?.[PROGRESS] as Progress | undefined;
+      for (const key of fields) {
+        observed[key] = (snapshot?.[stampKey(key)] as Stamp | undefined)?.id ?? null;
+      }
+      clearTimeout(trailing);
+      trailing = undefined;
+      endUndo();
+      committed = submitted = next;
+      setSettings(reconcile(structuredClone(next)));
+    } else {
+      // A fresh remote write supersedes a draft even when it confirms the same stored value.
+      // Our own acknowledgement can arrive after another local edit.
+      const synced = edits(stored, next);
+      const draft = edits(submitted, unwrap(settings));
+      const local = edits(submitted, next);
+      for (const key of fields) {
+        const change = changes?.[stampKey(key)];
+        const source = change?.newValue as Stamp | undefined;
+        if (!change || observed[key] === source?.id) continue;
+        observed[key] = source?.id ?? null;
+        if (source && source.owner !== owner && earlier[key]?.includes(submission(source))) {
+          // A draft with no queued predecessor must save against the value that just landed.
+          if (!submittedAfter[key]?.includes(submission(source))) {
+            submitted = apply(submitted, { [key]: local[key] });
+            if (rollback) rollback = apply(rollback, { [key]: local[key] });
+          }
+          delete synced[key];
+          continue;
+        }
+        if (source && source.owner !== owner && source.id !== (change.oldValue as Stamp | undefined)?.id) {
+          synced[key] = { from: flatten(stored)[key], to: flatten(next)[key] };
+        }
+        if (source?.owner === owner && (source.sequence !== latest[key] || draft[key] || !local[key])) {
+          delete synced[key];
+        }
+      }
+      // The worker shows an opt-out to readers before it saves. That's this menu's own choice coming back, so it
+      // can't replace a newer click.
+      if (changes && PROGRESS in changes) {
+        for (const key of fields) if (!local[key]) delete synced[key];
+      }
+      if (rollback) rollback = apply(rollback, synced);
+      submitted = apply(submitted, synced);
+      committed = apply(committed, synced);
+      setSettings(reconcile(apply(unwrap(settings), synced)));
+      const undo = beforeReset();
+      if (undo) setBeforeReset(apply(undo, synced));
+    }
+    stored = next;
   };
 
-  const settle = () => {
-    if (--writing > 0) return;
-    if (dirty) schedule();
-    else catchUp();
-  };
-
-  const catchUp = () => {
-    if (!missedOutside) return;
-    missedOutside = false;
-    loadSettings().then(
-      (next) => dirty || writing || accept(next),
-      () => {},
+  const retryLoad = () => {
+    void readSettings().then(
+      (raw) => {
+        if (!stored && !closed) accept(fromStorage(raw), undefined, raw);
+      },
+      () => {
+        if (!stored && !closed) trailing = setTimeout(retryLoad, retryDelay(++failures));
+      },
     );
   };
 
+  const write = () => {
+    clearTimeout(trailing);
+    trailing = undefined;
+    if (!submitted || typing !== undefined) return;
+    const next = normalizeSettings(unwrap(settings));
+    const changes = edits(submitted, next);
+    for (const key of fields) {
+      const queued = progress?.pending[key];
+      const prior = earlier[key];
+      const unsubmitted = prior?.filter((id) => !submittedAfter[key]?.includes(id));
+      // Both clicks can fit into one trailing save. The switch then matches this menu's
+      // starting value but still has to undo the other menu's outstanding write.
+      if (!changes[key] && queued && unsubmitted?.includes(submission(queued))) {
+        const to = flatten(next)[key];
+        if (queued.to !== to) changes[key] = { from: queued.to, to };
+      }
+      if (changes[key]) {
+        changes[key].baseId = observed[key] ?? null;
+        if (unsubmitted?.length) changes[key].follows = unsubmitted;
+      }
+    }
+    if (!hasEdits(changes)) return;
+    rollback = submitted;
+    submitted = next;
+    lastWrite = Date.now();
+    const enqueue = queueEdits(owner, changes);
+    for (const key of fields) {
+      if (!changes[key]) continue;
+      latest[key] = enqueue.sequence;
+      submittedAfter[key] = earlier[key];
+    }
+    sending = enqueue;
+    accepted = false;
+    const first = enqueue.send();
+    const handoff = closed ? Promise.any([first, enqueue.send()]) : first;
+    void handoff
+      .catch(() => {
+        if (sending === enqueue && !accepted) {
+          submitted = rollback;
+          lastWrite -= WRITE_INTERVAL_MS / 2;
+        }
+      })
+      .finally(() => {
+        if (sending !== enqueue) return;
+        sending = undefined;
+        rollback = undefined;
+        if (!closed && submitted && hasEdits(edits(submitted, unwrap(settings)))) schedule();
+      });
+  };
+
   const schedule = () => {
-    if (writing || trailing !== undefined || typing !== undefined) return;
-    const wait = lastWrite + Math.min(WRITE_INTERVAL_MS * 2 ** failures, MAX_RETRY_MS) - Date.now();
+    if (sending || trailing !== undefined || typing !== undefined) return;
+    const wait = lastWrite + WRITE_INTERVAL_MS - Date.now();
     if (wait > 0) trailing = setTimeout(write, wait);
     else write();
   };
@@ -97,13 +175,14 @@ function createSettings() {
   const commit = () => {
     clearTimeout(typing);
     typing = undefined;
-    dirty = true;
-    normalize();
-    schedule();
+    committed = normalizeSettings(unwrap(settings));
+    setSettings(reconcile(structuredClone(committed)));
+    noteDraft();
+    if (submitted) schedule();
   };
 
   const type = () => {
-    dirty = true;
+    noteDraft();
     clearTimeout(typing);
     typing = setTimeout(commit, TYPING_DEBOUNCE_MS);
   };
@@ -137,15 +216,32 @@ function createSettings() {
     change();
   };
 
-  const initial = loadSettings();
-  const unwatch = watchSettings((next) => {
-    if (!dirty && !writing) accept(next);
-    else if (JSON.stringify(next) !== sent) missedOutside = true;
-  }, initial);
-  const flush = () => dirty && write(true);
+  const initial = readSettings();
+  const unwatch = watchVisible(accept, initial);
+  const received = (changes: Changes) => {
+    if (PROGRESS in changes) progress = changes[PROGRESS]?.newValue as Progress | undefined;
+    if (sending && sending.id in changes) accepted = true;
+  };
+  browser.storage.local.onChanged.addListener(received);
+  const flush = () => {
+    closed = true;
+    clearTimeout(typing);
+    typing = undefined;
+    // Repeat an unconfirmed handoff under the same local key before this document goes away.
+    if (sending && !accepted) void sending.send().catch(() => {});
+    if (submitted) write();
+  };
+  const resume = () => {
+    if (closed && !stored) retryLoad();
+    closed = false;
+  };
+  window.addEventListener('pageshow', resume);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
+    closed = true;
     unwatch();
+    browser.storage.local.onChanged.removeListener(received);
+    window.removeEventListener('pageshow', resume);
     window.removeEventListener('pagehide', flush);
     clearTimeout(typing);
     clearTimeout(trailing);
@@ -155,16 +251,14 @@ function createSettings() {
   onMount(async () => {
     const next = await initial.catch(() => undefined);
     // A change can arrive before this read, and is newer.
-    if (next && !synced) accept(next);
-    else if (!synced) {
-      dirty = true;
-      schedule();
-    }
+    if (!stored && next) accept(fromStorage(next), undefined, next);
+    else if (!stored) retryLoad();
     setLoaded(true);
   });
 
   return {
     settings,
+    committed: () => committed,
     setSettings,
     loaded,
     commit: edited(commit),
@@ -195,6 +289,7 @@ function Rule(props: {
   fieldLabel: string;
   enabled: boolean;
   value: number;
+  fallback: number;
   limits: Range;
   explainers?: Explainers;
   onToggle(checked: boolean): void;
@@ -215,6 +310,7 @@ function Rule(props: {
       <NumberField
         label={props.fieldLabel}
         value={props.value}
+        fallback={props.fallback}
         limits={props.limits}
         disabled={!props.enabled}
         onValue={props.onValue}
@@ -272,7 +368,7 @@ function HelpRow(props: Explained & { children: JSX.Element }) {
 }
 
 export function App() {
-  const { settings, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
+  const { settings, committed, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
@@ -356,6 +452,7 @@ export function App() {
               fieldLabel={t('popup_shortlist_size')}
               enabled={settings.shortlist.enabled}
               value={settings.shortlist.size}
+              fallback={committed().shortlist.size}
               limits={LIMITS.shortlist}
               explainers={explainers}
               onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
@@ -365,6 +462,7 @@ export function App() {
               <NumberField
                 id="minResults"
                 value={settings.minResults}
+                fallback={committed().minResults}
                 limits={LIMITS.minResults}
                 onValue={edit((value) => setSettings('minResults', value))}
               />
@@ -380,6 +478,7 @@ export function App() {
               fieldLabel={t('popup_fiveStar_pct')}
               enabled={settings.fiveStar.enabled}
               value={settings.fiveStar.minPct}
+              fallback={committed().fiveStar.minPct}
               limits={LIMITS.pct}
               onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
@@ -391,6 +490,7 @@ export function App() {
               fieldLabel={t('popup_oneStar_pct')}
               enabled={settings.oneStar.enabled}
               value={settings.oneStar.maxPct}
+              fallback={committed().oneStar.maxPct}
               limits={LIMITS.pct}
               onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}

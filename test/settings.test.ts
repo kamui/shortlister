@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { loadSettings, saveSettings, watchSettings } from '../lib/settings';
+import { loadSettings, readSettings, saveSettings, watchSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
 
 const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
@@ -15,7 +15,7 @@ test('loadSettings returns the defaults when nothing is stored', async () => {
 
 test('reads and sync changes take the bars preference only from its own key', async () => {
   const cb = vi.fn();
-  const unwatch = watchSettings(cb, loadSettings());
+  const unwatch = watchSettings(cb, readSettings());
   await fakeBrowser.storage.sync.set({ settings: { ratingBars: false, minResults: 5 } });
   const expected = { ...DEFAULT_SETTINGS, minResults: 5 };
   expect(await loadSettings()).toEqual(expected);
@@ -59,12 +59,12 @@ test('a late read of one sync change cannot undo a newer opt-out', async () => {
 });
 
 test('a single-key change wins over an older initial snapshot and removal restores the default', async () => {
-  const initial = Promise.withResolvers<Settings>();
+  const initial = Promise.withResolvers<Record<string, unknown>>();
   const cb = vi.fn();
   const unwatch = watchSettings(cb, initial.promise);
   await fakeBrowser.storage.sync.set({ ratingBars: false });
   const snapshot = { ...DEFAULT_SETTINGS, minResults: 5 };
-  initial.resolve(snapshot);
+  initial.resolve(saved(snapshot));
   await initial.promise;
   expect(cb).toHaveBeenCalledExactlyOnceWith({ ...snapshot, ratingBars: false });
 
@@ -123,4 +123,14 @@ test('watchSettings fires with normalised values until unwatched', async () => {
   unwatch();
   await fakeBrowser.storage.sync.set({ settings: { minResults: 1 } });
   expect(cb).toHaveBeenCalledTimes(2);
+});
+
+test('separate keys override only their own legacy fields, and a full save can replace them', async () => {
+  const old = { ...DEFAULT_SETTINGS, fiveStar: { enabled: true, minPct: 60 }, minResults: 7 };
+  await fakeBrowser.storage.sync.set({ ...saved(old), fiveStar: false, minResults: 9 });
+  expect(await loadSettings()).toEqual({ ...old, fiveStar: { enabled: false, minPct: 60 }, minResults: 9 });
+  await fakeBrowser.storage.sync.set({ settings: { ...old, fiveStar: { enabled: true, minPct: 80 } } });
+  expect(await loadSettings()).toEqual({ ...old, fiveStar: { enabled: false, minPct: 80 }, minResults: 9 });
+  await saveSettings(DEFAULT_SETTINGS);
+  expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
 });

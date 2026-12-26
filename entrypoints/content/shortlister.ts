@@ -11,7 +11,7 @@ import {
 } from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
 import { t } from '../../lib/i18n';
-import { loadSettings, watchSettings } from '../../lib/settings';
+import { fromStorage, readSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
 import { createRatingBars, RATING_BARS_ATTR } from './rating-bars';
@@ -136,7 +136,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   };
   addEventListener('pageshow', onPageShow);
 
-  const initial = loadSettings().catch(loadSettings);
+  const initial = readSettings().catch(readSettings);
   const unwatch = watchSettings((next) => {
     settings = next;
     run();
@@ -144,7 +144,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   const loaded = initial.then(
     (value) => {
-      settings ??= value;
+      settings ??= fromStorage(value);
       if (!settings.enabled) finishLoading();
     },
     finishLoading,

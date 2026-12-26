@@ -277,8 +277,9 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const ranking = reorder && current.sortByScore && usesBreakdowns(current);
     // The URL can change before the results do, so start afresh once they're all new too. Later, a page which redraws the
     // same search keeps its order.
+    resorting ||= newView;
     const replaced = resorting && !cards.some((card) => written.has(card));
-    resorting = newView || (resorting && !replaced);
+    resorting &&= !replaced;
     if (!ranking || newView || replaced) {
       rankedShares.clear();
       oneStarLevel = undefined;

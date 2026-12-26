@@ -1266,8 +1266,14 @@ describe('breakdowns', () => {
       expect(byOrder()).toEqual(['U', 'T', 'V', 'W', 'X']);
     });
 
-    test('redrawing the same search keeps its order, and resuming applies the replies', async () => {
-      await load('/s?k=cable', TIED);
+    test.each(['a page load', 'an in-page search'])('redrawing after %s keeps the order, and resuming applies the replies', async (how) => {
+      if (how === 'a page load') await load('/s?k=cable', TIED);
+      else {
+        await load('/s?k=charger', PAGE_TWO);
+        history.replaceState(null, '', '/s?k=cable');
+        slot().innerHTML = cardContent(TIED);
+        await vi.advanceTimersByTimeAsync(2000);
+      }
       intersect!(['A', 'B', 'C'].map(cardEl));
       await flush();
       slot().innerHTML = cardContent(TIED);

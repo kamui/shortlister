@@ -3,7 +3,7 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { loadSettings, saveSettings, watchSettings } from '../../lib/settings';
+import { changedKeys, loadSettings, saveSettings, watchSettings, type SettingsKey } from '../../lib/settings';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -26,11 +26,10 @@ function createSettings() {
   let missedOutside = false;
   let failures = 0;
   let lastWrite = Number.NEGATIVE_INFINITY;
-  let stored: Settings | undefined;
+  let observed: Settings | undefined;
   let sent: Settings | undefined;
-  let writeId = 0;
-  let confirmedId = 0;
-  let replaceAllAt = 0;
+  let unconfirmed = new Set<SettingsKey>();
+  let replaceAll = false;
 
   const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
@@ -39,9 +38,9 @@ function createSettings() {
   };
 
   const accept = (next: Settings) => {
-    if (!stored) endUndo();
-    replaceAllAt = 0;
-    stored = structuredClone(next);
+    if (!sent) endUndo();
+    replaceAll = false;
+    observed = sent = structuredClone(next);
     setSettings(reconcile(next));
   };
 
@@ -53,32 +52,30 @@ function createSettings() {
     typing = undefined;
     const next = normalize();
     dirty = false;
-    const replaceAll = replaceAllAt > confirmedId;
-    if (!writing && JSON.stringify(next) === JSON.stringify(stored) && !replaceAll) {
-      catchUp();
+    // On close, retry only the keys still unconfirmed and include any edits since the last submission.
+    const keys = changedKeys(next, replaceAll ? undefined : sent);
+    for (const key of unconfirmed) keys.add(key);
+    if (!keys.size) {
+      if (!writing) catchUp();
       return;
     }
-    // Pagehide can race a save. Include keys that differ from either the confirmed or the pending value.
-    const previous = stored && !replaceAll ? [stored] : [];
-    if (previous.length && writing && sent) previous.push(sent);
-    const id = ++writeId;
+    replaceAll = false;
     writing++;
-    sent = next;
     lastWrite = Date.now();
     // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
-    const request = stored
-      ? saveSettings(next, ...previous).then(() => {
-          if (id > confirmedId) {
-            confirmedId = id;
-            stored = next;
-          }
-        })
-      : loadSettings().then(accept);
+    let request: Promise<void>;
+    if (sent) {
+      sent = next;
+      unconfirmed = keys;
+      request = saveSettings(next, keys).then(() => keys.clear());
+    } else {
+      request = loadSettings().then(accept);
+    }
     request
       .then(
         () => (failures = 0),
         () => {
-          if (id < confirmedId) return;
+          if (sent && keys !== unconfirmed) return;
           failures++;
           dirty = true;
         },
@@ -123,8 +120,7 @@ function createSettings() {
   };
 
   const replace = (next: Settings) => {
-    // Reset and undo replace both keys only until a write containing that change succeeds.
-    replaceAllAt = writeId + 1;
+    replaceAll = true;
     setSettings(reconcile(structuredClone(next)));
     commit();
   };
@@ -156,9 +152,14 @@ function createSettings() {
   const initial = loadSettings();
   const unwatch = watchSettings((next) => {
     if (!dirty && !writing) accept(next);
-    else if (JSON.stringify(next) !== JSON.stringify(sent)) missedOutside = true;
+    else {
+      // A storage event can confirm or supersede one key before the save promise settles.
+      for (const key of changedKeys(next, observed)) unconfirmed.delete(key);
+      observed = next;
+      if (JSON.stringify(next) !== JSON.stringify(sent)) missedOutside = true;
+    }
   }, initial);
-  const flush = () => (dirty || (writing && stored)) && write(true);
+  const flush = () => (dirty || unconfirmed.size) && write(true);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
     unwatch();
@@ -170,8 +171,8 @@ function createSettings() {
 
   onMount(async () => {
     const next = await initial.catch(() => undefined);
-    if (next && !stored) accept(next);
-    else if (!stored) {
+    if (next && !sent) accept(next);
+    else if (!sent) {
       dirty = true;
       schedule();
     }

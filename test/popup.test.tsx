@@ -633,28 +633,69 @@ test('Show rating bars is on by default and can be switched off', async () => {
   expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: false });
 });
 
-test.each([false, true])('pagehide saves a switch reversed during a write (edit a number too: %s)', async (edit) => {
-  const initial = {
-    ...DEFAULT_SETTINGS,
-    ratingBars: false,
-    fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
-    oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
-  };
+const breakdownsOff = {
+  ...DEFAULT_SETTINGS,
+  ratingBars: false,
+  fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
+  oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+};
+
+async function holdFirstSave() {
   const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
-  const set = await renderPopup(initial);
+  const set = await renderPopup(breakdownsOff);
   const pending = deferred<void>();
   set.mockImplementationOnce(async (update) => {
     await persist(update);
     await pending.promise;
   });
+  return { set, persist, pending };
+}
+
+test.each(['switch', 'reset'])('pagehide preserves an opt-out synced during a %s save', async (action) => {
+  const { set, persist, pending } = await holdFirstSave();
+  if (action === 'reset') fireEvent.click(button('Reset to defaults')!);
+  else fireEvent.click(toggle('Show rating bars'));
+  expect((await loadSettings()).ratingBars).toBe(true);
+  await persist({ ratingBars: false });
+  window.dispatchEvent(new Event('pagehide'));
+  pending.resolve();
+  expect(set).toHaveBeenCalledOnce();
+  expect((await loadSettings()).ratingBars).toBe(false);
+});
+
+test('pagehide saves a later number edit without replaying the bars setting from Reset', async () => {
+  const { set, persist, pending } = await holdFirstSave();
+  fireEvent.click(button('Reset to defaults')!);
+  await persist({ ratingBars: false });
+  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
+  window.dispatchEvent(new Event('pagehide'));
+  pending.resolve();
+  expect(set).toHaveBeenLastCalledWith(saved({ ...DEFAULT_SETTINGS, minResults: 5 }));
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minResults: 5, ratingBars: false });
+});
+
+test('pagehide preserves synced filter settings when the bars are edited again after Reset', async () => {
+  const { set, persist, pending } = await holdFirstSave();
+  fireEvent.click(button('Reset to defaults')!);
+  await persist(saved(breakdownsOff));
+  fireEvent.click(toggle('Show rating bars'));
+  window.dispatchEvent(new Event('pagehide'));
+  pending.resolve();
+  expect(set).toHaveBeenLastCalledWith({ ratingBars: false });
+  expect(await loadSettings()).toEqual(breakdownsOff);
+});
+
+test.each([false, true])('pagehide saves a switch reversed during a write (edit a number too: %s)', async (edit) => {
+  const { set, pending } = await holdFirstSave();
   fireEvent.click(toggle('Show rating bars'));
   expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: true });
   fireEvent.click(toggle('Show rating bars'));
   if (edit) fireEvent.input(field('Minimum results'), { target: { value: '5' } });
   window.dispatchEvent(new Event('pagehide'));
   pending.resolve();
-  expect(set).toHaveBeenLastCalledWith(edit ? savedAll({ ...initial, minResults: 5 }) : { ratingBars: false });
-  expect(await loadSettings()).toEqual(edit ? { ...initial, minResults: 5 } : initial);
+  const expected = edit ? { ...breakdownsOff, minResults: 5 } : breakdownsOff;
+  expect(set).toHaveBeenLastCalledWith(edit ? savedAll(expected) : { ratingBars: false });
+  expect(await loadSettings()).toEqual(expected);
 });
 
 test.each([false, true])('pagehide keeps the opt-out if the first save fails (edit a number too: %s)', async (edit) => {

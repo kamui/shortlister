@@ -15,7 +15,7 @@ Upload `release/shortlister-<version>-firefox.zip`, with `release/shortlister-<v
 | Category | Shopping |
 | License | MIT |
 | Platforms | Firefox for desktop only. Leave Firefox for Android unchecked. |
-| Screenshots | The four in [Screenshots](README.md#screenshots), in order |
+| Screenshots | The five in [Screenshots](README.md#screenshots), in order |
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
 
@@ -27,6 +27,26 @@ The summary is 237 characters. AMO limits it to [250](https://extensionworkshop.
 
 - The manifest declares `browser_specific_settings.gecko.data_collection_permissions: { required: ["none"] }`, so Firefox's [data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) shows that Shortlister collects no data. Nothing goes to the developer or to any service other than the Amazon store being browsed. The rating popup requests are explained in the reviewer notes. See [What Shortlister does with data](README.md#what-shortlister-does-with-data).
 - **Privacy policy:** paste the text of [`PRIVACY.md`](../PRIVACY.md). It has no tables or relative links, so it survives a plain-text field.
+
+## Release notes
+
+For the version after 0.2.1:
+
+```text
+New
+• Rating bars: a small copy of Amazon's 5★ to 1★ breakdown beside each result's number of ratings. Turn them off with "Show rating bars".
+• Sort the results on a page from the Shortlister bar: by score, lowest price or most ratings, or in Amazon's order. "Sort each page by" in the settings sets your default and replaces "Sort by score".
+
+Changed
+• When two results score about the same, the one with a smaller share of 1★ ratings than is usual for its rating now comes first.
+• If "Sort by score" was off, your default is now "Amazon order", which leaves every result where Amazon put it.
+• The rating bars are on by default and use Amazon's rating popups. If you had turned both the 5★ and 1★ filters off to avoid those requests, turn the bars off too.
+
+Fixed
+• Picking another sort on Amazon, such as "Price: Low to High", now keeps Amazon's order.
+• Cutoffs now update after you change the sort or a filter on Amazon.
+• Editing a setting no longer undoes changes synced from another browser. Update Shortlister on all your browsers, since 0.2.1 can't see changes made in this version.
+```
 
 ## Notes to reviewers
 

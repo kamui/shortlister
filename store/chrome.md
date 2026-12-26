@@ -14,7 +14,7 @@ Upload `release/shortlister-<version>-chrome.zip`. Text shared with the other st
 | Category | Shopping |
 | Language | English |
 | Store icon | `store-icon-128.png` ([128×128](https://developer.chrome.com/docs/webstore/images)), the same image as `public/icon/128.png` in the zip |
-| Screenshots | The four in [Screenshots](README.md#screenshots), in order |
+| Screenshots | The five in [Screenshots](README.md#screenshots), in order |
 | Small promo tile | `promo-small-440x280.png` ([440×280](https://developer.chrome.com/docs/webstore/images)), a 24-bit PNG with no alpha |
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
@@ -29,7 +29,7 @@ Google requires disclosure of [data that is only handled locally](https://develo
 
 ### Single purpose
 
-> Filter Amazon search results: hide poorly rated and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search.
+> Filter Amazon search results: hide poorly rated and sponsored results and keep the well-rated ones, using star and rating-count thresholds that adapt to each search, and put what's left in the order the user picks.
 
 ### Permission justifications
 

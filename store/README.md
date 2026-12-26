@@ -41,6 +41,8 @@ WHAT'S DIFFERENT
 
 • Rating bars. A small copy of Amazon's star breakdown sits beside a result's number of ratings, so you can see the spread of ratings without hovering. You can turn it off.
 
+• The good ones in the order you want. Sort the results that pass by score, lowest price or most ratings, or keep Amazon's order. Change one page from the bar, or set a default for every search. If you pick another sort on Amazon, such as "Price: Low to High", Shortlister keeps it.
+
 • Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
 
 YOU STAY IN CONTROL
@@ -49,8 +51,7 @@ YOU STAY IN CONTROL
 • "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
 • Pause Shortlister for one search in one tab, or switch it off in the settings.
 • The gear in the bar opens the settings on the page, so you don't need to pin Shortlister to the toolbar. The toolbar icon opens the same settings.
-• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and how to sort Amazon's Featured results: by score, lowest price, most ratings or in Amazon's own order. Changes apply right away.
-• Change the order of a single page from the bar, without changing your settings.
+• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and the default order. Changes apply right away.
 
 PRIVACY
 
@@ -115,18 +116,21 @@ The background script saves settings edits from the menu to sync storage, so a s
 
 | File | Shows | Caption | Source |
 |---|---|---|---|
-| `shortlister-1-overview.png` | A "kitchen scale" search with "Show hidden" on: two kept results beside greyed-out removed ones labelled "4.6★, under 4.7★", under the bar, with the toolbar popup open | Keep the best results, and see what was hidden and why | Popup capture placed where Chrome opens it, over the filtered page cropped to the results and zoomed to 125% |
-| `shortlister-2-adapts.png` | The bar on a popular search ("cast iron skillet", ≥4.7★ · 4,970+ ratings) above a niche one ("bread lame", ≥4.6★ · 31+ ratings) | Cutoffs that adapt to each search | The top of two filtered pages, on a plain canvas |
-| `shortlister-3-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, minimum results and filters | Popup capture on a plain canvas |
-| `shortlister-4-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
+| `shortlister-1-overview.png` | A "cutting board" search with "Show hidden" on: two kept results beside greyed-out removed ones, one labelled "4.5★, under 4.7★ · Ratings: 4,236, under 7,836", under the bar, with the toolbar popup open | Keep the best results, and see what was hidden and why | Popup capture placed where Chrome opens it, over the filtered page cropped to the results and zoomed to 125% |
+| `shortlister-2-adapts.png` | The bar on a popular search ("cast iron skillet", ≥4.7★ · 4,976+ ratings) above a niche one ("bread lame", ≥4.6★ · 159+ ratings) | Cutoffs that adapt to each search | The top of two filtered pages, on a plain canvas |
+| `shortlister-3-sort.png` | A "colander" search with "This page" set to "Lowest price": the results that pass, cheapest first, with their rating bars | See the best-rated results from the cheapest up | The filtered page, cropped to the results and zoomed to 125% |
+| `shortlister-4-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, filters and default order | Popup capture on a plain canvas |
+| `shortlister-5-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
 
-The first shot shows what Shortlister does, the second what sets it apart, the third how to tune it and the fourth how to step out of it. Chrome's limit leaves room for one more.
+The first shot shows what Shortlister does, the second what sets it apart, the third how to order what's left, the fourth how to tune it and the fifth how to step out of it. Five is Chrome's limit.
 
 To capture them again:
 
 1. `bun run build:chrome`, then load `dist/chrome` in Chrome with a 1280×800 window.
 2. Scroll each search to the end and back before capturing, so the rating breakdowns finish and the bar shows no "Checking" count.
-3. For shot 1, select Featured on Amazon and set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: on Featured, in any order but Amazon's, revealed results follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
+3. For shot 1, select Featured on Amazon and set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: on Featured, in any order but Amazon's, revealed results follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. Show the popup at 90%, so that it doesn't cover the third result's label. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
 4. For shot 2, keep the default settings and capture the bar and the top of the first row on each search.
-5. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
-6. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address, and a sign-in pop-up: hide both. Pick searches for plain physical products, without book, film or game cover art, packaging artwork or brand banner ads.
+5. For shot 3, keep the default settings, pick "Lowest price" in the bar, and capture from the bar down.
+6. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
+7. For shot 5, pick a search without a brand banner ad above the results, since pausing brings those back. This one is "wooden spoon".
+8. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address, and a sign-in pop-up: hide both. Pick searches for plain physical products, without book, film or game cover art, packaging artwork or brand banner ads.

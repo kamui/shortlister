@@ -124,7 +124,7 @@ To capture them again:
 
 1. `bun run build:chrome`, then load `dist/chrome` in Chrome with a 1280×800 window.
 2. Scroll each search to the end and back before capturing, so the rating breakdowns finish and the bar shows no "Checking" count.
-3. For shot 1, set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: revealed results always follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
+3. For shot 1, select Featured on Amazon and set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: on Featured, revealed results follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
 4. For shot 2, keep the default settings and capture the bar and the top of the first row on each search.
 5. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
 6. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address, and a sign-in pop-up: hide both. Pick searches for plain physical products, without book, film or game cover art, packaging artwork or brand banner ads.

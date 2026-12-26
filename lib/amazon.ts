@@ -59,24 +59,34 @@ export function ratingInputs(el: Element) {
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
     el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
   const count = findRatingsCount(el);
+  const label = count?.getAttribute('aria-label');
+  const text = count?.textContent?.trim() ?? '';
   return {
     count,
     stars: icon?.textContent ?? '',
-    label: count?.getAttribute('aria-label'),
-    text: count?.textContent?.trim() ?? '',
+    label: label || (PLAIN_COUNT.test(text) ? text : ''),
   };
 }
 
-export function readCard(el: Element, baseUrl: string, { stars, label, text } = ratingInputs(el)): CardData {
+export function parseRatings({ stars, label }: ReturnType<typeof ratingInputs>) {
+  return [parseRating(stars), parseCount(label)] as const;
+}
+
+export function isSponsored(el: Element): boolean {
+  return (
+    el.classList.contains('AdHolder') ||
+    el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null
+  );
+}
+
+export function readCard(el: Element, baseUrl: string, inputs = ratingInputs(el)): CardData {
   const asin = el.getAttribute('data-asin') ?? '';
-  const rating = parseRating(stars);
+  const [rating, ratingsCount] = parseRatings(inputs);
   return {
     asin,
     rating,
-    ratingsCount: parseCount(label || (PLAIN_COUNT.test(text) ? text : '')),
-    sponsored:
-      el.classList.contains('AdHolder') ||
-      el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
+    ratingsCount,
+    sponsored: isSponsored(el),
     popoverUrl: el.querySelector('[data-a-popover]')
       ? readPopoverUrl(el, baseUrl)
       : rating === null

@@ -15,6 +15,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 ### Fixed
 
 - Picking a sort on Amazon, such as "Price: Low to High", now keeps Amazon's order. Before, Shortlister sorted those results by score again and moved "Best available" and unrated results to the end. "Sort by score" applies only to Amazon's Featured sort ([#85](https://github.com/kamui/shortlister/issues/85)).
+- After you change the sort or a filter on Amazon, the cutoffs now update as results arrive and lock once the list has been stable for half a second. Before, they came from the first few to arrive and stayed that way, so too many or too few results were hidden ([#92](https://github.com/kamui/shortlister/issues/92)).
 
 ## [0.2.1] - 2026-12-06
 

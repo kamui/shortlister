@@ -3,6 +3,8 @@ import {
   findResultCards,
   findSponsoredWidgets,
   isFeaturedSort,
+  isSponsored,
+  parseRatings,
   ratingInputs,
   readCard,
   type CardData,
@@ -13,7 +15,7 @@ import { loadSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
 import { createRatingBars, RATING_BARS_ATTR } from './rating-bars';
-import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
+import { isPaused, queryKey, readLock, setPaused, viewKey, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
 
 const SLOT = '.s-main-slot';
@@ -25,6 +27,7 @@ const LABEL = 'data-shortlister-label';
 const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
+const SETTLE_MS = 500;
 const BREAKDOWN_DEBOUNCE_MS = 100;
 const BAR_INTERVAL_MS = 500;
 const ORDER_BEFORE_RESULTS = -2000000;
@@ -61,22 +64,24 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const written = new Map<HTMLElement, Written>();
-  const ids = new WeakMap<Element, number>();
   const cardData = new WeakMap<Element, CachedCard>();
   const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
   const reasonTexts = new Map<string, string>();
-  let nextId = 1;
   let settings: Settings | undefined;
   let started = false;
   let invalidated = false;
   let revealed = false;
   let mode: Mode = 'off';
   let lastSlot: Element | null = null;
-  let lastKey = '';
-  let observing = false;
+  let lastView = viewKey();
+  let lastResults: CardData[] = [];
+  let settleAt = 0;
+  let lockTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingView = lastView;
+  let pendingInputs = '';
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
   let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
   let loader: ReturnType<typeof createBreakdownLoader> | undefined;
@@ -88,7 +93,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let barAt = -Infinity;
   let firstApplyFrom: number | undefined;
 
-  if (!isPaused(queryKey(location))) html.setAttribute(LOADING, '');
+  if (!isPaused(queryKey())) html.setAttribute(LOADING, '');
   let failsafe = setTimeout(finishLoading, FAILSAFE_CEILING_MS);
   const domReady =
     document.readyState === 'loading'
@@ -101,7 +106,22 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     failsafe = setTimeout(finishLoading, FAILSAFE_MS);
   });
 
-  const mutations = new MutationObserver(() => {
+  // While Amazon streams results, time the last change to the inputs used for filtering.
+  // The 150 ms delay still batches DOM writes. A price or title edit leaves the deadline alone.
+  function trackResults(view: string, cards: HTMLElement[]) {
+    const inputs = JSON.stringify(cards.map((card) => [card.dataset.asin, parseRatings(ratingInputs(card)), isSponsored(card)]));
+    if (view !== pendingView || inputs !== pendingInputs) settleAt = Date.now() + SETTLE_MS;
+    pendingView = view;
+    pendingInputs = inputs;
+  }
+
+  const mutations = new MutationObserver((records) => {
+    const view = viewKey();
+    // Unreadable results may never lock. Only time edits to the slot so a late recovery still gets the full wait.
+    const resultsChanged = () => !lastSlot?.isConnected || records.some(({ target }) => lastSlot?.contains(target));
+    if (settings?.enabled && (view !== lastView || (settleAt && mode !== 'paused' && resultsChanged()))) {
+      trackResults(view, findResultCards(document));
+    }
     mutationTimer ??= setTimeout(() => {
       mutationTimer = undefined;
       if (needsRun()) run();
@@ -131,6 +151,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (invalidated) return;
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    // Keep observing even while off so the settings gear survives a replacement of the results.
+    mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
     started = true;
     run();
   });
@@ -139,10 +161,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     invalidated = true;
     unwatch();
     removeEventListener('pageshow', onPageShow);
-    setObserving(false);
+    mutations.disconnect();
+    clearTimeout(mutationTimer);
     stopBreakdowns();
+    clearTimeout(lockTimer);
     clearTimeout(breakdownTimer);
-    clearTimeout(barTimer);
+    cancelBarUpdate();
     restore(document.querySelector(SLOT));
     bar?.destroy();
     finishLoading();
@@ -151,18 +175,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function finishLoading() {
     clearTimeout(failsafe);
     html.removeAttribute(LOADING);
-  }
-
-  function setObserving(on: boolean) {
-    if (on === observing) return;
-    observing = on;
-    if (on) {
-      mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
-    } else {
-      mutations.disconnect();
-      clearTimeout(mutationTimer);
-      mutationTimer = undefined;
-    }
   }
 
   // A result can miss settings changes while detached. Strip its marks so it gets a fresh pass on return.
@@ -180,17 +192,18 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   function needsRun(): boolean {
     const slot = document.querySelector(SLOT);
-    if (slot !== lastSlot || queryKey(location) !== lastKey) return true;
+    if (slot !== lastSlot || viewKey() !== lastView) return true;
     if (!slot || mode === 'noslot') return false;
     if (!barMounted(slot)) return true;
     cleanMarks(slot);
     if (mode !== 'active') return false;
-    return findResultCards(document).some((card) => {
-      const cached = cardData.get(card);
-      if (!cached || !card.hasAttribute(ID) || parse(card) !== cached.data) return true;
+    const cards = findResultCards(document);
+    if (cards.length !== lastResults.length) return true;
+    return cards.some((card, index) => {
+      if (!card.hasAttribute(ID) || parse(card) !== lastResults[index]) return true;
       const mark = written.get(card);
       return mark?.labelElement?.isConnected === false ||
-        (mark?.barsElement && cached.count?.nextSibling !== mark.barsElement);
+        (mark?.barsElement && cardData.get(card)!.count?.nextSibling !== mark.barsElement);
     });
   }
 
@@ -205,11 +218,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const begin = performance.now();
     const current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);
-    const key = queryKey(location);
+    const key = queryKey();
     lastSlot = slot;
-    lastKey = key;
-    // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
-    setObserving(true);
+    clearTimeout(lockTimer);
+    const next = viewKey(key);
+    if (next !== lastView) throttleBar = false;
+    lastView = next;
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
@@ -229,35 +243,34 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const children = Array.from(slot.children);
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
-    const products: Product[] = cards.map((card) => {
-      const data = parse(card);
-      let id = ids.get(card);
-      if (id === undefined) ids.set(card, (id = nextId++));
-      return {
-        id,
-        asin: data.asin,
-        rating: data.rating,
-        ratingsCount: data.ratingsCount,
-        sponsored: data.sponsored,
-        breakdown: breakdowns.get(data.asin),
-      };
-    });
+    if (settleAt || next !== pendingView) trackResults(next, cards);
+    lastResults = cards.map(parse);
+    // sift returns IDs for this run only. Async lookups use the element and ASIN.
+    const products: Product[] = lastResults.map((data, id) => ({ id, ...data, breakdown: breakdowns.get(data.asin) }));
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
+    if (locked) settleAt = 0;
     const result = sift(products, current, locked);
-    if (!locked && result.thresholds && products.length > 0) writeLock(searchKeys(key), current, result.thresholds);
+    const { thresholds } = result;
+    if (!locked && thresholds && cards.length) {
+      // Recheck the DOM in case the last batch is still waiting for the mutation debounce.
+      const wait = settleAt - Date.now();
+      if (wait > 0) lockTimer = setTimeout(run, wait);
+      else {
+        settleAt = 0;
+        writeLock(searchKeys(key), current, thresholds);
+      }
+    }
 
     const marks = new Map<Element, Mark>();
-    const indexOf = new Map(products.map((product, index) => [product.id, index]));
     result.shown.forEach(({ id, placement, unchecked }, position) => {
-      const index = indexOf.get(id)!;
       let label: Mark['label'] = null;
       if (placement === 'fallback') label = { kind: 'badge', text: t('card_best_available') };
       else if (placement === 'unrated') label = { kind: 'badge', text: t('card_hidden_unrated') };
       else if (unchecked) label = { kind: 'unchecked', text: t('card_not_checked') };
-      marks.set(cards[index]!, {
+      marks.set(cards[id]!, {
         id: String(id),
         state: placement,
         order: reorder ? String(ORDER_SHOWN + position) : '',
@@ -266,11 +279,10 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       });
     });
     for (const { id, reasons } of result.hidden) {
-      const index = indexOf.get(id)!;
-      marks.set(cards[index]!, {
+      marks.set(cards[id]!, {
         id: String(id),
         state: 'hidden',
-        order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
+        order: reorder && revealed ? String(ORDER_REVEALED + id) : '',
         label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
         bars: revealed ? (result.ratingBars.get(id) ?? null) : null,
       });
@@ -288,7 +300,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     for (const child of children) write(child as HTMLElement, marks.get(child) ?? UNMARKED);
     finishLoading();
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
-    trackBreakdowns(cards, products, result.awaitingBreakdown);
+    trackBreakdowns(cards, result.awaitingBreakdown);
 
     // The page's own timeline holds these, where its real-user monitoring could collect them.
     if (__SHORTLISTER_E2E__) {
@@ -317,9 +329,9 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (
       cached?.content === content &&
       cached.data.asin === card.dataset.asin &&
+      (!settleAt || cached.data.sponsored === isSponsored(card)) &&
       cached.count === inputs.count &&
       cached.label === inputs.label &&
-      cached.text === inputs.text &&
       cached.stars === inputs.stars
     ) {
       return cached.data;
@@ -434,16 +446,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     revealed = false;
   }
 
+  function cancelBarUpdate() {
+    clearTimeout(barTimer);
+    barTimer = undefined;
+    barQueued = undefined;
+  }
+
   function showBar(slot: Element, state: StatusBarState, throttle: boolean) {
     bar ??= createStatusBar({ onToggleReveal: toggleReveal, onTogglePause: togglePause });
     if (!barMounted(slot)) bar.mount(slot);
     const json = JSON.stringify(state);
-    if (json === barRendered) {
-      clearTimeout(barTimer);
-      barTimer = undefined;
-      barQueued = undefined;
-      return;
-    }
+    if (json === barRendered) return cancelBarUpdate();
     const wait = barAt + BAR_INTERVAL_MS - performance.now();
     if (throttle && wait > 0) {
       barQueued = state;
@@ -457,18 +470,14 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function renderBar(state: StatusBarState) {
-    clearTimeout(barTimer);
-    barTimer = undefined;
-    barQueued = undefined;
+    cancelBarUpdate();
     bar?.update(state);
     barRendered = JSON.stringify(state);
     barAt = performance.now();
   }
 
   function hideBar() {
-    clearTimeout(barTimer);
-    barTimer = undefined;
-    barQueued = undefined;
+    cancelBarUpdate();
     barRendered = '';
     bar?.destroy();
   }
@@ -480,13 +489,14 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function togglePause() {
-    setPaused(searchKeys(lastKey), !isPaused(lastKey));
+    const key = queryKey();
+    // The button can still belong to the previous search while a mutation is pending.
+    if (viewKey(key) === lastView) setPaused(searchKeys(key), !isPaused(key));
     run();
   }
 
-  function trackBreakdowns(cards: HTMLElement[], products: Product[], awaiting: number[]) {
-    const awaitingIds = new Set(awaiting);
-    const targets = new Set<Element>(cards.filter((card, index) => awaitingIds.has(products[index]!.id)));
+  function trackBreakdowns(cards: HTMLElement[], awaiting: number[]) {
+    const targets = new Set<Element>(awaiting.map((id) => cards[id]!));
     for (const card of targets) if (requested.has(cardData.get(card)!.data.asin)) targets.delete(card);
     if (targets.size === 0) return stopBreakdowns();
     intersections ??= new IntersectionObserver(onIntersect, { rootMargin: '100% 0px' });

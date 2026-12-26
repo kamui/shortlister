@@ -3,7 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createStatusBar } from '../entrypoints/content/status-bar';
 import { queryKey } from '../entrypoints/content/session';
 import { startShortlister } from '../entrypoints/content/shortlister';
-import { readCard } from '../lib/amazon';
+import { findResultCards, readCard } from '../lib/amazon';
 import { createBreakdownLoader } from '../lib/breakdown';
 import { saveSettings as persistSettings, watchSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
@@ -25,7 +25,7 @@ vi.mock('../lib/sift', async (importOriginal) => {
 });
 vi.mock('../lib/amazon', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/amazon')>();
-  return { ...actual, readCard: vi.fn(actual.readCard) };
+  return { ...actual, findResultCards: vi.fn(actual.findResultCards), readCard: vi.fn(actual.readCard) };
 });
 vi.mock('../lib/breakdown', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/breakdown')>();
@@ -57,6 +57,11 @@ const PAGE_ONE = searchPage(
   rated('H', 4.5, 600),
 );
 const PAGE_TWO = searchPage(rated('P', 4.5, 600), rated('Q', 4.5, 700), rated('R', 4.4, 900), rated('S', 4.3, 100));
+// This page would give a higher cutoff than PAGE_ONE if it set its own.
+const HIGH_RATED_PAGE = searchPage(
+  ...['V', 'W', 'X', 'Y', 'Z'].map((asin) => rated(asin, 4.9, 90000)),
+  rated('P', 4.5, 600),
+);
 const mobileRated = (asin: string, stars: number, ratings: number, sponsored = false) =>
   mobileCard({ asin, ratingLabel: `${stars} out of 5 stars`, countLabel: `${ratings.toLocaleString('en-US')} ratings`, sponsored });
 // The same cards as PAGE_ONE, in the iPhone layout.
@@ -528,6 +533,26 @@ describe('re-runs', () => {
 describe('pause and locked thresholds across pages', () => {
   const lockArg = () => vi.mocked(sift).mock.calls.at(-1)![2];
 
+  async function appendLateBatch() {
+    slot().insertAdjacentHTML('beforeend', rated('Z1', 4.9, 90000) + rated('Z2', 4.9, 80000) + rated('Z3', 4.9, 70000));
+    await flush();
+  }
+
+  test('a stale Resume click refreshes the bar without pausing the new sort', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    barButton('Pause').click();
+    history.replaceState(null, '', '/s?k=cable&s=price-asc-rank');
+    slot().replaceChildren();
+    await vi.advanceTimersByTimeAsync(50);
+    barButton('Resume').click();
+    slot().innerHTML = cardContent(PAGE_ONE);
+    await flush();
+    expect(state('A')).toBe('pass');
+    expect(barButton('Pause')).toBeDefined();
+    await load('/s?k=cable', PAGE_ONE);
+    expect(barText()).toBe('Paused for this search');
+  });
+
   test('page 2 of the same query keeps the pause', async () => {
     await load('/s?k=cable', PAGE_ONE);
     barButton('Pause').click();
@@ -566,6 +591,198 @@ describe('pause and locked thresholds across pages', () => {
     await load('/s?k=cable', PAGE_ONE);
     await saveSettings(change);
     expect(lockArg()).toBeUndefined();
+  });
+
+  describe('when Amazon changes the results without reloading the page', () => {
+    // Amazon empties the slot as it changes the URL, then streams the new results in.
+    const change = async (path: string, page: string, ...batches: number[]) => {
+      history.replaceState(null, '', path);
+      const template = document.createElement('template');
+      template.innerHTML = page;
+      const incoming = [...template.content.querySelector('.s-main-slot')!.children];
+      slot().replaceChildren();
+      await flush();
+      for (const size of [...batches, incoming.length]) {
+        slot().append(...incoming.splice(0, size));
+        await flush();
+      }
+    };
+    const cutoffs = () => barLines().find((line) => line?.startsWith('≥'));
+
+    test('the cutoffs come from every result, not the first to arrive', async () => {
+      await load('/s?k=cable', PAGE_TWO);
+      const before = cutoffs();
+      await change('/s?k=cable&s=price-asc-rank', PAGE_ONE, 2, 1);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      expect(before).not.toBe(cutoffs());
+      expect(['A', 'B', 'C', 'D'].map(state)).toEqual(['pass', 'pass', 'pass', 'hidden']);
+    });
+
+    test.each(['reload', 'in-page'])('page 2 keeps cutoffs after 550 ms of stable results (%s)', async (how) => {
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(PAGE_ONE);
+      const count = cardEl('A').querySelector('[href*="#customerReviews"] span')!;
+      count.textContent = '(5,000)';
+      await vi.advanceTimersByTimeAsync(100);
+      count.textContent = '(5K)';
+      cardEl('B').querySelector('[href*="#customerReviews"]')!.setAttribute('aria-label', '3000 ratings');
+      cardEl('C').querySelector('.a-icon-alt')!.textContent = '4.60 out of 5 stars';
+      document.body.append(document.createElement('aside'));
+      slot().insertAdjacentHTML('beforeend', PLAIN_WIDGET);
+      slot().querySelector('[data-component-type="s-messaging-widget-results-header"] span')!.textContent = '1–48 of 100';
+      cardEl('A').querySelector('.a-price .a-offscreen')!.textContent = '$10.99';
+      await vi.advanceTimersByTimeAsync(450);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      if (how === 'reload') await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      else await change('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      await vi.advanceTimersByTimeAsync(500);
+      await load('/s?k=cable', PAGE_ONE);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test.each(['one batch', 'two batches'])('unreadable results batch sidebar edits and recover in %s', async (how) => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', searchPage(card({ asin: 'A', ratingLabel: '4.8 out of 5 stars' })));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(barText()).toBe("Couldn't read this page's ratings, so nothing is filtered");
+
+      vi.mocked(findResultCards).mockClear();
+      const aside = document.body.appendChild(document.createElement('aside'));
+      for (let i = 0; i < 5; i++) {
+        aside.textContent = String(i);
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect(findResultCards).not.toHaveBeenCalled();
+      await flush();
+      expect(findResultCards).toHaveBeenCalledTimes(1);
+
+      if (how === 'two batches') {
+        slot().innerHTML = cardContent(searchPage(rated('A', 4.8, 5000)));
+        await flush();
+        expect(cutoffs()).toBe('≥4.8★ · 5,000+ ratings');
+      }
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(550);
+      await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test('page 2 keeps the cutoffs from page 1, and so does going back', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE, 2);
+      await vi.advanceTimersByTimeAsync(500);
+      await change('/s?k=cable&page=2', HIGH_RATED_PAGE, 1, 3);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      await change('/s?k=cable&page=1', PAGE_TWO, 1);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test.each(['reload', 'in-page'])('leaving an incomplete search lets it start fresh on return (%s)', async (how) => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', searchPage(rated('A', 4.8, 5000)));
+      if (how === 'reload') await load('/s?k=cable', PAGE_ONE);
+      else {
+        await change('/s?k=other', PAGE_TWO);
+        await change('/s?k=cable', PAGE_ONE);
+      }
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test.each([
+      ['smaller', HIGH_RATED_PAGE],
+      ['same size', searchPage(...['V', 'W', 'X', 'Y'].map((asin) => rated(asin, 4.9, 90000)))],
+    ])('a batch replaces old results still visible under the new URL (%s)', async (_, oldPage) => {
+      await load('/s?k=charger', oldPage);
+      history.replaceState(null, '', '/s?k=cable');
+      pageShow(true);
+      await flush();
+      slot().innerHTML = cardContent(PAGE_TWO);
+      await flush();
+      await vi.advanceTimersByTimeAsync(500);
+      await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(lockArg()).toEqual({ stars: 4.5, ratings: 600 });
+    });
+
+    test.each([
+      ['second batch', () => slot().insertAdjacentHTML('beforeend', rated('B', 4.7, 3000))],
+      ['rating change', () => cardEl('A').querySelector('.a-icon-alt')!.replaceChildren('4.7 out of 5 stars')],
+      ['count change', () => cardEl('A').querySelector('[href*="#customerReviews"]')!.setAttribute('aria-label', '4,900 ratings')],
+      ['sponsored label', () => cardEl('A').insertAdjacentHTML('afterbegin', '<span class="puis-sponsored-label-text">Sponsored</span>')],
+    ] as const)('a %s during the mutation delay restarts the wait', async (_, update) => {
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(searchPage(rated('A', 4.8, 5000)));
+      await vi.advanceTimersByTimeAsync(100);
+      update();
+      await vi.advanceTimersByTimeAsync(450);
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(550);
+      await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
+    });
+
+    test('the last batch can land while its mutation is still waiting to run', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', searchPage(rated('A', 4.8, 5000)));
+      // change() already waited 200 ms. The next batch arrives at 450 ms, before the first save.
+      await vi.advanceTimersByTimeAsync(250);
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(700);
+      await load('/s?k=cable&page=2', PAGE_TWO);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
+    });
+
+    test('removing results before the lock changes the cutoffs', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE);
+      for (const asin of ['B', 'C', 'D', 'E', 'F', 'G', 'H']) cardEl(asin).remove();
+      await vi.advanceTimersByTimeAsync(800);
+      await load('/s?k=cable&page=2', PAGE_TWO);
+      expect(lockArg()).toEqual({ stars: 4.8, ratings: 5000 });
+    });
+
+    test('showing hidden results leaves the save deadline alone', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE, 2);
+      await vi.advanceTimersByTimeAsync(200);
+      barButton('Show hidden').click();
+      await vi.advanceTimersByTimeAsync(250);
+      await change('/s?k=cable&page=2', HIGH_RATED_PAGE, 1, 3);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test('a batch added a minute later leaves the settled cutoffs alone', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(60000);
+      await appendLateBatch();
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test('saves the corrected query when pagination arrives after the last result', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cabl', PAGE_ONE);
+      slot().querySelector('a.s-pagination-next')!.setAttribute('href', '/s?k=cable&page=2');
+      await vi.advanceTimersByTimeAsync(500);
+      await load('/s?k=cable&page=2', PAGE_TWO);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
+    });
+
+    test('a search already locked keeps its cutoffs when the shopper returns to it', async () => {
+      await load('/s?k=cable', PAGE_ONE);
+      await change('/s?k=cable&s=price-asc-rank', PAGE_TWO, 1);
+      await change('/s?k=cable', PAGE_TWO, 1);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+  });
+
+  test('a result added after a full page load does not move the cutoffs', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    await appendLateBatch();
+    expect(state('Z1')).toBe('pass');
+    expect(barLines()).toContain('≥4.6★ · 800+ ratings');
   });
 
   test('changing a setting in the lock key discards the lock', async () => {
@@ -810,6 +1027,20 @@ describe('breakdowns', () => {
     expect(observed).toHaveLength(0);
     expect(disconnected).toBe(1);
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
+  });
+
+  test('a breakdown arriving while results settle leaves the save deadline alone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(popover([80, 10, 5, 3, 2]))));
+    await saveSettings({ ratingBars: true });
+    await load('/s?k=charger', PAGE_TWO);
+    history.replaceState(null, '', '/s?k=cable');
+    slot().innerHTML = cardContent(PAGE_ONE);
+    await vi.advanceTimersByTimeAsync(400);
+    intersect!([cardEl('A')]);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(cardEl('A').querySelector('[data-shortlister-rating-bars]')).not.toBeNull();
+    await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+    expect(barLines()).toContain('≥4.6★ · 800+ ratings');
   });
 
   test("a breakdown that arrives leaves Amazon's sort alone", async () => {

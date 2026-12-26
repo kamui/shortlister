@@ -670,10 +670,29 @@ test.each([false, true])('pagehide keeps the opt-out if the first save fails (ed
   fireEvent.click(toggle('Show rating bars'));
   if (edit) fireEvent.input(field('Minimum results'), { target: { value: '5' } });
   window.dispatchEvent(new Event('pagehide'));
+  expect(set).toHaveBeenCalledTimes(2);
   pending.reject(new Error('storage unavailable'));
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS + WRITE_INTERVAL_MS);
   expect(set).toHaveBeenCalledTimes(2);
   expect(await loadSettings()).toEqual({ ...initial, minResults: edit ? 5 : initial.minResults, ratingBars: false });
+});
+
+test('number edit while a reset is in flight preserves a later synced bars opt-out', async () => {
+  const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, minResults: 9 });
+  vi.useFakeTimers();
+  const pending = deferred<void>();
+  set.mockImplementationOnce(async (update) => {
+    await persist(update);
+    await pending.promise;
+  });
+  fireEvent.click(button('Reset to defaults')!);
+  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
+  pending.resolve();
+  await vi.advanceTimersByTimeAsync(100);
+  await persist({ ratingBars: false });
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toMatchObject({ minResults: 5, ratingBars: false });
 });
 
 test('a pending number edit and a synced bars opt-out both stick', async () => {

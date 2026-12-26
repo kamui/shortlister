@@ -24,13 +24,13 @@ function createSettings() {
   let dirty = false;
   let writing = 0;
   let missedOutside = false;
-  let replaceAll = false;
   let failures = 0;
   let lastWrite = Number.NEGATIVE_INFINITY;
   let stored: Settings | undefined;
   let sent: Settings | undefined;
   let writeId = 0;
   let confirmedId = 0;
+  let replaceAllAt = 0;
 
   const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
@@ -40,7 +40,7 @@ function createSettings() {
 
   const accept = (next: Settings) => {
     if (!stored) endUndo();
-    replaceAll = false;
+    replaceAllAt = 0;
     stored = structuredClone(next);
     setSettings(reconcile(next));
   };
@@ -53,6 +53,7 @@ function createSettings() {
     typing = undefined;
     const next = normalize();
     dirty = false;
+    const replaceAll = replaceAllAt > confirmedId;
     if (!writing && JSON.stringify(next) === JSON.stringify(stored) && !replaceAll) {
       catchUp();
       return;
@@ -71,7 +72,6 @@ function createSettings() {
             confirmedId = id;
             stored = next;
           }
-          if (id === writeId && !dirty) replaceAll = false;
         })
       : loadSettings().then(accept);
     request
@@ -123,7 +123,8 @@ function createSettings() {
   };
 
   const replace = (next: Settings) => {
-    replaceAll = true;
+    // Reset and undo replace both keys only until a write containing that change succeeds.
+    replaceAllAt = writeId + 1;
     setSettings(reconcile(structuredClone(next)));
     commit();
   };

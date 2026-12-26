@@ -54,7 +54,7 @@ YOU STAY IN CONTROL
 PRIVACY
 
 • Shortlister collects no data. It has no account, no analytics and no servers of its own, and nothing is sent to its developer.
-• It reads the results on Amazon search pages to filter them, inside your browser.
+• It reads the results on Amazon search pages to filter and sort them, inside your browser.
 • Your settings are saved in your browser's sync storage.
 • While a 5★ or 1★ filter or the rating bars are on, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the percentages for 24 hours. All three are on by default. Turn them all off to stop new checks. Checks already queued can still send requests.
 

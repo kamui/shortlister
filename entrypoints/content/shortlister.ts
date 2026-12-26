@@ -72,7 +72,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
   const rankedShares = new Map<string, number | undefined>();
   let oneStarLevel: number | undefined;
-  let resorting = false;
+  let resortPending = false;
   const lookedUp = new Set<string>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
@@ -257,7 +257,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (!current.enabled || paused || !slot) {
       mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
       stopBreakdowns();
-      resorting = true;
+      resortPending = true;
       restore(slot);
       if (mode !== 'noslot' && slot) showBar(slot, { mode }, false);
       else hideBar();
@@ -276,10 +276,10 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     lastResults = cards.map(parse);
     const ranking = reorder && current.sortByScore && usesBreakdowns(current);
     // The URL can change before the results do, so start afresh once they're all new too. Later, a page which redraws the
-    // same search keeps its order.
-    resorting ||= newView;
-    const replaced = resorting && !cards.some((card) => written.has(card));
-    resorting &&= !replaced;
+    // same search keeps its order, unless the URL last changed after its results did.
+    resortPending ||= newView;
+    const replaced = resortPending && !cards.some((card) => written.has(card));
+    resortPending &&= !replaced;
     if (!ranking || newView || replaced) {
       rankedShares.clear();
       oneStarLevel = undefined;

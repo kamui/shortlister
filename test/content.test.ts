@@ -1119,7 +1119,16 @@ describe('breakdowns', () => {
   describe('1★ shares in the score order', () => {
     // The same rating and number of ratings, so only the 1★ share can separate them.
     const TIED = searchPage(...['A', 'B', 'C'].map((asin) => rated(asin, 4.6, 2000)));
-    const PCTS: Record<string, number[]> = { A: [83, 9, 2, 1, 5], B: [80, 12, 4, 1, 3], C: [76, 16, 5, 2, 1] };
+    const PCTS: Record<string, number[]> = {
+      A: [83, 9, 2, 1, 5],
+      B: [80, 12, 4, 1, 3],
+      C: [76, 16, 5, 2, 1],
+      D: [70, 10, 5, 3, 12],
+      T: [80, 10, 5, 2, 3],
+      V: [80, 10, 4, 2, 4],
+      W: [78, 10, 5, 2, 5],
+      X: [50, 15, 10, 10, 15],
+    };
     const settings = { ratingBars: true, sortByScore: true, minResults: 0 };
     const cache = (...asins: string[]) =>
       fakeBrowser.storage.local.set(
@@ -1209,6 +1218,20 @@ describe('breakdowns', () => {
       expect(fetch).toHaveBeenCalledTimes(3);
     });
 
+    test('a failed check counts as unknown', async () => {
+      const respond = fetch.getMockImplementation()!;
+      fetch.mockImplementation(async (input) =>
+        String(input).includes('asin=B') ? new Response('', { status: 500 }) : respond(input),
+      );
+      await load('/s?k=cable', TIED);
+      intersect!(['A', 'B', 'C'].map(cardEl));
+      await flush();
+      await resort['pausing and resuming']();
+      // Counted as a high share B would come last, and as a low one it would come first.
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
     test('new results in the same page use cached shares', async () => {
       await cache('A', 'B', 'C');
       await load('/s?k=charger', PAGE_TWO);
@@ -1251,7 +1274,6 @@ describe('breakdowns', () => {
     });
 
     test.each(['together', 'one first'])('a result seen earlier does not decide what is typical (%s)', async (how) => {
-      Object.assign(PCTS, { X: [50, 15, 10, 10, 15], T: [80, 10, 5, 2, 3], V: [80, 10, 4, 2, 4], W: [78, 10, 5, 2, 5] });
       await cache('X', 'T', 'V', 'W');
       await saveSettings({ ...settings, minStars: 3.5, shortlist: { enabled: false, size: 10 } });
       const outlier = rated('X', 4.0, 1900);
@@ -1285,7 +1307,6 @@ describe('breakdowns', () => {
     });
 
     test('a late result does not reorder the others', async () => {
-      PCTS.D = [70, 10, 5, 3, 12];
       await cache('A', 'C', 'D');
       await load('/s?k=cable', TIED);
       const before = byOrder();

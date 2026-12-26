@@ -45,7 +45,10 @@ export interface SiftResult {
   ratingBars: Map<number, RatingShares>;
   breakdownUnavailable: number;
   pageUnreadable: boolean;
-  /** What `scoreOneStars` took as typical, or NaN with no known share. Pass it back to keep a late result from reordering the others. */
+  /**
+   * What `scoreOneStars` took as typical: the 1★ share plus the rating in tenths, so 3% at 4.6★ is 49. It's NaN with no
+   * known share, and only set when sorting by score. Pass it back to keep a late result from reordering the others.
+   */
   oneStarLevel?: number;
 }
 

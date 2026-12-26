@@ -6,7 +6,7 @@ export const RATING_BARS_ATTR = 'data-shortlister-rating-bars';
 export function createRatingBars(pcts: number[]): HTMLElement {
   const bars = document.createElement('span');
   bars.setAttribute(RATING_BARS_ATTR, '');
-  bars.setAttribute('role', 'img');
+  bars.role = 'img';
   bars.setAttribute('aria-label', t('card_rating_bars', ...pcts));
   for (const pct of pcts) {
     const track = document.createElement('span');

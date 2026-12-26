@@ -20,7 +20,7 @@ const CAP = 20;
 const MAX_ENTRIES = 2000 - CAP;
 
 const isPct = (value: unknown): boolean =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+  typeof value === 'number' && value % 1 === 0 && value >= 0 && value <= 100;
 
 const isMiddlePcts = (value: unknown): boolean =>
   Array.isArray(value) && value.length === 3 && value.every(isPct);
@@ -39,6 +39,8 @@ export async function clearBreakdownCache(): Promise<void> {
 }
 
 export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fetch; now?: () => number }): {
+  /** Each ASIN with its breakdown, if a fresh one is already in the cache. Never rejects or sends a request. */
+  cached(asins: string[]): Promise<[string, BreakdownResult | undefined][]>;
   request(asin: string, popoverUrl: string | null): Promise<BreakdownResult>;
   isRateLimited(): boolean;
 } {
@@ -65,6 +67,14 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
       entry.at <= now() &&
       now() - entry.at < TTL_MS
     );
+  };
+
+  const keyOf = (asin: string) => `${PREFIX}${hostname}:${asin}`;
+
+  const fromCache = (entry: unknown): BreakdownResult | undefined => {
+    if (!isFresh(entry)) return undefined;
+    const { fiveStarPct, oneStarPct, middlePcts } = entry;
+    return { state: 'ready', fiveStarPct, oneStarPct, middlePcts };
   };
 
   const noteBackoff = (stored: unknown) => {
@@ -140,14 +150,11 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
   async function load(asin: string, url: string): Promise<BreakdownResult> {
     try {
       await (pruned ??= prune().catch(() => {}));
-      const key = `${PREFIX}${hostname}:${asin}`;
+      const key = keyOf(asin);
       const stored = await browser.storage.local.get([BACKOFF_KEY, key]);
       noteBackoff(stored[BACKOFF_KEY]);
-      const cached = stored[key];
-      if (isFresh(cached)) {
-        const { fiveStarPct, oneStarPct, middlePcts } = cached;
-        return { state: 'ready', fiveStarPct, oneStarPct, middlePcts };
-      }
+      const cached = fromCache(stored[key]);
+      if (cached) return cached;
       if (backoffUntil > now()) return unavailable('backoff');
       if (reserved >= CAP) return unavailable('cap');
       reserved++;
@@ -158,6 +165,10 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
   }
 
   return {
+    async cached(asins) {
+      const stored = await browser.storage.local.get(asins.map(keyOf)).catch((): Record<string, unknown> => ({}));
+      return asins.map((asin) => [asin, fromCache(stored[keyOf(asin)])]);
+    },
     request(asin, popoverUrl) {
       let url: URL;
       try {

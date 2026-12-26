@@ -1116,6 +1116,271 @@ describe('breakdowns', () => {
     expect(ordered()).toHaveLength(0);
   });
 
+  describe('1★ shares in the score order', () => {
+    // The same rating and number of ratings, so only the 1★ share can separate them.
+    const TIED = searchPage(...['A', 'B', 'C'].map((asin) => rated(asin, 4.6, 2000)));
+    const PCTS: Record<string, number[]> = {
+      A: [83, 9, 2, 1, 5],
+      B: [80, 12, 4, 1, 3],
+      C: [76, 16, 5, 2, 1],
+      D: [70, 10, 5, 3, 12],
+      T: [80, 10, 5, 2, 3],
+      V: [80, 10, 4, 2, 4],
+      W: [78, 10, 5, 2, 5],
+      X: [50, 15, 10, 10, 15],
+    };
+    const settings = { ratingBars: true, sortByScore: true, minResults: 0 };
+    const cache = (...asins: string[]) =>
+      fakeBrowser.storage.local.set(
+        Object.fromEntries(
+          asins.map((asin) => {
+            const [fiveStarPct, four, three, two, oneStarPct] = PCTS[asin]!;
+            return [`bd:${location.hostname}:${asin}`, { at: Date.now(), fiveStarPct, oneStarPct, middlePcts: [four, three, two] }];
+          }),
+        ),
+      );
+    const byOrder = () =>
+      [...slot().querySelectorAll<HTMLElement>('[data-shortlister-state="pass"]')]
+        .sort((a, b) => Number(order(a)) - Number(order(b)))
+        .map((element) => element.dataset.asin);
+    // Only the lookup for a page of results asks for more than two keys.
+    const beforeCacheRead = (wait: () => Promise<void>) => {
+      const get: (keys?: null | string | string[]) => Promise<Record<string, unknown>> =
+        fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+      const read = vi.spyOn(fakeBrowser.storage.local, 'get') as unknown as ReturnType<typeof vi.fn<typeof get>>;
+      read.mockImplementation(async (keys) => {
+        if (Array.isArray(keys) && keys.length > 2) await wait();
+        return get(keys);
+      });
+    };
+    let fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+
+    beforeEach(async () => {
+      fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+        new Response(popover(PCTS[new URL(String(input)).searchParams.get('asin')!]!)),
+      );
+      vi.stubGlobal('fetch', fetch);
+      await saveSettings(settings);
+    });
+
+    const resort = {
+      'turning Sort by score off and on': async () => {
+        await saveSettings({ ...settings, sortByScore: false });
+        await saveSettings(settings);
+      },
+      'pausing and resuming': async () => {
+        barButton('Pause').click();
+        barButton('Resume').click();
+      },
+      'picking another sort and coming back to Featured': async () => {
+        for (const path of ['/s?k=cable&s=price-asc-rank', '/s?k=cable']) {
+          history.replaceState(null, '', path);
+          document.body.append(document.createElement('div'));
+          await flush();
+        }
+      },
+    };
+
+    test('cached shares count from the first sort, without a request', async () => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      expect(observed).toHaveLength(0);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    test('a result without a cached share counts as typical', async () => {
+      await cache('A', 'C');
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      await cache('B', 'C');
+      await fakeBrowser.storage.local.remove(`bd:${location.hostname}:A`);
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['C', 'A', 'B']);
+    });
+
+    test.each([
+      ['turning Sort by score off and on', 'CAB'],
+      ['pausing and resuming', 'ABC'],
+      ['picking another sort and coming back to Featured', 'CBA'],
+    ] as const)('replies move nothing until %s (%s)', async (how, replies) => {
+      await load('/s?k=cable', TIED);
+      for (const asin of replies) {
+        intersect!([cardEl(asin)]);
+        await flush();
+        expect(byOrder()).toEqual(['A', 'B', 'C']);
+      }
+      await saveSettings({ ...settings, hideSponsored: false });
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      await saveSettings(settings);
+      await resort[how]();
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    test('a failed check counts as unknown', async () => {
+      const respond = fetch.getMockImplementation()!;
+      fetch.mockImplementation(async (input) =>
+        String(input).includes('asin=B') ? new Response('', { status: 500 }) : respond(input),
+      );
+      await load('/s?k=cable', TIED);
+      intersect!(['A', 'B', 'C'].map(cardEl));
+      await flush();
+      await resort['pausing and resuming']();
+      // Counted as a high share B would come last, and as a low one it would come first.
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    test('new results in the same page use cached shares', async () => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(TIED);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test.each([200, 400])('a batch arriving %d ms into a new search uses cached shares', async (at) => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(searchPage(rated('Z', 4.6, 2000)));
+      await vi.advanceTimersByTimeAsync(at);
+      slot().insertAdjacentHTML('beforeend', cardContent(TIED));
+      await vi.advanceTimersByTimeAsync(1000);
+      // Z has no share and ties with B, which has the middle one.
+      expect(byOrder()).toEqual(['C', 'Z', 'B', 'A']);
+      expect(document.querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(3);
+    });
+
+    test.each([200, 2000])('replies which beat the results of a new search by %d ms count in it', async (wait) => {
+      const reply = Promise.withResolvers<void>();
+      const respond = fetch.getMockImplementation()!;
+      fetch.mockImplementation(async (input) => {
+        await reply.promise;
+        return respond(input);
+      });
+      await load('/s?k=charger', TIED);
+      intersect!(['A', 'B', 'C'].map(cardEl));
+      history.replaceState(null, '', '/s?k=cable');
+      document.body.append(document.createElement('div'));
+      await vi.advanceTimersByTimeAsync(wait);
+      reply.resolve();
+      await flush();
+      slot().innerHTML = cardContent(TIED);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test.each(['together', 'one first'])('a result seen earlier does not decide what is typical (%s)', async (how) => {
+      await cache('X', 'T', 'V', 'W');
+      await saveSettings({ ...settings, minStars: 3.5, shortlist: { enabled: false, size: 10 } });
+      const outlier = rated('X', 4.0, 1900);
+      const rest = [rated('U', 4.6, 2100), rated('T', 4.6, 2001), rated('V', 4.5, 2002), rated('W', 4.4, 2003)];
+      await load('/s?k=charger', searchPage(outlier));
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(how === 'together' ? searchPage(outlier, ...rest) : searchPage(outlier));
+      await vi.advanceTimersByTimeAsync(300);
+      if (how === 'one first') slot().insertAdjacentHTML('beforeend', cardContent(searchPage(...rest)));
+      await vi.advanceTimersByTimeAsync(1500);
+      // T was checked and U wasn't, but T's share is ordinary and U has more ratings.
+      expect(byOrder()).toEqual(['U', 'T', 'V', 'W', 'X']);
+    });
+
+    test.each(['a page load', 'an in-page search'])('redrawing after %s keeps the order, and resuming applies the replies', async (how) => {
+      if (how === 'a page load') await load('/s?k=cable', TIED);
+      else {
+        await load('/s?k=charger', PAGE_TWO);
+        history.replaceState(null, '', '/s?k=cable');
+        slot().innerHTML = cardContent(TIED);
+        await vi.advanceTimersByTimeAsync(2000);
+      }
+      intersect!(['A', 'B', 'C'].map(cardEl));
+      await flush();
+      slot().innerHTML = cardContent(TIED);
+      await flush();
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      barButton('Pause').click();
+      barButton('Resume').click();
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test('a late result does not reorder the others', async () => {
+      await cache('A', 'C', 'D');
+      await load('/s?k=cable', TIED);
+      const before = byOrder();
+      slot().insertAdjacentHTML('beforeend', cardContent(searchPage(rated('D', 4.6, 2000))));
+      await flush();
+      expect(byOrder()).toEqual([...before, 'D']);
+    });
+
+    test('the status bar updates as soon as cached breakdowns land', async () => {
+      await cache('A', 'B', 'C');
+      await saveSettings({ ...settings, oneStar: { enabled: true, maxPct: 2 } });
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(TIED);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(byOrder()).toEqual(['C']);
+      expect(barText()).toBe('Showing 1 of 3');
+      expect(barLines().some((line) => line?.includes('Checking'))).toBe(false);
+    });
+
+    test('results added while paused use cached shares after resuming', async () => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=cable', searchPage(rated('Z', 4.6, 2000)));
+      barButton('Pause').click();
+      slot().insertAdjacentHTML('beforeend', cardContent(TIED));
+      await flush();
+      barButton('Resume').click();
+      await flush();
+      expect(byOrder()).toEqual(['C', 'Z', 'B', 'A']);
+    });
+
+    test('turning the bars on after loading uses cached shares', async () => {
+      await cache('A', 'B', 'C');
+      await saveSettings({ sortByScore: true, minResults: 0 });
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      await saveSettings(settings);
+      await flush();
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test('a slow cache read holds up the filters for 200 ms at most, then still counts', async () => {
+      await cache('A', 'B', 'C');
+      beforeCacheRead(() => new Promise((resolve) => setTimeout(resolve, 2000)));
+      open('/s?k=cable', TIED);
+      start();
+      await vi.advanceTimersByTimeAsync(199);
+      expect(state('A')).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test('with the filters and bars off, the score alone decides and the cache is not read', async () => {
+      await cache('A', 'B', 'C');
+      await saveSettings({ sortByScore: true, minResults: 0 });
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      expect(createBreakdownLoader).not.toHaveBeenCalled();
+      await saveSettings(settings);
+      await saveSettings({ sortByScore: true, minResults: 0 });
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    test('a failed cache read still shows the results by score', async () => {
+      await cache('A', 'B', 'C');
+      beforeCacheRead(() => Promise.reject(new Error('storage unavailable')));
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+    });
+  });
+
   describe('rating bars', () => {
     const bars = (asin: string) => cardEl(asin).querySelector<HTMLElement>('[data-shortlister-rating-bars]');
     const widths = (asin: string) =>

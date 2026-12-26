@@ -10,7 +10,7 @@ import {
   type CardData,
 } from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
-import { t } from '../../lib/i18n';
+import { countFormat, starFormat, t } from '../../lib/i18n';
 import { fromStorage, readSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
@@ -30,6 +30,7 @@ const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
 const SETTLE_MS = 500;
+const CACHE_WAIT_MS = 200;
 const BREAKDOWN_DEBOUNCE_MS = 100;
 const BAR_INTERVAL_MS = 500;
 const ORDER_BEFORE_RESULTS = -2000000;
@@ -43,7 +44,7 @@ interface Mark {
   state: string | null;
   order: string;
   label: { kind: LabelKind; text: string } | null;
-  /** The breakdown the rating bars draw. Each one is loaded once, so the same object means the same bars. */
+  /** The breakdown the rating bars draw. The same object means the same bars, and a new one redraws them. */
   bars: RatingShares | null;
 }
 
@@ -64,12 +65,15 @@ const UNMARKED: Mark = { id: null, state: null, order: '', label: null, bars: nu
 
 export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): void {
   const html = document.documentElement;
-  const count = new Intl.NumberFormat();
-  const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const written = new Map<HTMLElement, Written>();
   const cardData = new WeakMap<Element, CachedCard>();
   const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
+  // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
+  const rankedShares = new Map<string, number | undefined>();
+  let oneStarLevel: number | undefined;
+  let resortPending = false;
+  const lookedUp = new Set<string>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
   const reasonTexts = new Map<string, string>();
@@ -150,12 +154,16 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     finishLoading,
   );
 
-  void Promise.all([loaded, domReady]).then(() => {
+  void Promise.all([loaded, domReady]).then(async () => {
     if (invalidated) return;
-    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    if (__SHORTLISTER_E2E__) {
+      const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    }
     // Keep observing even while off so the settings gear survives a replacement of the results.
     mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
+    // A slow read shouldn't hold up the filters. The first run reads again if this one hasn't finished.
+    await Promise.race([readCached(), new Promise((resolve) => setTimeout(resolve, CACHE_WAIT_MS))]);
     started = true;
     run();
   });
@@ -217,24 +225,39 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return slot.previousElementSibling?.hasAttribute(STATUS_BAR_ATTR) ?? false;
   }
 
+  /** Reads the cache for results not looked up yet, so their breakdowns count before they near the viewport. */
+  async function readCached() {
+    if (!settings || !usesBreakdowns(settings)) return;
+    loader ??= createBreakdownLoader({ origin: location.origin });
+    const asins = findResultCards(document).map((card) => card.dataset.asin!).filter((asin) => !lookedUp.has(asin));
+    if (!asins.length) return;
+    for (const [asin, breakdown] of await loader.cached(asins)) {
+      lookedUp.add(asin);
+      if (breakdown) breakdowns.set(asin, breakdown);
+    }
+    run();
+  }
+
   function run(throttleBar = false) {
     if (!started || invalidated || !settings) return;
     if (__SHORTLISTER_E2E__ && document.querySelector('meta[name="shortlister:e2e-throw"]'))
       throw new Error('shortlister:e2e-throw');
-    const begin = performance.now();
+    const begin = __SHORTLISTER_E2E__ ? performance.now() : 0;
     const current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);
     const key = queryKey();
     lastSlot = slot;
     clearTimeout(lockTimer);
     const next = viewKey(key);
-    if (next !== lastView) throttleBar = false;
+    const newView = next !== lastView;
+    if (newView) throttleBar = false;
     lastView = next;
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
       mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
       stopBreakdowns();
+      resortPending = true;
       restore(slot);
       if (mode !== 'noslot' && slot) showBar(slot, { mode }, false);
       else hideBar();
@@ -246,19 +269,36 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     cleanMarks(slot);
 
     const reorder = isFeaturedSort(location.search) && reorders(slot);
-    const children = Array.from(slot.children);
+    const children = [...slot.children];
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
     if (settleAt || next !== pendingView) trackResults(next, cards);
     lastResults = cards.map(parse);
+    const ranking = reorder && current.sortByScore && usesBreakdowns(current);
+    // The URL can change before the results do, so start afresh once they're all new too. Later, a page which redraws the
+    // same search keeps its order, unless the URL last changed after its results did.
+    resortPending ||= newView;
+    const replaced = resortPending && !cards.some((card) => written.has(card));
+    resortPending &&= !replaced;
+    if (!ranking || newView || replaced) {
+      rankedShares.clear();
+      oneStarLevel = undefined;
+    }
     // sift returns IDs for this run only. Async lookups use the element and ASIN.
-    const products: Product[] = lastResults.map((data, id) => ({ id, ...data, breakdown: breakdowns.get(data.asin) }));
+    const products: Product[] = lastResults.map((data, id) => {
+      const { asin } = data;
+      const breakdown = breakdowns.get(asin);
+      // Hold off until the cache has been read, or a new result would count as typical until the next sort.
+      if (ranking && !rankedShares.has(asin) && lookedUp.has(asin)) {
+        rankedShares.set(asin, breakdown?.state === 'ready' ? breakdown.oneStarPct : undefined);
+      }
+      return { id, ...data, breakdown, rankingOneStarPct: rankedShares.get(asin) };
+    });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
-    if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
     if (locked) settleAt = 0;
-    const result = sift(products, current, locked);
+    const result = sift(products, current, locked, oneStarLevel);
     const { thresholds } = result;
     if (!locked && thresholds && cards.length) {
       // Recheck the DOM in case the last batch is still waiting for the mutation debounce.
@@ -269,6 +309,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         writeLock(searchKeys(key), current, thresholds);
       }
     }
+    // One early result shouldn't decide what's typical for the page.
+    if (!settleAt && cards.every((card) => lookedUp.has(card.dataset.asin!))) oneStarLevel ||= result.oneStarLevel;
 
     const marks = new Map<Element, Mark>();
     result.shown.forEach(({ id, placement, unchecked }, position) => {
@@ -307,6 +349,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     finishLoading();
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, result.awaitingBreakdown);
+    void readCached();
 
     // The page's own timeline holds these, where its real-user monitoring could collect them.
     if (__SHORTLISTER_E2E__) {
@@ -380,18 +423,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function formatReasons(reasons: HiddenReason[]): string {
     return reasons
       .map((reason) => {
-        switch (reason.kind) {
-          case 'stars':
-            return t('card_hidden_stars', stars.format(reason.value), stars.format(reason.threshold));
-          case 'ratings':
-            return t('card_hidden_ratings', count.format(reason.value), count.format(reason.threshold));
-          case 'fiveStar':
-            return t('card_hidden_five_star', count.format(reason.value), count.format(reason.threshold));
-          case 'oneStar':
-            return t('card_hidden_one_star', count.format(reason.value), count.format(reason.threshold));
-          default:
-            return t(`card_hidden_${reason.kind}`);
-        }
+        // The messages for `fiveStar` and `oneStar` are `card_hidden_five_star` and `card_hidden_one_star`.
+        const name = `card_hidden_${reason.kind.replace('Star', '_star')}`;
+        if (!('value' in reason)) return t(name);
+        const { format } = reason.kind === 'stars' ? starFormat : countFormat;
+        return t(name, format(reason.value), format(reason.threshold));
       })
       .join(' · ');
   }

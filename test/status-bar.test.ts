@@ -60,10 +60,10 @@ beforeEach(() => {
   slot = document.querySelector<HTMLElement>('.s-main-slot')!;
 });
 
-function setup() {
+function setup(create = createStatusBar) {
   const onToggleReveal = vi.fn();
   const onTogglePause = vi.fn();
-  const bar = createStatusBar({ onToggleReveal, onTogglePause });
+  const bar = create({ onToggleReveal, onTogglePause });
   bar.mount(slot);
   const host = slot.previousElementSibling!;
   const root = host.shadowRoot!;
@@ -317,10 +317,12 @@ test('destroy removes the bar and leaves the page as it was', () => {
   expect(document.body.innerHTML).toBe(before);
 });
 
-test("formats numbers in the browser's locale, whatever the page's language", () => {
+test("formats numbers in the browser's locale, whatever the page's language", async () => {
   setBrowserLocale('de');
   document.documentElement.lang = 'ar-SA';
-  const { bar, visible } = setup();
+  // The formatters take the browser's locale when their module loads.
+  vi.resetModules();
+  const { bar, visible } = setup((await import('../entrypoints/content/status-bar')).createStatusBar);
   bar.update(
     normal({
       shown: 1234,

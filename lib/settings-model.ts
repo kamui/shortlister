@@ -17,20 +17,6 @@ export interface Settings {
   sortByScore: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-  enabled: true,
-  minStars: 4.4,
-  minRatings: 25,
-  shortlist: { enabled: true, size: 10 },
-  minResults: 3,
-  fiveStar: { enabled: true, minPct: 70 },
-  oneStar: { enabled: true, maxPct: 5 },
-  ratingBars: true,
-  hideSponsored: true,
-  showUnrated: true,
-  sortByScore: true,
-};
-
 export const LIMITS = {
   stars: { min: 1, max: 5, step: 0.1 },
   ratings: { min: 0, max: 100000 },
@@ -72,30 +58,31 @@ export function normalizeSettings(raw: unknown, overrides?: Record<string, unkno
   const fiveStar = fields(legacy.fiveStar);
   const oneStar = fields(legacy.oneStar);
   const shortlist = fields(legacy.shortlist);
-  const defaults = DEFAULT_SETTINGS;
 
   return {
-    enabled: flag(input.enabled, defaults.enabled),
+    enabled: flag(input.enabled, true),
     // Settings stored before #44 hold `stars` and `ratings` as `{ min, max }` ranges.
-    minStars: stars(input.minStars ?? fields(input.stars).min, defaults.minStars),
-    minRatings: integer(input.minRatings ?? fields(input.ratings).min, defaults.minRatings, LIMITS.ratings),
+    minStars: stars(input.minStars ?? fields(input.stars).min, 4.4),
+    minRatings: integer(input.minRatings ?? fields(input.ratings).min, 25, LIMITS.ratings),
     // Settings stored before #46 hold the shortlist size as `targetResults`, with no way to turn it off.
     shortlist: {
-      enabled: flag(overrides?.shortlist ?? shortlist.enabled, defaults.shortlist.enabled),
-      size: integer(overrides?.size ?? shortlist.size ?? input.targetResults, defaults.shortlist.size, LIMITS.shortlist),
+      enabled: flag(overrides?.shortlist ?? shortlist.enabled, true),
+      size: integer(overrides?.size ?? shortlist.size ?? input.targetResults, 10, LIMITS.shortlist),
     },
-    minResults: integer(input.minResults, defaults.minResults, LIMITS.minResults),
+    minResults: integer(input.minResults, 3, LIMITS.minResults),
     fiveStar: {
-      enabled: flag(overrides?.fiveStar ?? fiveStar.enabled, defaults.fiveStar.enabled),
-      minPct: integer(overrides?.minPct ?? fiveStar.minPct, defaults.fiveStar.minPct, LIMITS.pct),
+      enabled: flag(overrides?.fiveStar ?? fiveStar.enabled, true),
+      minPct: integer(overrides?.minPct ?? fiveStar.minPct, 70, LIMITS.pct),
     },
     oneStar: {
-      enabled: flag(overrides?.oneStar ?? oneStar.enabled, defaults.oneStar.enabled),
-      maxPct: integer(overrides?.maxPct ?? oneStar.maxPct, defaults.oneStar.maxPct, LIMITS.pct),
+      enabled: flag(overrides?.oneStar ?? oneStar.enabled, true),
+      maxPct: integer(overrides?.maxPct ?? oneStar.maxPct, 5, LIMITS.pct),
     },
-    ratingBars: flag(overrides ? overrides.ratingBars : input.ratingBars, defaults.ratingBars),
-    hideSponsored: flag(input.hideSponsored, defaults.hideSponsored),
-    showUnrated: flag(input.showUnrated, defaults.showUnrated),
-    sortByScore: flag(input.sortByScore, defaults.sortByScore),
+    ratingBars: flag(overrides ? overrides.ratingBars : input.ratingBars, true),
+    hideSponsored: flag(input.hideSponsored, true),
+    showUnrated: flag(input.showUnrated, true),
+    sortByScore: flag(input.sortByScore, true),
   };
 }
+
+export const DEFAULT_SETTINGS = /* @__PURE__ */ normalizeSettings({});

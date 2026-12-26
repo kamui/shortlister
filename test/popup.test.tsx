@@ -1065,7 +1065,7 @@ test.each([true, false])('a fresh background resumes a failed save unless supers
   closePopup();
   await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledOnce();
-  expect(Object.keys(await fakeBrowser.storage.local.get(null))).toHaveLength(1);
+  expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((key) => key.startsWith('settings-edit:'))).toHaveLength(1);
 
   vi.clearAllTimers();
   fakeBrowser.storage.local.onChanged.removeAllListeners();
@@ -1336,4 +1336,158 @@ test('closing during an unconfirmed handoff repeats the same batch if the first 
   expect(local.mock.calls[0]).toEqual(local.mock.calls[1]);
   expect(set).toHaveBeenCalledExactlyOnceWith(written({ ratingBars: false }));
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+async function restartWriter() {
+  vi.clearAllTimers();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  listenForSettingsEdits();
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+test('restart after a failed reversal replays only the remaining turn-off', async () => {
+  const { set, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledTimes(2);
+  await restartWriter();
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a failed correction keeps a stale bars enable out of searches through restart', async () => {
+  const { set, save, release } = await holdSave(filtersOff);
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: true });
+  await save({ ratingBars: false });
+  seen.length = 0;
+  set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(seen.some(usesBreakdowns)).toBe(false);
+  expect(await loadSettings()).toEqual(filtersOff);
+  stop();
+  closePopup();
+  await restartWriter();
+  expect((await fakeBrowser.storage.sync.get('ratingBars')).ratingBars).toBe(false);
+});
+
+test('an opt-out superseding one failed field survives restart while the other field retries', async () => {
+  const set = await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.input(field('Minimum results'), { target: { value: '5' } });
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await fakeBrowser.storage.sync.set({ ratingBars: true });
+  await fakeBrowser.storage.sync.set({ ratingBars: false });
+  closePopup();
+  await restartWriter();
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 5 });
+});
+
+test('rejection of a local reversal during sync backoff keeps the last choice', async () => {
+  const set = await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('local unavailable'));
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(4 * WRITE_INTERVAL_MS);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('the first journal attempt for a closing edit can fail', async () => {
+  await renderPopup();
+  vi.useFakeTimers();
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('local unavailable'));
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, ratingBars: false });
+});
+
+test('a delayed journal acknowledgement cannot recreate an already retired enable', async () => {
+  await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  const save = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local);
+  const ack = deferred<void>();
+  vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(async (items) => {
+    await save(items);
+    await ack.promise;
+  });
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+  await fakeBrowser.storage.sync.set({ ratingBars: false });
+  closePopup();
+  ack.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('a masked legacy change cannot cancel a failed filter opt-out', async () => {
+  await fakeBrowser.storage.sync.set({ ...saved(filtersOff), fiveStar: true });
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(0);
+  await fakeBrowser.storage.sync.set({ settings: { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar } });
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('removing the separate switch restores a legacy opt-out during a pending enable', async () => {
+  const { save, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ fiveStar: true });
+  await fakeBrowser.storage.sync.remove('fiveStar');
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('both menus show the last saved number and restore it on clear', async () => {
+  const { release } = await holdSave(DEFAULT_SETTINGS);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  const [a, b] = document.querySelectorAll<HTMLInputElement>('input#minResults');
+  fireEvent.change(a!, { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.change(b!, { target: { value: '6' } });
+  await vi.advanceTimersByTimeAsync(0);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect([a!.value, b!.value]).toEqual(['6', '6']);
+  fireEvent.input(b!, { target: { value: '' } });
+  fireEvent.change(b!, { target: { value: '' } });
+  expect(b!.value).toBe('6');
+  expect((await loadSettings()).minResults).toBe(6);
+});
+
+test('recovery orders same-time batches by submission sequence', async () => {
+  vi.useFakeTimers();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  await fakeBrowser.storage.local.set({
+    'settings-edit:b': { owner: 'a', time: 1, sequence: 2, changes: { minResults: { from: 5, to: 6 } } },
+    'settings-edit:a': { owner: 'a', time: 1, sequence: 1, changes: { minResults: { from: 3, to: 5 } } },
+  });
+  await restartWriter();
+  expect((await loadSettings()).minResults).toBe(6);
 });

@@ -55,13 +55,15 @@ export function apply(settings: Settings, changes: Edits): Settings {
 }
 
 export const QUEUE_PREFIX = 'settings-edit:';
-export type Batch = { owner: string; changes: Edits; time: number };
+export type Batch = { owner: string; changes: Edits; time: number; sequence: number };
 export type Stamp = { id: string; owners: Partial<Record<Field, string>> };
 
+let sequence = 0;
+
 export function queueEdits(owner: string, changes: Edits) {
-  const batch: Batch = { owner, changes, time: Date.now() };
+  const batch: Batch = { owner, changes, time: Date.now(), sequence: ++sequence };
   const id = QUEUE_PREFIX + crypto.randomUUID();
-  return () => browser.storage.local.set({ [id]: batch });
+  return { id, send: () => browser.storage.local.set({ [id]: batch }) };
 }
 
 export function hasEdits(changes: Edits) {

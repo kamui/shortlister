@@ -1,14 +1,19 @@
 import { browser } from '#imports';
-import { fromStorage, loadSettings } from './settings';
+import { fromStorage, readRaw, PROGRESS, watchChanges } from './settings';
 import {
   edits, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
 
 type Pending = Edit & { owner: string };
 type Queue = Partial<Record<Field, Pending>>;
+type Progress = {
+  batches: string[];
+  pending: Queue;
+  guard?: { id: string; values: Record<string, boolean | number> };
+};
 
-// The popup journals each batch under a fresh key so it can close immediately. Only remove those
-// keys once the edits have reached sync storage or a newer change has superseded them.
+// Each popup hands off immutable batches. The worker keeps a checkpoint of what is left, including
+// corrections to an overlapping write, so a restart doesn't replay the whole history of a switch.
 export function listenForSettingsEdits() {
   const arrivals = new Map<string, Batch>();
   const pending: Queue = {};
@@ -18,7 +23,15 @@ export function listenForSettingsEdits() {
   let changedDuringRead = false;
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  let flight: { id: string; sent: Queue; superseded: Queue; confirm: () => void } | undefined;
+  let flight: { id: string; sent: Queue; confirm: () => void } | undefined;
+  let guard: Progress['guard'];
+  let checkpoint = Promise.resolve();
+
+  const persist = () => {
+    const state: Progress = { pending, batches: [...batches], guard };
+    checkpoint = browser.storage.local.set({ [PROGRESS]: structuredClone(state) });
+    void checkpoint.catch(() => {});
+  };
 
   const enqueue = (id: string, batch: Batch) => {
     if (batches.has(id)) return;
@@ -29,41 +42,51 @@ export function listenForSettingsEdits() {
     }
   };
 
-  browser.storage.sync.onChanged.addListener((changes) => {
+  watchChanges((next, changes, raw) => {
     if (!batches.size) return;
     changedDuringRead = true;
     const stamp = changes.settingsWrite?.newValue as Stamp | undefined;
     if (flight && stamp?.id === flight.id) {
-      // Even an identical value can come from another device. Only this write's stamp confirms it.
+      // Only this write's stamp confirms it. A matching value alone could be a sync from elsewhere.
       for (const key of fields) {
         const sent = flight.sent[key];
         if (!sent) continue;
         const newer = pending[key];
-        const synced = flight.superseded[key];
+        const synced = guard?.id === flight.id ? guard.values[key] : undefined;
         if (newer && newer !== sent) newer.from = sent.to;
-        else if (synced) pending[key] = { ...synced, from: sent.to };
+        else if (synced !== undefined && synced !== sent.to) pending[key] = { ...sent, from: sent.to, to: synced };
         else delete pending[key];
       }
+      if (guard?.id !== flight.id) guard = undefined;
       flight.confirm();
       flight = undefined;
+      persist();
       return;
     }
 
-    const legacy = edits(fromStorage({ settings: changes.settings?.oldValue }), fromStorage({ settings: changes.settings?.newValue }));
+    const before = { ...raw };
+    for (const key in changes) {
+      const old = changes[key]?.oldValue;
+      if (old == null) delete before[key];
+      else before[key] = old;
+    }
+    const synced = edits(fromStorage(before), next);
     for (const key of fields) {
-      const change = changes[key];
-      const value = change ? change.newValue : legacy[key]?.to;
-      if ((typeof value !== 'boolean' && typeof value !== 'number') || (change && change.oldValue === value)) continue;
-      const sent = flight?.sent[key];
-      if (flight && sent) flight.superseded[key] = { ...sent, to: value };
+      const change = synced[key];
+      if (!change) continue;
+      if (flight?.sent[key]) {
+        if (guard?.id !== flight.id) guard = { id: flight.id, values: {} };
+        guard.values[key] = change.to;
+      } else if (guard) delete guard.values[key];
       delete pending[key];
     }
+    persist();
     if (!hasEdits(pending)) {
       clearTimeout(retry);
       retry = undefined;
       void drain();
     }
-  });
+  }, readRaw());
 
   const backoff = (task: () => void) => {
     retry = setTimeout(() => {
@@ -78,7 +101,7 @@ export function listenForSettingsEdits() {
     try {
       while (hasEdits(pending)) {
         changedDuringRead = false;
-        const stored = flatten(await loadSettings());
+        const stored = flatten(fromStorage(await readRaw()));
         if (changedDuringRead) continue;
         const stamp: Stamp = { id: crypto.randomUUID(), owners: {} };
         const values: Record<string, number | boolean> = {};
@@ -96,17 +119,18 @@ export function listenForSettingsEdits() {
         // Wait for both signals. Their order varies between browsers.
         let confirm!: () => void;
         const echoed = new Promise<void>((resolve) => { confirm = resolve; });
-        flight = { id: stamp.id, sent: { ...pending }, superseded: {}, confirm };
+        flight = { id: stamp.id, sent: { ...pending }, confirm };
         await browser.storage.sync.set({ ...values, settingsWrite: stamp });
         await echoed;
-        flight = undefined;
+        await checkpoint;
         failures = 0;
       }
       const done = [...batches];
-      await browser.storage.local.remove(done);
+      await browser.storage.local.remove([...done, PROGRESS]);
       for (const id of done) batches.delete(id);
       failures = 0;
     } catch {
+      persist();
       backoff(drain);
     } finally {
       flight = undefined;
@@ -128,8 +152,28 @@ export function listenForSettingsEdits() {
   const recover = async () => {
     try {
       const local = await browser.storage.local.get(null);
+      const progress = local[PROGRESS] as Progress | undefined;
+      if (progress) {
+        for (const id of progress.batches) batches.add(id);
+        Object.assign(pending, progress.pending);
+        guard = progress.guard;
+        if (guard) {
+          const raw = await readRaw();
+          const stamp = raw.settingsWrite as Stamp | undefined;
+          if (stamp?.id === guard.id) {
+            const stored = flatten(fromStorage(raw));
+            for (const key of fields) {
+              const to = guard.values[key];
+              if (to !== undefined && !pending[key]) {
+                pending[key] = { from: stored[key], to, owner: stamp.owners[key] ?? '' };
+              }
+            }
+          }
+        }
+      }
       const entries = Object.entries(local).filter(([id]) => id.startsWith(QUEUE_PREFIX)) as [string, Batch][];
-      for (const [id, batch] of entries.sort((a, b) => a[1].time - b[1].time)) enqueue(id, batch);
+      entries.sort(([, a], [, b]) => a.time - b.time || a.sequence - b.sequence);
+      for (const [id, batch] of entries) enqueue(id, batch);
       for (const [id, batch] of arrivals) enqueue(id, batch);
       arrivals.clear();
       ready = true;

@@ -3,7 +3,7 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { fromStorage, loadSettings, readSettings, watchChanges } from '../../lib/settings';
+import { fromStorage, loadSettings, readSettings, watchVisible } from '../../lib/settings';
 import { apply, edits, fields, hasEdits, queueEdits, retryDelay, WRITE_INTERVAL_MS, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
@@ -26,6 +26,8 @@ function createSettings() {
   let submitted: Settings | undefined;
   let failures = 0;
   let sending: ReturnType<typeof queueEdits> | undefined;
+  let accepted = false;
+  let rollback: Settings | undefined;
   let closed = false;
   let lastWrite = Number.NEGATIVE_INFINITY;
 
@@ -39,9 +41,12 @@ function createSettings() {
     } else {
       // Only an actual change to this field supersedes a draft. Our own echo can arrive after a newer edit.
       const synced = edits(stored, next);
+      const draft = edits(submitted, unwrap(settings));
+      const local = edits(submitted, next);
       for (const key of fields) {
-        if (stamp?.owners?.[key] === owner) delete synced[key];
+        if (stamp?.owners?.[key] === owner && (!local[key] || draft[key])) delete synced[key];
       }
+      if (rollback) rollback = apply(rollback, synced);
       submitted = apply(submitted, synced);
       committed = apply(committed, synced);
       setSettings(reconcile(apply(unwrap(settings), synced)));
@@ -69,17 +74,25 @@ function createSettings() {
     const next = normalizeSettings(unwrap(settings));
     const changes = edits(submitted, next);
     if (!hasEdits(changes)) return;
+    rollback = submitted;
     submitted = next;
     lastWrite = Date.now();
     const enqueue = queueEdits(owner, changes);
     sending = enqueue;
-    void enqueue()
+    accepted = false;
+    const first = enqueue.send();
+    const handoff = closed ? Promise.any([first, enqueue.send()]) : first;
+    void handoff
       .catch(() => {
-        if (sending === enqueue) submitted = stored;
+        if (sending === enqueue && !accepted) {
+          submitted = rollback;
+          lastWrite -= WRITE_INTERVAL_MS / 2;
+        }
       })
       .finally(() => {
         if (sending !== enqueue) return;
         sending = undefined;
+        rollback = undefined;
         if (!closed && submitted && hasEdits(edits(submitted, unwrap(settings)))) schedule();
       });
   };
@@ -134,17 +147,21 @@ function createSettings() {
   };
 
   const initial = readSettings();
-  const unwatch = watchChanges((next, changes) => {
+  const unwatch = watchVisible((next, changes) => {
     const stamp = changes.settingsWrite?.newValue as Stamp | undefined;
     const previous = changes.settingsWrite?.oldValue as Stamp | undefined;
     accept(next, stamp?.id !== previous?.id ? stamp : undefined);
   }, initial);
+  const received = (changes: Record<string, unknown>) => {
+    if (sending && sending.id in changes) accepted = true;
+  };
+  browser.storage.local.onChanged.addListener(received);
   const flush = () => {
     closed = true;
     clearTimeout(typing);
     typing = undefined;
     // Repeat an unconfirmed handoff under the same local key before this document goes away.
-    if (sending) void sending().catch(() => {});
+    if (sending && !accepted) void sending.send().catch(() => {});
     if (submitted) write();
   };
   const resume = () => {
@@ -156,6 +173,7 @@ function createSettings() {
   onCleanup(() => {
     closed = true;
     unwatch();
+    browser.storage.local.onChanged.removeListener(received);
     window.removeEventListener('pageshow', resume);
     window.removeEventListener('pagehide', flush);
     clearTimeout(typing);

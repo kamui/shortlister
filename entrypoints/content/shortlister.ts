@@ -76,6 +76,10 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let mode: Mode = 'off';
   let lastSlot: Element | null = null;
   let lastKey = '';
+  let lastView: string | undefined;
+  /** How many results a lock this view may still replace came from. Infinity leaves the lock alone. */
+  let lockedFrom = Infinity;
+  let streamed = false;
   let observing = false;
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
   let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
@@ -208,6 +212,13 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const key = queryKey(location);
     lastSlot = slot;
     lastKey = key;
+    // Amazon streams a new sort, filter or page into this document. Until every result is in, the cutoffs are provisional.
+    const view = `${key}#${new URLSearchParams(location.search).get('page')}`;
+    if (view !== lastView) {
+      lockedFrom = Infinity;
+      streamed = lastView !== undefined;
+      lastView = view;
+    }
     // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
     setObserving(true);
 
@@ -245,9 +256,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
-    const locked = readLock(key, current);
+    const locked = cards.length > lockedFrom ? undefined : readLock(key, current);
     const result = sift(products, current, locked);
-    if (!locked && result.thresholds && products.length > 0) writeLock(searchKeys(key), current, result.thresholds);
+    if (!locked && result.thresholds && products.length > 0) {
+      writeLock(searchKeys(key), current, result.thresholds);
+      if (streamed) lockedFrom = cards.length;
+    }
 
     const marks = new Map<Element, Mark>();
     const indexOf = new Map(products.map((product, index) => [product.id, index]));

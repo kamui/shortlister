@@ -560,6 +560,56 @@ describe('pause and locked thresholds across pages', () => {
     expect(lockArg()).toBeUndefined();
   });
 
+  describe('when Amazon changes the results without reloading the page', () => {
+    // Amazon empties the slot as it changes the URL, then streams the new results in.
+    const change = async (path: string, page: string, ...batches: number[]) => {
+      history.replaceState(null, '', path);
+      const template = document.createElement('template');
+      template.innerHTML = page;
+      const incoming = [...template.content.querySelector('.s-main-slot')!.children];
+      slot().replaceChildren();
+      await flush();
+      for (const size of [...batches, incoming.length]) {
+        slot().append(...incoming.splice(0, size));
+        await flush();
+      }
+    };
+    const cutoffs = () => barLines().find((line) => line?.startsWith('≥'));
+
+    test('the cutoffs come from every result, not the first to arrive', async () => {
+      await load('/s?k=cable', PAGE_TWO);
+      const before = cutoffs();
+      await change('/s?k=cable&s=price-asc-rank', PAGE_ONE, 2, 1);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      expect(before).not.toBe(cutoffs());
+      expect(['A', 'B', 'C', 'D'].map(state)).toEqual(['pass', 'pass', 'pass', 'hidden']);
+    });
+
+    test('page 2 keeps the cutoffs from page 1, and so does going back', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE, 2);
+      await change('/s?k=cable&page=2', searchPage(...['V', 'W', 'X', 'Y', 'Z'].map((asin) => rated(asin, 4.9, 90000)), rated('P', 4.5, 600)), 1, 3);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      await change('/s?k=cable&page=1', PAGE_TWO, 1);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test('a search already locked keeps its cutoffs when the shopper returns to it', async () => {
+      await load('/s?k=cable', PAGE_ONE);
+      await change('/s?k=cable&s=price-asc-rank', PAGE_TWO, 1);
+      await change('/s?k=cable', PAGE_TWO, 1);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+  });
+
+  test('a result added after a full page load does not move the cutoffs', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    slot().insertAdjacentHTML('beforeend', rated('Z1', 4.9, 90000) + rated('Z2', 4.9, 80000) + rated('Z3', 4.9, 70000));
+    await flush();
+    expect(state('Z1')).toBe('pass');
+    expect(barLines()).toContain('≥4.6★ · 800+ ratings');
+  });
+
   test('changing a setting in the lock key discards the lock', async () => {
     await load('/s?k=cable', PAGE_ONE);
     await saveSettings({ shortlist: { enabled: true, size: 4 } });

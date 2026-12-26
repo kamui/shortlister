@@ -12,7 +12,7 @@ export type Verdict = 'pass' | 'fail' | 'inconclusive';
 /** The report job's verdict: `cancelled` when the browser jobs were cancelled and checked nothing. */
 export type RunVerdict = Verdict | 'cancelled';
 
-export const CHECKS = ['page', 'cards', 'rated', 'popoverUrl', 'popover', 'ratingBars', 'bar', 'states', 'shown', 'pause'] as const;
+export const CHECKS = ['page', 'cards', 'rated', 'popoverUrl', 'priced', 'popover', 'ratingBars', 'bar', 'states', 'shown', 'pause'] as const;
 export type CheckName = (typeof CHECKS)[number];
 
 export interface Check {
@@ -44,6 +44,7 @@ export interface Metrics {
   cards: number;
   ratedPct: number;
   popoverPct: number;
+  pricedPct: number;
   sponsoredCards: number;
   sponsoredWidgets: number;
   layout: string;
@@ -214,7 +215,7 @@ export function failureReport(pages: PageResult[], runUrl: string): string {
         ...checks.map((check) => `- Failed check \`${check.name}\`: ${check.detail}`),
         ...page.failed.filter((name) => !checks.some((c) => c.name === name)).map((name) => `- Failed check \`${name}\``),
         m
-          ? `- Parse rates: ${pct(m.ratedPct)} of ${m.cards} cards have a rating and a count, ${pct(m.popoverPct)} have a popover URL`
+          ? `- Parse rates: ${pct(m.ratedPct)} of ${m.cards} cards have a rating and a count, ${pct(m.popoverPct)} have a popover URL, ${pct(m.pricedPct)} have a price`
           : '- Parse rates: not measured',
         '',
       ];

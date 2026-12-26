@@ -7,12 +7,13 @@ import {
   parseRatings,
   ratingInputs,
   readCard,
+  readPrice,
   type CardData,
 } from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
 import { countFormat, starFormat, t } from '../../lib/i18n';
 import { fromStorage, readSettings, watchSettings } from '../../lib/settings';
-import { usesBreakdowns, type Settings } from '../../lib/settings-model';
+import { usesBreakdowns, type Settings, type Sort } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
 import { createRatingBars, RATING_BARS_ATTR } from './rating-bars';
 import { isPaused, queryKey, readLock, setPaused, viewKey, writeLock } from './session';
@@ -54,8 +55,13 @@ interface Written {
   barsElement: HTMLElement | null;
 }
 
+interface PricedCard extends CardData {
+  /** Null unless the page is sorted by price. */
+  price: number | null;
+}
+
 interface CachedCard extends ReturnType<typeof ratingInputs> {
-  data: CardData;
+  data: PricedCard;
   content: Element | null;
 }
 
@@ -67,7 +73,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const html = document.documentElement;
   const written = new Map<HTMLElement, Written>();
   const cardData = new WeakMap<Element, CachedCard>();
-  const slotReorders = new WeakMap<Element, boolean>();
+  const slotReorders = new WeakSet<Element>();
   const breakdowns = new Map<string, BreakdownResult>();
   // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
   const rankedShares = new Map<string, number | undefined>();
@@ -84,7 +90,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let mode: Mode = 'off';
   let lastSlot: Element | null = null;
   let lastView = viewKey();
-  let lastResults: CardData[] = [];
+  let lastResults: PricedCard[] = [];
+  /** The order picked in the bar, for this page only. */
+  let pageSort: Sort | undefined;
+  /** The order of the last run, or null if the page kept Amazon's whatever is picked here. */
+  let lastSort: Sort | null | undefined;
   let settleAt = 0;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingView = lastView;
@@ -136,7 +146,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   });
 
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted) run();
+    // This also fires once the page has loaded. By then a late stylesheet may have made the results a grid.
+    if (event.persisted || lastSort === null) run();
   };
   addEventListener('pageshow', onPageShow);
 
@@ -243,14 +254,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (__SHORTLISTER_E2E__ && document.querySelector('meta[name="shortlister:e2e-throw"]'))
       throw new Error('shortlister:e2e-throw');
     const begin = __SHORTLISTER_E2E__ ? performance.now() : 0;
-    const current = settings;
+    let current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);
     const key = queryKey();
     lastSlot = slot;
     clearTimeout(lockTimer);
     const next = viewKey(key);
     const newView = next !== lastView;
-    if (newView) throttleBar = false;
+    if (newView) {
+      throttleBar = false;
+      pageSort = undefined;
+    }
     lastView = next;
 
     const paused = isPaused(key);
@@ -268,13 +282,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     mode = 'active';
     cleanMarks(slot);
 
-    const reorder = isFeaturedSort(location.search) && reorders(slot);
+    const sort = isFeaturedSort(location.search) && reorders(slot) ? (pageSort ?? current.sortBy) : null;
+    current = { ...current, sortBy: sort ?? 'amazon' };
+    const reorder = current.sortBy !== 'amazon';
+    // Set before the cards are parsed, which reads prices only for this order.
+    lastSort = sort;
     const children = [...slot.children];
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
     if (settleAt || next !== pendingView) trackResults(next, cards);
     lastResults = cards.map(parse);
-    const ranking = reorder && current.sortByScore && usesBreakdowns(current);
+    const ranking = sort === 'score' && usesBreakdowns(current);
     // The URL can change before the results do, so start afresh once they're all new too. Later, a page which redraws the
     // same search keeps its order, unless the URL last changed after its results did.
     resortPending ||= newView;
@@ -347,7 +365,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
     for (const child of children) write(child as HTMLElement, marks.get(child) ?? UNMARKED);
     finishLoading();
-    showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
+    showBar(slot, barState(result, sort, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, result.awaitingBreakdown);
     void readCached();
 
@@ -362,22 +380,23 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function reorders(slot: Element): boolean {
-    const cached = slotReorders.get(slot);
-    if (cached !== undefined) return cached;
+    if (slotReorders.has(slot)) return true;
     const { display } = getComputedStyle(slot);
     const reorder = display === 'grid' || display === 'flex';
-    // A stylesheet still loading can change the slot's display, so only a loaded page's answer is kept.
-    if (document.readyState === 'complete') slotReorders.set(slot, reorder);
+    // A stylesheet can change the slot's display until the page has loaded, or make it a grid even later.
+    if (reorder && document.readyState === 'complete') slotReorders.add(slot);
     return reorder;
   }
 
-  function parse(card: HTMLElement): CardData {
+  function parse(card: HTMLElement): PricedCard {
     const cached = cardData.get(card);
     const content = card.lastElementChild;
     const inputs = ratingInputs(card);
+    const price = lastSort === 'price' ? readPrice(card) : null;
     if (
       cached?.content === content &&
       cached.data.asin === card.dataset.asin &&
+      cached.data.price === price &&
       (!settleAt || cached.data.sponsored === isSponsored(card)) &&
       cached.count === inputs.count &&
       cached.label === inputs.label &&
@@ -385,16 +404,23 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     ) {
       return cached.data;
     }
-    const data = readCard(card, location.href, inputs);
+    const data = { ...readCard(card, location.href, inputs), price };
     cardData.set(card, { data, content, ...inputs });
     return data;
   }
 
-  function barState(result: SiftResult, total: number, widgetsHidden: number, filtering: boolean): StatusBarState {
+  function barState(
+    result: SiftResult,
+    sort: Sort | null,
+    total: number,
+    widgetsHidden: number,
+    filtering: boolean,
+  ): StatusBarState {
     if (result.pageUnreadable || !result.thresholds) return { mode: 'unreadable' };
     if (total === 0 && widgetsHidden === 0) return { mode: 'empty' };
     return {
       mode: 'normal',
+      sort,
       shown: result.shown.length,
       total,
       thresholds: result.thresholds,
@@ -497,7 +523,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function showBar(slot: Element, state: StatusBarState, throttle: boolean) {
-    bar ??= createStatusBar({ onToggleReveal: toggleReveal, onTogglePause: togglePause });
+    bar ??= createStatusBar({ onSort: sortPage, onToggleReveal: toggleReveal, onTogglePause: togglePause });
     if (!barMounted(slot)) bar.mount(slot);
     const json = JSON.stringify(state);
     if (json === barRendered) return cancelBarUpdate();
@@ -524,6 +550,13 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     cancelBarUpdate();
     barRendered = '';
     bar?.destroy();
+  }
+
+  function sortPage(sort: Sort) {
+    pageSort = sort;
+    // If the search has just changed, the pick goes with the old one and the menu has to go back to the default.
+    barRendered = '';
+    run();
   }
 
   function toggleReveal() {

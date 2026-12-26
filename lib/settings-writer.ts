@@ -2,7 +2,7 @@ import { browser } from '#imports';
 import { fromStorage, readRaw, PROGRESS, type Guard, type Changes } from './settings';
 import { normalizeSettings } from './settings-model';
 import {
-  edits, eventTime, fields, flatten, hasEdits, offKey, requestSwitches, QUEUE_PREFIX, retryDelay, stampKey, submission, type Batch, type Edit, type Field, type Stamp,
+  edits, eventTime, fields, flatten, hasEdits, offKey, requestSwitches, QUEUE_PREFIX, retryDelay, stampKey, submission, type Batch, type Edit, type Field, type Stamp, type Value,
 } from './settings-edits';
 
 type Pending = Edit & Pick<Batch, 'owner' | 'sequence'>;
@@ -84,7 +84,7 @@ export function listenForSettingsEdits() {
     const correction = guard[key];
     const id = stampFor(key)?.id;
     if (correction ? correction.id === id : edit.to === false) {
-      guard[key] = { id, written: raw[key] as Edit['to'] | undefined, value: edit.to };
+      guard[key] = { id, written: raw[key] as Value | undefined, value: edit.to };
     }
   };
 
@@ -268,7 +268,7 @@ export function listenForSettingsEdits() {
         const stored = flatten(fromStorage(raw));
         const legacy = flatten(normalizeSettings(raw.settings));
         const id = crypto.randomUUID();
-        const values: Record<string, number | boolean | string | Stamp> = {};
+        const values: Record<string, Value | string | Stamp> = {};
         for (const key of fields) {
           const edit = pending[key];
           if (!edit) continue;

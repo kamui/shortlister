@@ -73,6 +73,8 @@ export const MIN_CARDS = 10;
  */
 export const MIN_RATED_PCT = 80;
 export const MIN_POPOVER_PCT = 80;
+/** Stores leave out the price of what they won't ship to you: 62% had one on amazon.de from the US on 2026-12-26. */
+export const MIN_PRICED_PCT = 30;
 export const POPOVER_SAMPLES = 3;
 /** Shortlister's default `minResults`. */
 export const MIN_RESULTS = 3;

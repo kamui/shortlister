@@ -12,12 +12,13 @@ On the search results pages of the [Amazon stores it supports](https://github.co
 
 - the page address, to recognise a search page and to tell one search from another;
 - for each result, its product ID (ASIN), star rating, number of ratings, whether it's sponsored, and the address of Amazon's rating popup;
+- each result's price, only while a page is sorted by lowest price;
 - sponsored blocks among the results.
 
 ## What Shortlister stores
 
 - **Your settings**, in the browser's sync storage, until you change them. Shortlister saves pending edits in local extension storage, with the time of each edit and a random label for the popup, so it can retry if you close the popup. It uses browser alarms to retry and removes pending edits after they sync or a newer change replaces them. After an interrupted save, it can keep the affected values and a random write label locally to correct a late write. This record expires after five minutes and is removed when the extension next runs. Sync storage includes random labels for Shortlister's popup or background script, the last write to each setting and the last time you turned off Shortlister, either rating filter or the bars. Each write also notes that setting's value in the format 0.2.1 used, or its default. These help Shortlister recognise its own changes, pick up changes made in 0.2.1 and ignore older requests to turn those switches on. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Shortlister.
-- **Rating breakdowns**, only for the 5★/1★ filters and the rating bars: store, product ID, percentage of ratings at each star level, and the time checked. While any of these is on, "Sort by score" uses them too. These are kept in local extension storage and used for 24 hours. At most once an hour, when Shortlister checks a rating breakdown, it deletes older entries, trims the list to about 2,000 entries, and stores the time it did so. Turning both filters and the rating bars off clears this cache. If queued checks add entries afterwards, Shortlister clears them at the next browser start if all three are still off.
+- **Rating breakdowns**, only for the 5★/1★ filters and the rating bars: store, product ID, percentage of ratings at each star level, and the time checked. While any of these is on, the score order uses them too. These are kept in local extension storage and used for 24 hours. At most once an hour, when Shortlister checks a rating breakdown, it deletes older entries, trims the list to about 2,000 entries, and stores the time it did so. Turning both filters and the rating bars off clears this cache. If queued checks add entries afterwards, Shortlister clears them at the next browser start if all three are still off.
 - **If Amazon limits requests:** the time until which rating breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Shortlister.
 - **For each search in a tab:** the star and rating thresholds in use, the settings they came from, and whether you paused Shortlister. These are filed under the search page's address, which includes your search words, in the tab's session storage for that Amazon site, until your browser ends the tab's session, usually when you close the tab.
 
@@ -30,7 +31,7 @@ The 5★ and 1★ filters and the rating bars are on by default. Turning all thr
 With any of them on, Shortlister requests Amazon's own rating popup for some results, to read the share of ratings at each star level:
 
 - The request goes to the same Amazon store you're browsing, using your Amazon session (its cookies), so Amazon can tell which products were looked up.
-- Only results that pass the star and rating-count thresholds are checked, as you scroll near them, with at most 20 requests per page load.
+- Only results that pass the star and rating-count thresholds are checked, once they're near the screen, with at most 20 requests per page load.
 - A checked result is cached for 24 hours.
 - If Amazon limits requests, Shortlister stops checking for 30 minutes.
 

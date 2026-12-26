@@ -640,9 +640,9 @@ const breakdownsOff = {
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
 };
 
-async function holdFirstSave() {
+async function holdFirstSave(initial = breakdownsOff) {
   const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
-  const set = await renderPopup(breakdownsOff);
+  const set = await renderPopup(initial);
   const pending = deferred<void>();
   set.mockImplementationOnce(async (update) => {
     await persist(update);
@@ -661,6 +661,18 @@ test.each(['switch', 'reset'])('pagehide preserves an opt-out synced during a %s
   pending.resolve();
   expect(set).toHaveBeenCalledOnce();
   expect((await loadSettings()).ratingBars).toBe(false);
+});
+
+test('pagehide saves a fresh opt-out even when it matches the switch value sent before sync', async () => {
+  const { set, persist, pending } = await holdFirstSave({ ...breakdownsOff, ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  await persist({ ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  fireEvent.click(toggle('Show rating bars'));
+  window.dispatchEvent(new Event('pagehide'));
+  pending.resolve();
+  expect(await loadSettings()).toEqual(breakdownsOff);
+  expect(set).toHaveBeenCalledTimes(2);
 });
 
 test('pagehide saves a later number edit without replaying the bars setting from Reset', async () => {

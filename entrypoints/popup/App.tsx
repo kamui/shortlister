@@ -29,7 +29,7 @@ function createSettings() {
   let observed: Settings | undefined;
   let sent: Settings | undefined;
   let unconfirmed = new Set<SettingsKey>();
-  let replaceAll = false;
+  let explicit = new Set<SettingsKey>();
 
   const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
@@ -39,7 +39,7 @@ function createSettings() {
 
   const accept = (next: Settings) => {
     if (!sent) endUndo();
-    replaceAll = false;
+    explicit.clear();
     observed = sent = structuredClone(next);
     setSettings(reconcile(next));
   };
@@ -53,13 +53,14 @@ function createSettings() {
     const next = normalize();
     dirty = false;
     // On close, retry only the keys still unconfirmed and include any edits since the last submission.
-    const keys = changedKeys(next, replaceAll ? undefined : sent);
+    const keys = changedKeys(next, sent);
+    for (const key of explicit) keys.add(key);
+    explicit.clear();
     for (const key of unconfirmed) keys.add(key);
     if (!keys.size) {
       if (!writing) catchUp();
       return;
     }
-    replaceAll = false;
     writing++;
     lastWrite = Date.now();
     // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
@@ -120,7 +121,7 @@ function createSettings() {
   };
 
   const replace = (next: Settings) => {
-    replaceAll = true;
+    explicit = changedKeys(next);
     setSettings(reconcile(structuredClone(next)));
     commit();
   };
@@ -144,8 +145,10 @@ function createSettings() {
     if (previous) replace(previous);
   };
 
-  const edited = (change: () => void) => () => {
+  const edited = (change: () => void) => (key: SettingsKey = 'settings') => {
     endUndo();
+    // After sync supersedes a save, choosing the same value again is a new edit.
+    if (observed && sent && changedKeys(observed, sent).has(key)) explicit.add(key);
     change();
   };
 
@@ -304,9 +307,9 @@ export function App() {
     if (done) commit();
     else type();
   };
-  const toggle = (apply: (checked: boolean) => void) => (checked: boolean) => {
+  const toggle = (apply: (checked: boolean) => void, key: SettingsKey = 'settings') => (checked: boolean) => {
     apply(checked);
-    commit();
+    commit(key);
   };
 
   return (
@@ -415,7 +418,7 @@ export function App() {
               <Switch
                 id="ratingBars"
                 checked={settings.ratingBars}
-                onChange={toggle((checked) => setSettings('ratingBars', checked))}
+                onChange={toggle((checked) => setSettings('ratingBars', checked), 'ratingBars')}
               />
               <label class="label" for="ratingBars">
                 {t('popup_ratingBars')}

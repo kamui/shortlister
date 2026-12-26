@@ -18,6 +18,11 @@ export function isSearchPath(pathname: string): boolean {
   return /(^|\/)s(\/|$)/.test(pathname);
 }
 
+/** Featured can have three names or no sort parameter. Preserve Amazon’s order for unknown sorts. */
+export function isFeaturedSort(search: string): boolean {
+  return /^(relevance(blender|rank)|featured-rank)?$/.test(new URLSearchParams(search).get('s') ?? '');
+}
+
 export function findResultCards(root: ParentNode): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(`.s-main-slot > ${RESULT_CARD}`));
 }

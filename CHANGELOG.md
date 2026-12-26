@@ -12,6 +12,10 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 - Shortlister now requests Amazon's rating popups while the rating bars are on, even with both the 5★ and 1★ filters off. The same limits apply. Turn the filters and the bars all off to stop scheduling checks and delete the stored rating breakdowns. Checks already queued can still run.
 
+### Fixed
+
+- Picking a sort on Amazon, such as "Price: Low to High", now keeps Amazon's order. Before, Shortlister sorted those results by score again and moved "Best available" and unrated results to the end. "Sort by score" applies only to Amazon's Featured sort ([#85](https://github.com/kamui/shortlister/issues/85)).
+
 ## [0.2.1] - 2026-12-06
 
 Fixes and refinements: Amazon's page sees less of Shortlister, the settings menu on the page behaves better, and the 5★ and 1★ filters do less work and no longer leave stored ratings behind.

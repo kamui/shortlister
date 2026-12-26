@@ -890,7 +890,7 @@ test.each([
   ['Minimums', 'Shortlister hides results below either minimum'],
   ['Shortlist', 'Later pages keep those cutoffs'],
   ['Minimum results', 'If fewer results than this pass'],
-  ['Sort by score', 'Orders results by score'],
+  ['Sort by score', "On Amazon's Featured sort, orders results by score"],
 ])('the %s info button toggles the explanation it controls', async (name, text) => {
   await renderPopup();
 

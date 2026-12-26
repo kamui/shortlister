@@ -2,6 +2,7 @@ import {
   findPaginationLinks,
   findResultCards,
   findSponsoredWidgets,
+  isFeaturedSort,
   ratingInputs,
   readCard,
   type CardData,
@@ -224,7 +225,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     mode = 'active';
     cleanMarks(slot);
 
-    const reorder = reorders(slot);
+    const reorder = isFeaturedSort(location.search) && reorders(slot);
     const children = Array.from(slot.children);
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];

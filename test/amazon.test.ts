@@ -4,6 +4,7 @@ import {
   findResultCards,
   findSponsoredWidgets,
   isCaptchaPage,
+  isFeaturedSort,
   isSearchPath,
   parseBreakdown,
   readCard,
@@ -53,6 +54,30 @@ describe('isSearchPath', () => {
 
   test.each(['/stores/x', '/sp', '/dp/B0', '/', '/gp/s-help'])('rejects %s', (path) => {
     expect(isSearchPath(path)).toBe(false);
+  });
+});
+
+describe('isFeaturedSort', () => {
+  test.each([
+    '',
+    '?k=cable',
+    '?k=cable&s=',
+    '?k=cable&s=featured-rank',
+    '?k=cable&s=relevanceblender',
+    '?k=novels&i=stripbooks&s=relevancerank&page=2',
+  ])('recognises Featured on %s', (search) => {
+    expect(isFeaturedSort(search)).toBe(true);
+  });
+
+  test.each([
+    'price-asc-rank',
+    'price-desc-rank',
+    'review-rank',
+    'date-desc-rank',
+    'exact-aware-popularity-rank',
+    'a-sort-amazon-adds-later',
+  ])('is false when the shopper picked %s', (sort) => {
+    expect(isFeaturedSort(`?k=cable&s=${sort}&page=2`)).toBe(false);
   });
 });
 

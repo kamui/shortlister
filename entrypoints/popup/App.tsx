@@ -30,7 +30,7 @@ function createSettings() {
   const observed: Partial<Record<Field, string | null>> = {};
   // Each popup has its own owner. Remember which local write was already in flight when
   // this popup edited a field, so its eventual echo cannot replace the newer choice.
-  type Sending = { id: string; sent: Partial<Record<Field, unknown>> };
+  type Sending = { id: string; sent: Partial<Record<Field, { owner: string; to: number | boolean }>> };
   let sendingToSync: Sending | undefined;
   const earlier: Partial<Record<Field, string>> = {};
   const submittedAfter: Partial<Record<Field, string>> = {};
@@ -38,7 +38,8 @@ function createSettings() {
     if (!submitted || !sendingToSync) return;
     const draft = edits(submitted, unwrap(settings));
     for (const key of fields) {
-      if (draft[key] && sendingToSync.sent[key]) earlier[key] = sendingToSync.id;
+      const sent = sendingToSync.sent[key];
+      if (draft[key] && sent && sent.owner !== owner) earlier[key] = sendingToSync.id;
     }
   };
   let accepted = false;
@@ -70,8 +71,9 @@ function createSettings() {
         observed[key] = source?.id ?? null;
         if (source && source.owner !== owner && source.id === earlier[key]) {
           // A draft with no queued predecessor must save against the value that just landed.
-          if (draft[key] && submittedAfter[key] !== source.id) {
+          if (submittedAfter[key] !== source.id) {
             submitted = apply(submitted, { [key]: local[key] });
+            if (rollback) rollback = apply(rollback, { [key]: local[key] });
           }
           delete synced[key];
           continue;
@@ -110,18 +112,26 @@ function createSettings() {
     if (!submitted || typing !== undefined) return;
     const next = normalizeSettings(unwrap(settings));
     const changes = edits(submitted, next);
+    for (const key of fields) {
+      const sent = sendingToSync?.sent[key];
+      if (changes[key]) changes[key].baseId = observed[key] ?? null;
+      // Both clicks can fit into one trailing save. The switch then matches this menu's
+      // starting value but still has to undo the other menu's outstanding write.
+      else if (sent && earlier[key] === sendingToSync?.id && submittedAfter[key] !== earlier[key]) {
+        const to = flatten(next)[key];
+        if (sent.to !== to) changes[key] = { from: sent.to, to, baseId: earlier[key] };
+      }
+    }
     if (!hasEdits(changes)) return;
     rollback = submitted;
     submitted = next;
     lastWrite = Date.now();
-    for (const key of fields) {
-      if (changes[key]) {
-        changes[key].baseId = observed[key] ?? null;
-        submittedAfter[key] = earlier[key];
-      }
-    }
     const enqueue = queueEdits(owner, changes);
-    for (const key of fields) if (changes[key]) latest[key] = enqueue.sequence;
+    for (const key of fields) {
+      if (!changes[key]) continue;
+      latest[key] = enqueue.sequence;
+      submittedAfter[key] = earlier[key];
+    }
     sending = enqueue;
     accepted = false;
     const first = enqueue.send();

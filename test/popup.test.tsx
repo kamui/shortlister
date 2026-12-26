@@ -2085,3 +2085,28 @@ test('the retry alarm also covers failed startup reads', async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(await fakeBrowser.alarms.get('retry-settings')).toBeUndefined();
 });
+
+test.each([false, true])('a reversal during a trailing sort edit survives closing before the first save (%s)', async (closeFirst) => {
+  const { release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  expect(toggle('Show rating bars').checked).toBe(false);
+  if (closeFirst) closePopup();
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  if (!closeFirst) {
+    expect(toggle('Show rating bars').checked).toBe(false);
+    closePopup();
+  }
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: !filtersOff.sortByScore });
+});

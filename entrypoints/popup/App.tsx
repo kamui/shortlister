@@ -2,7 +2,7 @@ import { Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
-import { t } from '../../lib/i18n';
+import { countFormat, starFormat, t } from '../../lib/i18n';
 import { fromStorage, PROGRESS, readSettings, watchVisible, type Changes } from '../../lib/settings';
 import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, submission, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
@@ -370,8 +370,6 @@ function HelpRow(props: Explained & { children: JSX.Element }) {
 export function App() {
   const { settings, committed, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
-  const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const countFormat = new Intl.NumberFormat();
   const stars = (value: number) => t('popup_stars_value', starFormat.format(value));
   const [explained, setExplained] = createSignal<string>();
   const explainers: Explainers = {

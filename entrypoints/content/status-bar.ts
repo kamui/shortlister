@@ -1,4 +1,4 @@
-import { t } from '../../lib/i18n';
+import { countFormat, starFormat, t } from '../../lib/i18n';
 import type { Thresholds } from '../../lib/sift';
 import { attachSettingsMenu } from './settings-menu';
 import CSS from './status-bar.css?inline';
@@ -49,8 +49,6 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   destroy(): void;
 } {
   // The messages follow the browser's locale, not the page's, so the numbers do too.
-  const count = new Intl.NumberFormat();
-  const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   // Built in, because a page can define a custom element first and read even its closed root through ElementInternals.
   const host = document.createElement('div');
   host.setAttribute(STATUS_BAR_ATTR, '');
@@ -70,7 +68,7 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   };
   appendElement(text, 'strong').textContent = t('bar_brand');
   const summary = appendElement(text, 'span');
-  summary.setAttribute('role', 'status');
+  summary.role = 'status';
   const thresholds = line();
   const sponsored = line();
   const fallback = line();
@@ -111,22 +109,22 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
       setText(
         summary,
         state.mode === 'normal'
-          ? t('bar_showing', count.format(state.shown), count.format(state.total))
+          ? t('bar_showing', countFormat.format(state.shown), countFormat.format(state.total))
           : t(`bar_${state.mode}`),
       );
       setLine(
         thresholds,
-        normal && t('bar_thresholds', stars.format(normal.thresholds.stars), count.format(normal.thresholds.ratings)),
+        normal && t('bar_thresholds', starFormat.format(normal.thresholds.stars), countFormat.format(normal.thresholds.ratings)),
       );
-      setLine(sponsored, normal?.sponsoredHidden ? t('bar_sponsored', count.format(normal.sponsoredHidden)) : null);
-      setLine(fallback, normal?.fallbackAdded ? t('bar_fallback', count.format(normal.fallbackAdded)) : null);
-      setLine(checking, breakdown?.checking ? t('bar_checking', count.format(breakdown.checking)) : null);
-      setLine(unchecked, breakdown?.unavailable ? t('bar_unchecked', count.format(breakdown.unavailable)) : null);
+      setLine(sponsored, normal?.sponsoredHidden ? t('bar_sponsored', countFormat.format(normal.sponsoredHidden)) : null);
+      setLine(fallback, normal?.fallbackAdded ? t('bar_fallback', countFormat.format(normal.fallbackAdded)) : null);
+      setLine(checking, breakdown?.checking ? t('bar_checking', countFormat.format(breakdown.checking)) : null);
+      setLine(unchecked, breakdown?.unavailable ? t('bar_unchecked', countFormat.format(breakdown.unavailable)) : null);
       setLine(rateLimited, breakdown?.rateLimited ? t('bar_rate_limited') : null);
 
       let revealLabel: string | null = null;
       if (normal?.revealed) revealLabel = t('bar_hide');
-      else if (normal?.hiddenCount) revealLabel = t('bar_show_hidden', count.format(normal.hiddenCount));
+      else if (normal?.hiddenCount) revealLabel = t('bar_show_hidden', countFormat.format(normal.hiddenCount));
       let pauseLabel: string | null = null;
       if (state.mode === 'paused') pauseLabel = t('bar_resume');
       else if (normal) pauseLabel = t('bar_pause');

@@ -5,6 +5,7 @@ import {
   findSponsoredWidgets,
   isCaptchaPage,
   isSearchPath,
+  keepsAmazonOrder,
   parseBreakdown,
   readCard,
 } from '../lib/amazon';
@@ -53,6 +54,26 @@ describe('isSearchPath', () => {
 
   test.each(['/stores/x', '/sp', '/dp/B0', '/', '/gp/s-help'])('rejects %s', (path) => {
     expect(isSearchPath(path)).toBe(false);
+  });
+});
+
+describe('keepsAmazonOrder', () => {
+  test.each(['', '?k=cable', '?k=cable&s=', '?k=cable&s=relevanceblender', '?k=novels&i=stripbooks&s=relevancerank&page=2'])(
+    'is false on Featured: %s',
+    (search) => {
+      expect(keepsAmazonOrder(search)).toBe(false);
+    },
+  );
+
+  test.each([
+    'price-asc-rank',
+    'price-desc-rank',
+    'review-rank',
+    'date-desc-rank',
+    'exact-aware-popularity-rank',
+    'a-sort-amazon-adds-later',
+  ])('is true when the shopper picked %s', (sort) => {
+    expect(keepsAmazonOrder(`?k=cable&s=${sort}&page=2`)).toBe(true);
   });
 });
 

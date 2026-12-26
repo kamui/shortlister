@@ -248,6 +248,63 @@ describe('first apply', () => {
     expect(document.querySelectorAll('[style*="order"]')).toHaveLength(0);
   });
 
+  describe("Amazon's sort", () => {
+    const ordered = () => slot().querySelectorAll(':scope > [style*="order"]');
+    // A and C pass, B and E come back as Best available, and U is unrated. By score C leads and U is last.
+    const MIXED = searchPage(
+      card({ asin: 'U' }),
+      rated('B', 4.3, 3000),
+      rated('A', 4.5, 60),
+      rated('D', 3.0, 500),
+      rated('C', 4.9, 9000),
+      rated('E', 4.6, 5),
+    );
+    const byOrder = () =>
+      [...slot().querySelectorAll<HTMLElement>(':scope > [data-shortlister-state]:not([data-shortlister-state="hidden"])')]
+        .sort((a, b) => Number(order(a)) - Number(order(b)))
+        .map((element) => element.dataset.asin);
+
+    beforeEach(() => saveSettings({ sortByScore: true, minResults: 4, shortlist: { enabled: false, size: 10 } }));
+
+    test.each(['', '&s=relevanceblender', '&s=relevancerank'])('on Featured (%j) the score decides the order', async (sort) => {
+      await load(`/s?k=cable${sort}`, MIXED);
+      expect(byOrder()).toEqual(['C', 'A', 'B', 'E', 'U']);
+    });
+
+    test.each(['price-asc-rank', 'price-desc-rank', 'date-desc-rank', 'some-new-rank'])(
+      'on %s every result stays where Amazon put it',
+      async (sort) => {
+        await load(`/s?k=cable&s=${sort}`, MIXED);
+        expect(byOrder()).toEqual(['U', 'B', 'A', 'C', 'E']);
+        expect(['B', 'E'].map((asin) => cardEl(asin).querySelector('[data-shortlister-label]')?.textContent)).toEqual([
+          'Best available',
+          'Best available',
+        ]);
+        expect(state('D')).toBe('hidden');
+        expect(ordered()).toHaveLength(0);
+        barButton('Show hidden').click();
+        expect(reasons()).toHaveProperty('D');
+        expect(ordered()).toHaveLength(0);
+      },
+    );
+
+    test('switching sorts on the same page drops the score order and brings it back, without touching settings', async () => {
+      await load('/s?k=cable', MIXED);
+      const set = vi.spyOn(fakeBrowser.storage.sync, 'set');
+      const resort = async (path: string) => {
+        history.replaceState(null, '', path);
+        document.body.append(document.createElement('div'));
+        await flush();
+      };
+      await resort('/s?k=cable&s=price-asc-rank');
+      expect(ordered()).toHaveLength(0);
+      await resort('/s?k=cable&s=relevanceblender');
+      expect(byOrder()).toEqual(['C', 'A', 'B', 'E', 'U']);
+      expect(set).not.toHaveBeenCalled();
+      set.mockRestore();
+    });
+  });
+
   test('an unreadable page shows the notice and filters nothing', async () => {
     const unreadable = searchPage(
       card({ asin: 'U1', ratingLabel: '4.5 out of 5 stars' }),
@@ -745,6 +802,16 @@ describe('breakdowns', () => {
     expect(observed).toHaveLength(0);
     expect(disconnected).toBe(1);
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
+  });
+
+  test("a breakdown that arrives leaves Amazon's sort alone", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(popover([80, 10, 5, 3, 2]))));
+    await saveSettings({ ...FIVE_STAR, sortByScore: true });
+    await load('/s?k=cable&s=price-asc-rank&page=2', PAGE_ONE);
+    intersect!([cardEl('A'), cardEl('C')]);
+    await flush();
+    expect(['A', 'B', 'C'].map(state)).toEqual(['pass', 'pending', 'pass']);
+    expect(slot().querySelectorAll(':scope > [style*="order"]')).toHaveLength(0);
   });
 
   describe('rating bars', () => {

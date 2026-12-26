@@ -49,7 +49,7 @@ YOU STAY IN CONTROL
 • "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
 • Pause Shortlister for one search in one tab, or switch it off in the settings.
 • The gear in the bar opens the settings on the page, so you don't need to pin Shortlister to the toolbar. The toolbar icon opens the same settings.
-• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and whether to sort by score. Changes apply right away.
+• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and whether to sort Amazon's Featured results by score. Changes apply right away.
 
 PRIVACY
 

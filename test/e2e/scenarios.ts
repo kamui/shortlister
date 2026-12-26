@@ -747,6 +747,38 @@ export const SCENARIOS: Scenario[] = [
       Object.assign(details, { via, drawn });
     },
   },
+  {
+    id: 14,
+    name: "Amazon's sort",
+    async run({ session: { page }, details }) {
+      // Thin shows its "Best available" results out of page order, and list shows its unrated one last.
+      const shown = (fixture: Fixture) => fixture.cards.filter((c) => c.expect !== 'hidden').map((c) => c.asin);
+      await presetSettings(page, { sortByScore: true });
+      for (const [name, fixture] of [
+        ['thin', FIXTURES.thin],
+        ['list', FIXTURES.list],
+      ] as const) {
+        await openSearch(page, urlOf(fixture, name, '&s=relevanceblender'));
+        const featured = visualOrder(await readCards(page));
+        assert.notDeepEqual(featured, shown(fixture), `${name}: Featured results are reordered`);
+
+        for (const sort of ['price-asc-rank', 'a-sort-amazon-adds-later']) {
+          await openSearch(page, urlOf(fixture, name, `&s=${sort}`));
+          assert.deepEqual(visualOrder(await readCards(page)), shown(fixture), `${name}: ${sort} keeps the page order`);
+          await reveal(page);
+          assert.deepEqual(
+            visualOrder(await readCards(page)),
+            fixture.cards.map((c) => c.asin),
+            `${name}: ${sort} keeps revealed results in place`,
+          );
+        }
+
+        await openSearch(page, urlOf(fixture, name));
+        assert.deepEqual(visualOrder(await readCards(page)), featured, `${name}: back on Featured`);
+        details[name] = featured;
+      }
+    },
+  },
 ];
 
 /** #1's median run budget for parse + sift + apply. A scaled median over it fails. */

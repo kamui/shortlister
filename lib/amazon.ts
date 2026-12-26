@@ -18,6 +18,11 @@ export function isSearchPath(pathname: string): boolean {
   return /(^|\/)s(\/|$)/.test(pathname);
 }
 
+/** Whether the shopper picked a sort on Amazon. Featured goes by either name below, or none; any other value counts as picked. */
+export function keepsAmazonOrder(search: string): boolean {
+  return !/^(relevance(blender|rank))?$/.test(new URLSearchParams(search).get('s') ?? '');
+}
+
 export function findResultCards(root: ParentNode): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(`.s-main-slot > ${RESULT_CARD}`));
 }

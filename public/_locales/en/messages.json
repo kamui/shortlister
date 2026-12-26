@@ -126,7 +126,7 @@
     "message": "Sort by score"
   },
   "popup_sortByScore_help": {
-    "message": "Orders results by score, which weights a star rating less when few people rated it. 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000."
+    "message": "On Amazon's Featured sort, orders results by score, which weights a star rating less when few people rated it. 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000. If you pick another sort on Amazon, results keep Amazon's order."
   },
   "popup_help": {
     "message": "About $1",

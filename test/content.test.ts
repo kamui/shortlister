@@ -2052,6 +2052,16 @@ describe('the slot display', () => {
     expect(sortMenu().closest('[hidden]')).toBeNull();
     expect(order(cardEl('A'))).toBe('-1000000');
   });
+
+  test('a grid which arrives only after the page has loaded still counts at the next update', async () => {
+    await load('/s?k=cable', PAGE_ONE, '');
+    pageShow(false);
+    expect(sortMenu().closest('[hidden]')).not.toBeNull();
+    document.head.innerHTML = GRID;
+    slot().append(cardEl('A').cloneNode(true));
+    await flush();
+    expect(sortMenu().closest('[hidden]')).toBeNull();
+  });
 });
 
 describe('the mobile layout', () => {

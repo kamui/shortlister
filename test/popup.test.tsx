@@ -2387,11 +2387,10 @@ test('a 0.2.1 switch flipped back during a retry replaces the change still waiti
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   await saveOlder(filtersOff);
   await vi.advanceTimersByTimeAsync(0);
-  const older = ({ ratingBars, ...settings }: Settings) => save({ settings });
   set.mockRejectedValueOnce(new Error('quota'));
-  await older(on);
+  await save(older(on));
   await vi.advanceTimersByTimeAsync(0);
-  await older(filtersOff);
+  await save(older(filtersOff));
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
   expect(await loadSettings()).toEqual(filtersOff);
 });
@@ -2409,7 +2408,7 @@ test.each(['together', 'settings first', 'keys first'])('a choice made after a 0
   });
   await renderPopup(filtersOff);
   vi.useFakeTimers();
-  const { ratingBars, ...settings } = { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar };
+  const { settings } = older({ ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar });
   const parts: Record<string, Record<string, unknown>[]> = { together: [{ settings, ...newerChoice }], 'settings first': [{ settings }, newerChoice], 'keys first': [newerChoice, { settings }] };
   for (const part of parts[order]!) await fakeBrowser.storage.sync.set(part);
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
@@ -2436,8 +2435,7 @@ test('a newer sync leaves nothing behind when it cancels a 0.2.1 change waiting 
   const set = await renderPopup(on);
   vi.useFakeTimers();
   set.mockRejectedValueOnce(new Error('quota'));
-  const { ratingBars, ...settings } = filtersOff;
-  await save({ settings });
+  await save(older(filtersOff));
   await vi.advanceTimersByTimeAsync(0);
   expect(await loadSettings()).toEqual(filtersOff);
   await save({ ...newerChoice, 'settingsWrite:fiveStar': { ...newerChoice['settingsWrite:fiveStar'], legacy: false } });
@@ -2457,8 +2455,7 @@ test('a 0.2.1 opt-out shows at once while another setting waits to retry', async
   set.mockRejectedValueOnce(new Error('quota'));
   flipSort();
   await vi.advanceTimersByTimeAsync(0);
-  const { ratingBars, ...settings } = filtersOff;
-  await save({ settings });
+  await save(older(filtersOff));
   await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledOnce();
   expect(toggle('5★ ratings at least').checked).toBe(false);

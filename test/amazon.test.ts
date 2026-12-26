@@ -220,9 +220,9 @@ describe('readPrice', () => {
   };
 
   // A line under the price is the only thing which tells these apart on live pages.
-  const freeWith = (condition: string | null) =>
+  const freeWith = (condition: string | null, size = 'base') =>
     `<div data-cy="price-recipe"><div class="a-row a-size-base a-color-base">${priceBlock('$0.00')}<span class="a-size-base a-color-secondary">Digital List Price: </span>${textPrice('$20.24', true)}</div>${
-      condition === null ? '' : `<div class="a-row a-size-base a-color-secondary"><span>${condition}</span></div>`
+      condition === null ? '' : `<div class="a-row a-size-${size} a-color-secondary"><span>${condition}</span></div>`
     }</div>`;
 
   test.each([
@@ -257,7 +257,8 @@ describe('readPrice', () => {
     ['a card without a price', priceBlock(null)],
     ['a unit price alone', textPrice('$0.14')],
     ['a range', `<span class="a-price-range">${priceBlock('$10.00')}<span class="a-price-dash">-</span>${priceBlock('$20.00')}</span>`],
-    ['a book which is only free with a trial or membership', freeWith('Free with Audible trial')],
+    ['a book which is only free with a trial', freeWith('Free with Audible trial')],
+    ['a book which is only free with a membership, on a phone', freeWith('Free with Kindle+ membership', 'mini')],
   ])('has none for %s', (_, html) => {
     expect(priceOf(html)).toBeNull();
   });

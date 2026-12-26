@@ -73,7 +73,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const html = document.documentElement;
   const written = new Map<HTMLElement, Written>();
   const cardData = new WeakMap<Element, CachedCard>();
-  const slotReorders = new WeakMap<Element, boolean>();
+  const slotReorders = new WeakSet<Element>();
   const breakdowns = new Map<string, BreakdownResult>();
   // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
   const rankedShares = new Map<string, number | undefined>();
@@ -379,12 +379,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function reorders(slot: Element): boolean {
-    const cached = slotReorders.get(slot);
-    if (cached !== undefined) return cached;
+    if (slotReorders.has(slot)) return true;
     const { display } = getComputedStyle(slot);
     const reorder = display === 'grid' || display === 'flex';
-    // A stylesheet still loading can change the slot's display, so only a loaded page's answer is kept.
-    if (document.readyState === 'complete') slotReorders.set(slot, reorder);
+    // A stylesheet can change the slot's display until the page has loaded, or make it a grid even later.
+    if (reorder && document.readyState === 'complete') slotReorders.add(slot);
     return reorder;
   }
 

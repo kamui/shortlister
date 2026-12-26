@@ -520,7 +520,7 @@ export const SCENARIOS: Scenario[] = [
       const builds = [{ page: session.page, loads: [] as Load[] }];
       if (newBaselineSession) builds.push({ page: (await newBaselineSession()).page, loads: [] });
       for (const { page } of builds) {
-        // The default, and the only order which ranks and places every card.
+        // The default. Amazon order would skip ranking and placing the cards.
         await presetSettings(page, { sortBy: 'score' });
         await page.evaluateOnNewDocument(observeLongTasks);
       }

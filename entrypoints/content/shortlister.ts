@@ -187,8 +187,9 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return findResultCards(document).some((card) => {
       const cached = cardData.get(card);
       if (!cached || !card.hasAttribute(ID) || parse(card) !== cached.data) return true;
-      const bars = written.get(card)?.barsElement;
-      return bars && cached.count?.nextSibling !== bars;
+      const mark = written.get(card);
+      return mark?.labelElement?.isConnected === false ||
+        (mark?.barsElement && cached.count?.nextSibling !== mark.barsElement);
     });
   }
 

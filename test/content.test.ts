@@ -1251,6 +1251,16 @@ describe('the slot display', () => {
 });
 
 describe('the mobile layout', () => {
+  test('restores one badge when Amazon rebuilds the contents of an unrated result', async () => {
+    await load('/s?k=cable', MOBILE_PAGE_ONE);
+    const inner = cardEl('G').querySelector('.sg-col-inner')!;
+    const badges = () => [...inner.querySelectorAll('[data-shortlister-label="badge"]')].map((badge) => badge.textContent);
+    expect(badges()).toEqual(['No ratings yet']);
+    inner.innerHTML = inner.innerHTML;
+    await flush();
+    expect(badges()).toEqual(['No ratings yet']);
+  });
+
   test('marks every card, hides sponsored results and shows the status bar', async () => {
     await load('/s?k=cable', MOBILE_PAGE_ONE);
     expect(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(state)).toEqual([

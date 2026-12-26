@@ -32,18 +32,18 @@ function createSettings() {
   // Another popup's submission can still be in backoff when this one edits the field.
   let progress: Progress | undefined;
   const earlier: Partial<Record<Field, string[]>> = {};
-  const submittedAfter: Partial<Record<Field, string>> = {};
+  const submittedAfter: Partial<Record<Field, string[]>> = {};
   const noteDraft = () => {
     if (!submitted || !progress) return;
     const draft = edits(submitted, unwrap(settings));
     for (const key of fields) {
-      const queued = progress.pending[key];
-      if (!draft[key] || !queued || queued.owner === owner) continue;
-      // The queue can already hold a replacement for a write that will still echo.
-      const sent = progress.sending?.sent[key];
-      const prior = [submission(queued)];
-      if (sent && submission(sent) !== prior[0]) prior.push(submission(sent));
-      earlier[key] = prior;
+      if (!draft[key]) continue;
+      // Sync can replace or clear the queue while the old write is still in flight.
+      const prior = new Set<string>();
+      for (const edit of [progress.pending[key], progress.sending?.sent[key]]) {
+        if (edit && edit.owner !== owner) prior.add(submission(edit));
+      }
+      if (prior.size) earlier[key] = [...prior];
     }
   };
   let accepted = false;
@@ -75,7 +75,7 @@ function createSettings() {
         observed[key] = source?.id ?? null;
         if (source && source.owner !== owner && earlier[key]?.includes(submission(source))) {
           // A draft with no queued predecessor must save against the value that just landed.
-          if (submittedAfter[key] !== earlier[key]?.[0]) {
+          if (!submittedAfter[key]?.includes(submission(source))) {
             submitted = apply(submitted, { [key]: local[key] });
             if (rollback) rollback = apply(rollback, { [key]: local[key] });
           }
@@ -119,16 +119,16 @@ function createSettings() {
     for (const key of fields) {
       const queued = progress?.pending[key];
       const prior = earlier[key];
-      const unsubmitted = prior && submittedAfter[key] !== prior[0];
+      const unsubmitted = prior?.filter((id) => !submittedAfter[key]?.includes(id));
       // Both clicks can fit into one trailing save. The switch then matches this menu's
       // starting value but still has to undo the other menu's outstanding write.
-      if (!changes[key] && queued && unsubmitted && prior.includes(submission(queued))) {
+      if (!changes[key] && queued && unsubmitted?.includes(submission(queued))) {
         const to = flatten(next)[key];
         if (queued.to !== to) changes[key] = { from: queued.to, to };
       }
       if (changes[key]) {
         changes[key].baseId = observed[key] ?? null;
-        if (unsubmitted) changes[key].follows = prior;
+        if (unsubmitted?.length) changes[key].follows = unsubmitted;
       }
     }
     if (!hasEdits(changes)) return;
@@ -139,7 +139,7 @@ function createSettings() {
     for (const key of fields) {
       if (!changes[key]) continue;
       latest[key] = enqueue.sequence;
-      submittedAfter[key] = earlier[key]?.[0];
+      submittedAfter[key] = earlier[key];
     }
     sending = enqueue;
     accepted = false;

@@ -2208,3 +2208,25 @@ test('a reopened popup preserves its reversal across both queued and in-flight e
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
   expect((await loadSettings()).ratingBars).toBe(false);
 });
+
+test('a remote enable clearing the queue leaves the earlier in-flight save identifiable', async () => {
+  const { release, save } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  await save({ ratingBars: true, 'settingsWrite:ratingBars': { id: 'remote', owner: 'remote', sequence: 1, afterOff: null } });
+  await vi.advanceTimersByTimeAsync(0);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(true);
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  expect(toggle('Show rating bars').checked).toBe(false);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  closePopup();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect((await loadSettings()).ratingBars).toBe(false);
+});

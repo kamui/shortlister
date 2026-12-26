@@ -38,7 +38,7 @@ export async function clearBreakdownCache(): Promise<void> {
 }
 
 export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fetch; now?: () => number }): {
-  /** Each ASIN with its breakdown, if a fresh one is already in the cache. Sends no request. */
+  /** Each ASIN with its breakdown, if a fresh one is already in the cache. Never rejects or sends a request. */
   cached(asins: string[]): Promise<[string, BreakdownResult | undefined][]>;
   request(asin: string, popoverUrl: string | null): Promise<BreakdownResult>;
   isRateLimited(): boolean;
@@ -165,7 +165,7 @@ export function createBreakdownLoader(opts: { origin: string; fetch?: typeof fet
 
   return {
     async cached(asins) {
-      const stored = await browser.storage.local.get(asins.map(keyOf));
+      const stored = await browser.storage.local.get(asins.map(keyOf)).catch((): Record<string, unknown> => ({}));
       return asins.map((asin) => [asin, fromCache(stored[keyOf(asin)])]);
     },
     request(asin, popoverUrl) {

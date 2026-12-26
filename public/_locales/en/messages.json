@@ -126,7 +126,7 @@
     "message": "Sort by score"
   },
   "popup_sortByScore_help": {
-    "message": "On Amazon's Featured sort, orders results by score, which weights a star rating less when few people rated it. 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000. When scores are close, a smaller share of 1★ ratings helps, if Shortlister has already checked it. If you pick another sort on Amazon, results keep Amazon's order."
+    "message": "On Amazon's Featured sort, orders results by score, which weights a star rating less when few people rated it. 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000. When scores are close, a smaller share of 1★ ratings helps. This needs a 5★ or 1★ filter or the rating bars on. New checks count the next time you load or re-sort the search. If you pick another sort on Amazon, results keep Amazon's order."
   },
   "popup_help": {
     "message": "About $1",

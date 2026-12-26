@@ -65,10 +65,10 @@ const tenths = (stars: number): number => Math.round(stars * 10);
 
 const byScore = (a: Card, b: Card): number => b.score - a.score;
 
-// Each point of 1★ share above or below the page's average moves a rating by 0.005★, up to 0.025★. That's a quarter of
-// the smallest step Amazon shows, so it only settles results which already score about the same.
+// Each point of 1★ share above or below the page's average moves a rating by about 0.005★, levelling off below 0.025★.
+// That's a quarter of the smallest step Amazon shows, so it only settles results which already score about the same.
 const STARS_PER_ONE_STAR_POINT = 0.005;
-const MAX_ONE_STAR_POINTS = 5;
+const ONE_STAR_POINTS_LIMIT = 5;
 
 export function sift(products: Product[], settings: Settings, locked?: Thresholds): SiftResult {
   const cards: Card[] = [];
@@ -226,10 +226,15 @@ function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
 /** Lets the 1★ share settle close calls. A result without one counts as average, so its score stays as it is. */
 function scoreOneStars(cards: Card[], score: Score) {
   const known = cards.filter((card) => card.product.rankingOneStarPct !== undefined);
-  const average = known.reduce((sum, card) => sum + card.product.rankingOneStarPct!, 0) / known.length;
+  // Variants and sponsored copies share their ratings, so they count once here too.
+  const pools = new Map(
+    known.map(({ tenths, count, product: { rankingOneStarPct: pct } }) => [`${tenths}/${count}/${pct}`, pct!]),
+  );
+  let total = 0;
+  for (const pct of pools.values()) total += pct;
   for (const card of known) {
-    const points = card.product.rankingOneStarPct! - average;
-    const bounded = Math.max(-MAX_ONE_STAR_POINTS, Math.min(MAX_ONE_STAR_POINTS, points));
+    const points = card.product.rankingOneStarPct! - total / pools.size;
+    const bounded = points / (1 + Math.abs(points) / ONE_STAR_POINTS_LIMIT);
     // Going through the score gives a share from few ratings little say, as it does for the rating itself.
     card.score = score(card.rating - bounded * STARS_PER_ONE_STAR_POINT, card.count);
   }

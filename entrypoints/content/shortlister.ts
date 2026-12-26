@@ -30,6 +30,7 @@ const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
 const SETTLE_MS = 500;
+const CACHE_WAIT_MS = 200;
 const BREAKDOWN_DEBOUNCE_MS = 100;
 const BAR_INTERVAL_MS = 500;
 const ORDER_BEFORE_RESULTS = -2000000;
@@ -70,6 +71,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const breakdowns = new Map<string, BreakdownResult>();
   // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
   const rankedShares = new Map<string, number | undefined>();
+  const lookedUp = new Set<string>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
   const reasonTexts = new Map<string, string>();
@@ -127,7 +129,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
     mutationTimer ??= setTimeout(() => {
       mutationTimer = undefined;
-      if (needsRun()) void readCached().then(() => run());
+      if (needsRun()) run();
     }, MUTATION_DEBOUNCE_MS);
   });
 
@@ -158,7 +160,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
     // Keep observing even while off so the settings gear survives a replacement of the results.
     mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
-    await readCached();
+    // A slow read shouldn't hold up the filters. The first run reads again if this one hasn't finished.
+    await Promise.race([readCached(), new Promise((resolve) => setTimeout(resolve, CACHE_WAIT_MS))]);
     started = true;
     run();
   });
@@ -220,12 +223,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return slot.previousElementSibling?.hasAttribute(STATUS_BAR_ATTR) ?? false;
   }
 
-  /** Lets new results use cached breakdowns from their first sort, instead of once they near the viewport. */
+  /** Reads the cache once for each result, so its breakdown counts before it nears the viewport. */
   async function readCached() {
     if (!settings || !usesBreakdowns(settings)) return;
     loader ??= createBreakdownLoader({ origin: location.origin });
-    const asins = findResultCards(document).map((card) => card.dataset.asin!).filter((asin) => !breakdowns.has(asin));
-    for (const [asin, breakdown] of await loader.cached(asins).catch(() => [])) if (breakdown) breakdowns.set(asin, breakdown);
+    const asins = findResultCards(document).map((card) => card.dataset.asin!).filter((asin) => !lookedUp.has(asin));
+    if (!asins.length) return;
+    for (const [asin, breakdown] of await loader.cached(asins)) {
+      lookedUp.add(asin);
+      if (breakdown) breakdowns.set(asin, breakdown);
+    }
+    run(true);
   }
 
   function run(throttleBar = false) {
@@ -272,12 +280,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const products: Product[] = lastResults.map((data, id) => {
       const { asin } = data;
       const breakdown = breakdowns.get(asin);
-      if (!rankedShares.has(asin)) rankedShares.set(asin, breakdown?.state === 'ready' ? breakdown.oneStarPct : undefined);
+      // Hold off until the cache has been read, or a new result would count as average until the next sort.
+      if (!rankedShares.has(asin) && lookedUp.has(asin)) rankedShares.set(asin, breakdown?.state === 'ready' ? breakdown.oneStarPct : undefined);
       return { id, ...data, breakdown, rankingOneStarPct: checking ? rankedShares.get(asin) : undefined };
     });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
-    if (checking) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
     if (locked) settleAt = 0;
     const result = sift(products, current, locked);
@@ -329,6 +337,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     finishLoading();
     showBar(slot, barState(result, cards.length, hiddenWidgets.length, filtering), throttleBar);
     trackBreakdowns(cards, result.awaitingBreakdown);
+    void readCached();
 
     // The page's own timeline holds these, where its real-user monitoring could collect them.
     if (__SHORTLISTER_E2E__) {

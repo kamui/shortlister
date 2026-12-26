@@ -424,11 +424,16 @@ describe('1★ shares in the score order', () => {
     expect(order([share(4.6, 2000), share(4.6, 2000, 0)])).toEqual([0, 1]);
   });
 
-  test('a result falling back cannot lift a third one past an unchecked one', () => {
-    const cards = [share(4.4, 300, 9), share(4.5, 5), share(4.3, 5, 0), share(4.3, 2000, 0), share(4.4, 2000)];
-    expect(order(cards.map(({ rating, ratingsCount }) => card(rating, ratingsCount)))).toEqual([4, 0, 1, 2, 3]);
-    // Swapping only the checked ones would put the 4.3★ above the unchecked 4.5★, with 5 ratings each.
-    expect(order(cards)).toEqual([4, 1, 2, 0, 3]);
+  test('shares far above the average still order each other', () => {
+    expect(order([share(4.6, 2000, 20), share(4.6, 2000, 12), share(4.6, 2000, 1), share(4.6, 2000, 1)])).toEqual([2, 3, 1, 0]);
+  });
+
+  test('a repeated product counts once in the average', () => {
+    // Counted twice, the first product would pull the average down and lift the 4.5★ past the 4.6★.
+    const cards = [share(4.9, 3000, 0), share(4.6, 800, 5), share(4.5, 2000, 1)];
+    expect(order([cards[0]!, { ...cards[0]!, id: 9_000_001 }, cards[1]!, cards[2]!]).map((i) => Math.max(0, i - 1))).toEqual(
+      [0, 0, ...order(cards).slice(1)],
+    );
   });
 
   test('equal shares keep the input order', () => {

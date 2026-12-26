@@ -52,7 +52,7 @@ Their own privacy policies cover what they do with it.
 
 ## Limited Use
 
-Shortlister's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements: it uses what it reads only to filter your search results and show their rating bars.
+Shortlister's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements: it uses what it reads only to filter and sort your search results and show their rating bars.
 
 ## Changes and contact
 

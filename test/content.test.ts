@@ -1204,6 +1204,59 @@ describe('breakdowns', () => {
       expect(byOrder()).toEqual(['C', 'B', 'A']);
     });
 
+    test.each([200, 400])('a batch arriving %d ms into a new search uses cached shares', async (at) => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(searchPage(rated('Z', 4.6, 2000)));
+      await vi.advanceTimersByTimeAsync(at);
+      slot().insertAdjacentHTML('beforeend', cardContent(TIED));
+      await vi.advanceTimersByTimeAsync(1000);
+      // Z has no share, so it counts as average.
+      expect(byOrder()).toEqual(['C', 'Z', 'B', 'A']);
+      expect(document.querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(3);
+    });
+
+    test('results added while paused use cached shares after resuming', async () => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=cable', searchPage(rated('Z', 4.6, 2000)));
+      barButton('Pause').click();
+      slot().insertAdjacentHTML('beforeend', cardContent(TIED));
+      await flush();
+      barButton('Resume').click();
+      await flush();
+      expect(byOrder()).toEqual(['C', 'Z', 'B', 'A']);
+    });
+
+    test('turning the bars on after loading uses cached shares', async () => {
+      await cache('A', 'B', 'C');
+      await saveSettings({ sortByScore: true, minResults: 0 });
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      await saveSettings(settings);
+      await flush();
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test('a slow cache read holds up the filters for 200 ms at most, then still counts', async () => {
+      await cache('A', 'B', 'C');
+      const get: (keys?: null | string | string[]) => Promise<Record<string, unknown>> =
+        fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+      const read = vi.spyOn(fakeBrowser.storage.local, 'get') as unknown as ReturnType<typeof vi.fn<typeof get>>;
+      read.mockImplementation(async (keys) => {
+        if (Array.isArray(keys) && keys.length > 2) await new Promise((resolve) => setTimeout(resolve, 2000));
+        return get(keys);
+      });
+      open('/s?k=cable', TIED);
+      start();
+      await vi.advanceTimersByTimeAsync(199);
+      expect(state('A')).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
     test('with the filters and bars off, the score alone decides and the cache is not read', async () => {
       await cache('A', 'B', 'C');
       await saveSettings({ sortByScore: true, minResults: 0 });

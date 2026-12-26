@@ -35,7 +35,11 @@ Google requires disclosure of [data that is only handled locally](https://develo
 
 **`storage`**
 
-> Saves the user's settings in sync storage and applies changes to open search tabs. Keeps each checked breakdown (store, product ID, percentages, time) in local storage for use over 24 hours. Turning off both filters and the rating bars clears the cache. If they stay off, the next browser start clears any entries added by queued checks. Also stores the time until which checks are on hold after Amazon limits requests.
+> Saves the user's settings in sync storage and applies changes to open search tabs. Keeps settings edits in local storage until they save, so they can be retried after the popup closes, and a record of an interrupted save that expires after five minutes. Keeps each checked breakdown (store, product ID, percentages, time) in local storage for use over 24 hours. Turning off both filters and the rating bars clears the cache. If they stay off, the next browser start clears any entries added by queued checks. Also stores the time until which checks are on hold after Amazon limits requests.
+
+**`alarms`**
+
+> Wakes the background script to retry a settings save that failed, after the popup has closed and the script has stopped, and to expire its record of an interrupted save. Alarms are only set while there is something to retry or expire.
 
 **Host access to Amazon**
 

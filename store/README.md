@@ -78,7 +78,8 @@ What the code does, behind every store's privacy answers:
 | Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter it | Checks go to the same Amazon store. A 5★ or 1★ filter or the rating bars must be on to queue a check |
 | The percentage of ratings at each star level, with store, product ID and time | Local extension storage, used for 24 hours | No |
 | Thresholds, the settings they came from, and pause state, filed under the search page's address | The Amazon site's session storage in that tab, where the site's scripts can read it | Not sent by Shortlister |
-| Settings | Sync storage | Only through the browser's own sync, if the user has it on |
+| Settings, with random labels for the last writes and opt-outs | Sync storage | Only through the browser's own sync, if the user has it on |
+| Settings edits waiting to save, and a short-lived record of an interrupted save | Local extension storage, until the edits save or are replaced. The record expires after five minutes and is removed when the extension next runs | No |
 
 Shortlister sends nothing to its developer, and has no analytics, ads or servers.
 
@@ -100,7 +101,7 @@ Why Shortlister requests Amazon's rating popup: search results show only the ave
 - after a 429, a 503 or a captcha page, checks stop for 30 minutes.
 The response is parsed with DOMParser to read five numbers. It is not inserted into the page, and nothing in it runs.
 
-The background script only deletes that cache when the filters and the bars are all off. There is no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
+The background script saves settings edits from the menu to sync storage, so a save can finish or retry after the menu closes. It uses alarms to wake up for a retry and to expire its record of an interrupted save. It also deletes that cache when the filters and the bars are all off. There is no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
 ```
 
 ## Images

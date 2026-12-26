@@ -57,6 +57,11 @@ const PAGE_ONE = searchPage(
   rated('H', 4.5, 600),
 );
 const PAGE_TWO = searchPage(rated('P', 4.5, 600), rated('Q', 4.5, 700), rated('R', 4.4, 900), rated('S', 4.3, 100));
+// This page would give a higher cutoff than PAGE_ONE if it set its own.
+const HIGH_RATED_PAGE = searchPage(
+  ...['V', 'W', 'X', 'Y', 'Z'].map((asin) => rated(asin, 4.9, 90000)),
+  rated('P', 4.5, 600),
+);
 const mobileRated = (asin: string, stars: number, ratings: number, sponsored = false) =>
   mobileCard({ asin, ratingLabel: `${stars} out of 5 stars`, countLabel: `${ratings.toLocaleString('en-US')} ratings`, sponsored });
 // The same cards as PAGE_ONE, in the iPhone layout.
@@ -596,10 +601,74 @@ describe('pause and locked thresholds across pages', () => {
     test('page 2 keeps the cutoffs from page 1, and so does going back', async () => {
       await load('/s?k=charger', PAGE_TWO);
       await change('/s?k=cable', PAGE_ONE, 2);
-      await change('/s?k=cable&page=2', searchPage(...['V', 'W', 'X', 'Y', 'Z'].map((asin) => rated(asin, 4.9, 90000)), rated('P', 4.5, 600)), 1, 3);
+      await vi.advanceTimersByTimeAsync(500);
+      await change('/s?k=cable&page=2', HIGH_RATED_PAGE, 1, 3);
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
       await change('/s?k=cable&page=1', PAGE_TWO, 1);
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test.each(['reload', 'in-page'])('leaving an incomplete search lets it start fresh on return (%s)', async (how) => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', searchPage(rated('A', 4.8, 5000)));
+      if (how === 'reload') await load('/s?k=cable', PAGE_ONE);
+      else {
+        await change('/s?k=other', PAGE_TWO);
+        await change('/s?k=cable', PAGE_ONE);
+      }
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test.each([
+      ['smaller', HIGH_RATED_PAGE],
+      ['same size', searchPage(...['V', 'W', 'X', 'Y'].map((asin) => rated(asin, 4.9, 90000)))],
+    ])('a batch replaces old results still visible under the new URL (%s)', async (_, oldPage) => {
+      await load('/s?k=charger', oldPage);
+      history.replaceState(null, '', '/s?k=cable');
+      pageShow(true);
+      await flush();
+      slot().innerHTML = cardContent(PAGE_TWO);
+      await flush();
+      await vi.advanceTimersByTimeAsync(500);
+      await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(lockArg()).toEqual({ stars: 4.5, ratings: 600 });
+    });
+
+    test('the last batch can land while its mutation is still waiting to run', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', searchPage(rated('A', 4.8, 5000)));
+      await vi.advanceTimersByTimeAsync(400);
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(700);
+      await load('/s?k=cable&page=2', PAGE_TWO);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
+    });
+
+    test('removing results before the lock changes the cutoffs', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE);
+      for (const asin of ['B', 'C', 'D', 'E', 'F', 'G', 'H']) cardEl(asin).remove();
+      await vi.advanceTimersByTimeAsync(800);
+      await load('/s?k=cable&page=2', PAGE_TWO);
+      expect(lockArg()).toEqual({ stars: 4.8, ratings: 5000 });
+    });
+
+    test('a batch added a minute later leaves the settled cutoffs alone', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(60000);
+      slot().insertAdjacentHTML('beforeend', rated('Z1', 4.9, 90000) + rated('Z2', 4.9, 80000) + rated('Z3', 4.9, 70000));
+      await flush();
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test('saves the corrected query when pagination arrives after the last result', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cabl', PAGE_ONE);
+      slot().querySelector('a.s-pagination-next')!.setAttribute('href', '/s?k=cable&page=2');
+      await vi.advanceTimersByTimeAsync(500);
+      await load('/s?k=cable&page=2', PAGE_TWO);
+      expect(lockArg()).toEqual({ stars: 4.6, ratings: 800 });
     });
 
     test('a search already locked keeps its cutoffs when the shopper returns to it', async () => {

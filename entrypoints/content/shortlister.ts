@@ -13,7 +13,7 @@ import { loadSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
 import { createRatingBars, RATING_BARS_ATTR } from './rating-bars';
-import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
+import { isPaused, queryKey, readLock, setPaused, viewKey, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
 
 const SLOT = '.s-main-slot';
@@ -25,6 +25,7 @@ const LABEL = 'data-shortlister-label';
 const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
+const SETTLE_MS = 500;
 const BREAKDOWN_DEBOUNCE_MS = 100;
 const BAR_INTERVAL_MS = 500;
 const ORDER_BEFORE_RESULTS = -2000000;
@@ -75,11 +76,10 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let revealed = false;
   let mode: Mode = 'off';
   let lastSlot: Element | null = null;
-  let lastKey = '';
-  let lastView: string | undefined;
-  /** How many results a lock this view may still replace came from. Infinity leaves the lock alone. */
-  let lockedFrom = Infinity;
-  let streamed = false;
+  let lastView = viewKey();
+  let changedInPage = false;
+  let lastCount = 0;
+  let lockTimer: ReturnType<typeof setTimeout> | undefined;
   let observing = false;
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
   let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +92,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let barAt = -Infinity;
   let firstApplyFrom: number | undefined;
 
-  if (!isPaused(queryKey(location))) html.setAttribute(LOADING, '');
+  if (!isPaused(queryKey())) html.setAttribute(LOADING, '');
   let failsafe = setTimeout(finishLoading, FAILSAFE_CEILING_MS);
   const domReady =
     document.readyState === 'loading'
@@ -145,6 +145,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     removeEventListener('pageshow', onPageShow);
     setObserving(false);
     stopBreakdowns();
+    clearTimeout(lockTimer);
     clearTimeout(breakdownTimer);
     clearTimeout(barTimer);
     restore(document.querySelector(SLOT));
@@ -184,12 +185,14 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   function needsRun(): boolean {
     const slot = document.querySelector(SLOT);
-    if (slot !== lastSlot || queryKey(location) !== lastKey) return true;
+    if (slot !== lastSlot || viewKey() !== lastView) return true;
     if (!slot || mode === 'noslot') return false;
     if (!barMounted(slot)) return true;
     cleanMarks(slot);
     if (mode !== 'active') return false;
-    return findResultCards(document).some((card) => {
+    const cards = findResultCards(document);
+    if (cards.length !== lastCount) return true;
+    return cards.some((card) => {
       const cached = cardData.get(card);
       if (!cached || !card.hasAttribute(ID) || parse(card) !== cached.data) return true;
       const mark = written.get(card);
@@ -209,16 +212,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const begin = performance.now();
     const current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);
-    const key = queryKey(location);
+    const key = queryKey();
     lastSlot = slot;
-    lastKey = key;
-    // Amazon streams a new sort, filter or page into this document. Until every result is in, the cutoffs are provisional.
-    const view = `${key}#${new URLSearchParams(location.search).get('page')}`;
-    if (view !== lastView) {
-      lockedFrom = Infinity;
-      streamed = lastView !== undefined;
-      lastView = view;
-    }
+    clearTimeout(lockTimer);
+    const next = viewKey(key);
+    if (next !== lastView) changedInPage = true;
+    lastView = next;
     // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
     setObserving(true);
 
@@ -256,11 +255,16 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
-    const locked = cards.length > lockedFrom ? undefined : readLock(key, current);
+    lastCount = cards.length;
+    const locked = readLock(key, current);
     const result = sift(products, current, locked);
-    if (!locked && result.thresholds && products.length > 0) {
-      writeLock(searchKeys(key), current, result.thresholds);
-      if (streamed) lockedFrom = cards.length;
+    const { thresholds } = result;
+    if (!locked && thresholds && cards.length) {
+      const save = () => writeLock(searchKeys(key), current, thresholds);
+      // After in-page navigation, wait for a half-second gap between runs before saving.
+      // Recheck the DOM in case the last batch is still waiting for the mutation debounce.
+      if (changedInPage) lockTimer = setTimeout(() => (needsRun() ? run() : save()), SETTLE_MS);
+      else save();
     }
 
     const marks = new Map<Element, Mark>();
@@ -494,7 +498,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function togglePause() {
-    setPaused(searchKeys(lastKey), !isPaused(lastKey));
+    const key = queryKey();
+    setPaused(searchKeys(key), !isPaused(key));
     run();
   }
 

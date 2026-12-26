@@ -16,11 +16,16 @@ const VOLATILE_PARAMS = new Set([
   'srl',
 ]);
 
-export function queryKey({ pathname, search }: { pathname: string; search: string }): string {
+export function queryKey({ pathname, search }: { pathname: string; search: string } = location): string {
   const params = [...new URLSearchParams(search)]
     .filter(([name]) => !VOLATILE_PARAMS.has(name) && !/^p[df]_rd_/.test(name))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `${pathname.replace(/^\/-\/[^/]+(?=\/)/, '')}?${new URLSearchParams(params)}`;
+}
+
+// Different pages share cutoffs but can arrive as separate batches in the same document.
+export function viewKey(query = queryKey()): string {
+  return query + '#' + (new URLSearchParams(location.search).get('page') || '1');
 }
 
 const pausedKey = (query: string) => `shortlister:paused:${query}`;

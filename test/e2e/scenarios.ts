@@ -931,7 +931,8 @@ export const SCENARIOS: Scenario[] = [
       // A pick can bring unchecked results near the screen. They're checked like any others there, within the same limit.
       const checked = FIXTURES.breakdown;
       await presetSettings(page, { fiveStar: { enabled: true, minPct: 70 } });
-      await page.setViewport({ width: 1280, height: 420 });
+      // Short enough to leave some checks for the pick, and tall enough that the picks would pass the limit without one.
+      await page.setViewport({ width: 1280, height: 600 });
       server.reset();
       await openSearch(page, urlOf(checked, 'breakdown'));
       await settleBreakdowns(page);
@@ -945,7 +946,7 @@ export const SCENARIOS: Scenario[] = [
         await settleBreakdowns(page);
       }
       const requested = popoverAsins(server);
-      assert.ok(requested.length <= 20, `picks stay within the limit of 20 (${requested.length})`);
+      assert.equal(requested.length, 20, 'picks use up the limit of 20 and stop there');
       assert.equal(new Set(requested).size, requested.length, 'no result is checked twice');
       Object.assign(details, { bar: before, requests: { onLoad, afterPick, afterMorePicks: requested.length } });
     },

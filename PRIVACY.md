@@ -31,7 +31,7 @@ The 5★ and 1★ filters and the rating bars are on by default. Turning all thr
 With any of them on, Shortlister requests Amazon's own rating popup for some results, to read the share of ratings at each star level:
 
 - The request goes to the same Amazon store you're browsing, using your Amazon session (its cookies), so Amazon can tell which products were looked up.
-- Only results that pass the star and rating-count thresholds are checked, as you scroll near them, with at most 20 requests per page load.
+- Only results that pass the star and rating-count thresholds are checked, once they're near the screen, with at most 20 requests per page load.
 - A checked result is cached for 24 hours.
 - If Amazon limits requests, Shortlister stops checking for 30 minutes.
 

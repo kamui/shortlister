@@ -3,8 +3,8 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { fromStorage, loadSettings, readSettings, watchVisible, type Changes } from '../../lib/settings';
-import { apply, edits, fields, hasEdits, queueEdits, retryDelay, stampKey, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
+import { fromStorage, readSettings, watchVisible, type Changes } from '../../lib/settings';
+import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -27,27 +27,36 @@ function createSettings() {
   let failures = 0;
   let sending: ReturnType<typeof queueEdits> | undefined;
   const latest: Partial<Record<Field, number>> = {};
+  const observed: Partial<Record<Field, string | null>> = {};
   let accepted = false;
   let rollback: Settings | undefined;
   let closed = false;
   let lastWrite = Number.NEGATIVE_INFINITY;
 
-  const accept = (next: Settings, changes?: Changes) => {
+  const accept = (next: Settings, changes?: Changes, snapshot?: Record<string, unknown>) => {
     if (!stored || !submitted) {
+      for (const key of fields) {
+        observed[key] = (snapshot?.[stampKey(key)] as Stamp | undefined)?.id ?? null;
+      }
       clearTimeout(trailing);
       trailing = undefined;
       endUndo();
       committed = submitted = next;
       setSettings(reconcile(structuredClone(next)));
     } else {
-      // Only an actual change to this field supersedes a draft. Our own echo can arrive after a newer edit.
+      // A fresh remote write supersedes a draft even when it confirms the same stored value.
+      // Our own acknowledgement can arrive after another local edit.
       const synced = edits(stored, next);
       const draft = edits(submitted, unwrap(settings));
       const local = edits(submitted, next);
       for (const key of fields) {
         const change = changes?.[stampKey(key)];
         const source = change?.newValue as Stamp | undefined;
-        if (source?.id === (change?.oldValue as Stamp | undefined)?.id) continue;
+        if (!change || observed[key] === source?.id) continue;
+        observed[key] = source?.id ?? null;
+        if (source && source.owner !== owner && source.id !== (change.oldValue as Stamp | undefined)?.id) {
+          synced[key] = { from: flatten(stored)[key], to: flatten(next)[key] };
+        }
         if (source?.owner === owner && (source.sequence !== latest[key] || draft[key] || !local[key])) {
           delete synced[key];
         }
@@ -63,9 +72,9 @@ function createSettings() {
   };
 
   const retryLoad = () => {
-    void loadSettings().then(
-      (next) => {
-        if (!stored && !closed) accept(next);
+    void readSettings().then(
+      (raw) => {
+        if (!stored && !closed) accept(fromStorage(raw), undefined, raw);
       },
       () => {
         if (!stored && !closed) trailing = setTimeout(retryLoad, retryDelay(++failures));
@@ -83,6 +92,9 @@ function createSettings() {
     rollback = submitted;
     submitted = next;
     lastWrite = Date.now();
+    for (const key of fields) {
+      if (changes[key]) changes[key].baseId = observed[key] ?? null;
+    }
     const enqueue = queueEdits(owner, changes);
     for (const key of fields) if (changes[key]) latest[key] = enqueue.sequence;
     sending = enqueue;
@@ -187,7 +199,7 @@ function createSettings() {
   onMount(async () => {
     const next = await initial.catch(() => undefined);
     // A change can arrive before this read, and is newer.
-    if (!stored && next) accept(fromStorage(next));
+    if (!stored && next) accept(fromStorage(next), undefined, next);
     else if (!stored) retryLoad();
     setLoaded(true);
   });

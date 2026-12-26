@@ -26,7 +26,7 @@ type Values = ReturnType<typeof flatten>;
 export type Field = keyof Values;
 // Readers in the content script don't need the writer's field list.
 export const fields = /* @__PURE__ */ Object.keys(/* @__PURE__ */ flatten(DEFAULT_SETTINGS)) as Field[];
-export type Edit = { from: number | boolean; to: number | boolean };
+export type Edit = { from: number | boolean; to: number | boolean; baseId?: string | null };
 export type Edits = Partial<Record<Field, Edit>>;
 
 export function edits(before: Settings, after: Settings): Edits {

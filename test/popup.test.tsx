@@ -1709,7 +1709,7 @@ test('a newer stamped opt-out cancels a correction even if the raw switch was al
   expect(set).toHaveBeenCalledTimes(2);
 });
 
-test('an interrupted enable which lands during startup preserves the earlier synced opt-out', async () => {
+test.each(['during', 'after'])('an interrupted enable landing %s startup preserves the synced opt-out', async (when) => {
   const { save, release } = await holdSave(filtersOff);
   fireEvent.click(toggle('Show rating bars'));
   await vi.advanceTimersByTimeAsync(0);
@@ -1722,9 +1722,10 @@ test('an interrupted enable which lands during startup preserves the earlier syn
   listenForSettingsEdits();
   await save({ ratingBars: true });
   await save({ ratingBars: false });
-  release();
-  await vi.advanceTimersByTimeAsync(0);
+  if (when === 'during') release();
   read.resolve(initial);
+  await vi.advanceTimersByTimeAsync(0);
+  if (when === 'after') release();
   await vi.advanceTimersByTimeAsync(0);
   expect(await loadSettings()).toEqual(filtersOff);
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
@@ -1750,4 +1751,85 @@ test('an already saved disable stays visible during an unrelated number retry', 
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
   expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 5 });
   stop();
+});
+
+const barsStamp = { 'settingsWrite:ratingBars': { id: 'new', owner: 'other', sequence: 1 } };
+
+test('a stamped opt-out supersedes a queued Reset even if the stored switch was already off', async () => {
+  await renderPopup({ ...DEFAULT_SETTINGS, ratingBars: false });
+  vi.useFakeTimers();
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(button('Reset to defaults')!);
+  await fakeBrowser.storage.sync.set({ ratingBars: false, ...barsStamp });
+  expect(toggle('Show rating bars').checked).toBe(false);
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, ratingBars: false });
+});
+
+test('a stamped enable replaces the failed disable in the menu and cancels retry', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await fakeBrowser.storage.sync.set({ ratingBars: true, ...barsStamp });
+  expect(toggle('Show rating bars').checked).toBe(true);
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
+});
+
+test('a failed enable cannot replace a stamped opt-out received while the worker was stopped', async () => {
+  const set = await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  await fakeBrowser.storage.sync.set({ ratingBars: false, ...barsStamp });
+  await restartWriter();
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a delayed notification for a write already seen at startup leaves the reversal pending', async () => {
+  const { release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  const initial = await fakeBrowser.storage.sync.get(null);
+  const read = deferred<Record<string, unknown>>();
+  vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(async () => initial).mockImplementationOnce(() => read.promise);
+  listenForSettingsEdits();
+  await vi.advanceTimersByTimeAsync(0);
+  await fakeBrowser.storage.sync.onChanged.trigger({
+    ratingBars: { oldValue: false, newValue: true },
+    'settingsWrite:ratingBars': { newValue: initial['settingsWrite:ratingBars'] },
+  });
+  read.resolve(initial);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a locally reversed enable can land after the restarted worker finishes replay', async () => {
+  const { release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  await restartWriter();
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });

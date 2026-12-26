@@ -4,13 +4,14 @@ import {
   edits, eventTime, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, stampKey, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
 
-type Pending = Edit & Pick<Batch, 'owner' | 'sequence'> & { repairOf?: string };
+type Pending = Edit & Pick<Batch, 'owner' | 'sequence'>;
 type Queue = Partial<Record<Field, Pending>>;
 type Progress = {
   batches: string[];
   pending: Queue;
   sending?: { id: string; sent: Queue };
   guard?: Guard;
+  interrupted?: Progress['sending'];
 };
 
 // Each popup hands off immutable batches. The worker keeps a checkpoint of what is left, including
@@ -26,6 +27,7 @@ export function listenForSettingsEdits() {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let flight: { id: string; sent: Queue; confirm: () => void } | undefined;
   let guard: Guard = {};
+  let interrupted: Progress['sending'];
   const startup: { changes: Changes; time: number }[] = [];
   let checkpoint = Promise.resolve();
   let raw: Record<string, unknown> = {};
@@ -33,12 +35,13 @@ export function listenForSettingsEdits() {
 
   const persist = () => {
     const sending = flight && { id: flight.id, sent: flight.sent };
-    const state: Progress = { pending, batches: [...batches], sending };
+    const state: Progress = { pending, batches: [...batches], sending, interrupted };
     if (Object.keys(guard).length) state.guard = guard;
     checkpoint = browser.storage.local.set({ [PROGRESS]: structuredClone(state) });
     void checkpoint.catch(() => {});
   };
 
+  const stampFor = (key: Field) => raw[stampKey(key)] as Stamp | undefined;
   const enqueue = (id: string, batch: Batch) => {
     if (batches.has(id)) return;
     batches.add(id);
@@ -46,9 +49,13 @@ export function listenForSettingsEdits() {
       const edit = batch.changes[key];
       if (!edit || (revisions[key] ?? 0) > batch.time) continue;
       revisions[key] = batch.time;
+      const previous = pending[key];
+      const stamp = stampFor(key);
+      const earlier = stamp?.owner === batch.owner && stamp.sequence < batch.sequence;
       pending[key] = {
         owner: batch.owner, sequence: batch.sequence,
-        from: pending[key]?.from ?? edit.from, to: edit.to,
+        baseId: previous ? previous.baseId : earlier ? stamp.id : edit.baseId,
+        from: previous?.from ?? edit.from, to: edit.to,
       };
     }
   };
@@ -56,18 +63,21 @@ export function listenForSettingsEdits() {
   const confirm = (id: string, sent: Queue) => {
     for (const key of fields) {
       const edit = sent[key];
-      if (!edit || (raw[stampKey(key)] as Stamp | undefined)?.id !== id) continue;
+      if (!edit || stampFor(key)?.id !== id) continue;
       const newer = pending[key];
       const synced = guard[key]?.id === id ? guard[key].value : undefined;
-      if (newer && (newer.owner !== edit.owner || newer.sequence !== edit.sequence)) newer.from = edit.to;
-      else if (synced !== undefined && synced !== edit.to) {
-        pending[key] = { ...edit, from: edit.to, to: synced, repairOf: id };
+      if (newer && (newer.owner !== edit.owner || newer.sequence !== edit.sequence)) {
+        newer.from = edit.to;
+        newer.baseId = id;
+      } else if (synced !== undefined && synced !== edit.to) {
+        pending[key] = { ...edit, from: edit.to, to: synced, baseId: id };
       } else delete pending[key];
     }
   };
 
-  const receive = (changes: Changes, time: number, sending: Progress['sending'] = flight) => {
-    const before = fromStorage(raw);
+  const receive = (changes: Changes, time: number) => {
+    const prior = { ...raw };
+    const before = fromStorage(prior);
     for (const key in changes) {
       const value = changes[key]?.newValue;
       if (value == null) delete raw[key];
@@ -76,30 +86,46 @@ export function listenForSettingsEdits() {
     const after = fromStorage(raw);
     const synced = edits(before, after);
     let acknowledged = false;
+    let late = false;
     for (const key of fields) {
       const stamp = changes[stampKey(key)];
       const id = (stamp?.newValue as Stamp | undefined)?.id;
-      const changedId = id && id !== (stamp?.oldValue as Stamp | undefined)?.id;
-      if (changedId && id === sending?.id) {
+      const changedId = id && id !== (prior[stampKey(key)] as Stamp | undefined)?.id;
+      if (id && id === interrupted?.id) {
+        late = true;
+        continue;
+      }
+      if (id && id === flight?.id) {
         acknowledged = true;
         continue;
       }
       // A new write can confirm the raw value while superseding a correction that hid it.
       if (!synced[key] && !changedId) continue;
       revisions[key] = time;
+      const sending = flight?.sent[key] ? flight : interrupted;
       const sent = sending?.sent[key];
       if (sending && sent) {
         guard[key] = { id: sending.id, written: sent.to, value: flatten(after)[key] };
       } else delete guard[key];
       delete pending[key];
     }
-    if (acknowledged && sending) {
-      confirm(sending.id, sending.sent);
-      flight?.confirm();
+    if (late && interrupted) {
+      confirm(interrupted.id, interrupted.sent);
+      interrupted = undefined;
+    }
+    if (acknowledged && flight) {
+      confirm(flight.id, flight.sent);
+      flight.confirm();
       flight = undefined;
     }
-    if (!ready || !batches.size) return;
+    if (!ready || (!batches.size && !late && !interrupted && !busy && !retry)) return;
+    if (late && !batches.size && !hasEdits(pending) && !busy) {
+      guard = {};
+      void browser.storage.local.remove(PROGRESS).catch(() => {});
+      return;
+    }
     persist();
+    if (late) void drain();
     if (!hasEdits(pending)) {
       clearTimeout(retry);
       retry = undefined;
@@ -122,7 +148,7 @@ export function listenForSettingsEdits() {
   };
 
   const drain = async () => {
-    if (!ready || busy || retry !== undefined || !batches.size) return;
+    if (!ready || busy || retry !== undefined || (!batches.size && !hasEdits(pending))) return;
     busy = true;
     try {
       while (hasEdits(pending)) {
@@ -136,9 +162,12 @@ export function listenForSettingsEdits() {
         for (const key of fields) {
           const edit = pending[key];
           if (!edit) continue;
-          const replaced = edit.repairOf && (raw[stampKey(key)] as Stamp | undefined)?.id !== edit.repairOf;
+          const replaced = edit.baseId !== undefined && (stampFor(key)?.id ?? null) !== edit.baseId;
           if (replaced || stored[key] !== edit.from || stored[key] === edit.to) {
-            delete guard[key];
+            const old = interrupted?.sent[key];
+            if (interrupted && old && old.to !== stored[key]) {
+              guard[key] = { id: interrupted.id, written: old.to, value: stored[key] };
+            } else delete guard[key];
             delete pending[key];
             continue;
           }
@@ -161,9 +190,20 @@ export function listenForSettingsEdits() {
         await checkpoint;
         failures = 0;
       }
-      guard = {};
+      // A previous worker's write can land after startup replay has finished. Keep just its
+      // per-field corrections until that acknowledgement arrives, without holding up the queue.
+      for (const key of fields) {
+        if (guard[key]?.id !== interrupted?.id) delete guard[key];
+      }
       const done = [...batches];
-      await browser.storage.local.remove([...done, PROGRESS]);
+      if (interrupted && Object.keys(guard).length) {
+        persist();
+        await checkpoint;
+        await browser.storage.local.remove(done);
+      } else {
+        interrupted = undefined;
+        await browser.storage.local.remove([...done, PROGRESS]);
+      }
       for (const id of done) batches.delete(id);
       failures = 0;
     } catch {
@@ -173,7 +213,7 @@ export function listenForSettingsEdits() {
     } finally {
       flight = undefined;
       busy = false;
-      if (batches.size && !retry) void drain();
+      if ((batches.size || hasEdits(pending)) && !retry) void drain();
     }
   };
 
@@ -206,16 +246,14 @@ export function listenForSettingsEdits() {
         for (const id of progress.batches) batches.add(id);
         Object.assign(pending, progress.pending);
         guard = progress.guard ?? {};
-        if (progress.sending) confirm(progress.sending.id, progress.sending.sent);
+        if (progress.interrupted && progress.sending) confirm(progress.sending.id, progress.sending.sent);
       }
-      // An interrupted save may finish during startup. Treat it as outstanding until its stamp arrives.
-      const sending = progress?.sending;
-      const acknowledged = () => sending && fields.some((key) => (raw[stampKey(key)] as Stamp | undefined)?.id === sending.id);
-      let outstanding = acknowledged() ? undefined : sending;
-      for (const { changes, time } of startup) {
-        receive(changes, time, outstanding);
-        if (acknowledged()) outstanding = undefined;
+      interrupted = progress?.interrupted ?? progress?.sending;
+      if (interrupted && fields.some((key) => stampFor(key)?.id === interrupted?.id)) {
+        confirm(interrupted.id, interrupted.sent);
+        interrupted = undefined;
       }
+      for (const { changes, time } of startup) receive(changes, time);
       startup.length = 0;
       const entries = Object.entries(local).filter(([id]) => id.startsWith(QUEUE_PREFIX)) as [string, Batch][];
       entries.sort(([, a], [, b]) => a.time - b.time || a.sequence - b.sequence);

@@ -52,7 +52,7 @@ export function watchSettings(cb: (settings: Settings) => void, initial?: Promis
   return watchVisible((next) => cb(next), initial);
 }
 
-export function watchVisible(cb: (settings: Settings, changes: Changes) => void, initial?: Promise<Stored>): () => void {
+export function watchVisible(cb: (settings: Settings, changes: Changes, snapshot: Stored) => void, initial?: Promise<Stored>): () => void {
   let snapshot: Stored | undefined;
   let pending: Changes | undefined;
   let reading = false;
@@ -64,7 +64,7 @@ export function watchVisible(cb: (settings: Settings, changes: Changes) => void,
       if (value == null) delete snapshot![key];
       else snapshot![key] = value;
     }
-    cb(fromStorage(snapshot!), changes);
+    cb(fromStorage(snapshot!), changes, snapshot!);
   };
 
   const seed = (read: Promise<Stored>, retry = true) => {

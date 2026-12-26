@@ -640,6 +640,21 @@ const breakdownsOff = {
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
 };
 
+test('clearing a pending number edit leaves synced-off filters alone', async () => {
+  const set = await renderPopup({ ...DEFAULT_SETTINGS, ratingBars: false });
+  vi.useFakeTimers();
+  const input = field('Minimum results');
+  input.focus();
+  fireEvent.input(input, { target: { value: '5' } });
+  await fakeBrowser.storage.sync.set(saved(breakdownsOff));
+  set.mockClear();
+  fireEvent.input(input, { target: { value: '' } });
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  window.dispatchEvent(new Event('pagehide'));
+  expect(await loadSettings()).toEqual(breakdownsOff);
+  expect(set).not.toHaveBeenCalled();
+});
+
 async function holdFirstSave(initial = breakdownsOff) {
   const persist = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
   const set = await renderPopup(initial);

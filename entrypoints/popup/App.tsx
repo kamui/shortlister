@@ -145,10 +145,14 @@ function createSettings() {
     if (previous) replace(previous);
   };
 
-  const edited = (change: () => void) => (key: SettingsKey = 'settings') => {
+  const setRatingBars = (checked: boolean) => {
+    // After sync supersedes a save, choosing the same switch value again is a new edit.
+    if (observed?.ratingBars !== sent?.ratingBars) explicit.add('ratingBars');
+    setSettings('ratingBars', checked);
+  };
+
+  const edited = (change: () => void) => () => {
     endUndo();
-    // After sync supersedes a save, choosing the same value again is a new edit.
-    if (observed && sent && changedKeys(observed, sent).has(key)) explicit.add(key);
     change();
   };
 
@@ -185,6 +189,7 @@ function createSettings() {
   return {
     settings,
     setSettings,
+    setRatingBars,
     loaded,
     commit: edited(commit),
     type: edited(type),
@@ -291,7 +296,7 @@ function HelpRow(props: Explained & { children: JSX.Element }) {
 }
 
 export function App() {
-  const { settings, setSettings, loaded, commit, type, reset, undo, undoable } = createSettings();
+  const { settings, setSettings, setRatingBars, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
@@ -307,9 +312,9 @@ export function App() {
     if (done) commit();
     else type();
   };
-  const toggle = (apply: (checked: boolean) => void, key: SettingsKey = 'settings') => (checked: boolean) => {
+  const toggle = (apply: (checked: boolean) => void) => (checked: boolean) => {
     apply(checked);
-    commit(key);
+    commit();
   };
 
   return (
@@ -415,11 +420,7 @@ export function App() {
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
             />
             <div class="row">
-              <Switch
-                id="ratingBars"
-                checked={settings.ratingBars}
-                onChange={toggle((checked) => setSettings('ratingBars', checked), 'ratingBars')}
-              />
+              <Switch id="ratingBars" checked={settings.ratingBars} onChange={toggle(setRatingBars)} />
               <label class="label" for="ratingBars">
                 {t('popup_ratingBars')}
               </label>

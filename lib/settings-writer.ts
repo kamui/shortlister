@@ -83,7 +83,7 @@ export function listenForSettingsEdits() {
       const current = edit.from === stored[key] && edit.baseId === (stamp?.id ?? null);
       const previous = current ? undefined : pending[key];
       // A retry can finish between the other popup's last click and this handoff.
-      const follows = stamp && edit.follows === submission(stamp);
+      const follows = stamp && edit.follows?.includes(submission(stamp));
       const earlier = stamp?.owner === batch.owner && stamp.sequence < batch.sequence;
       pending[key] = {
         owner: batch.owner, sequence: batch.sequence,

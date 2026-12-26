@@ -2184,3 +2184,27 @@ test('an earlier retry landing during the second popup’s handoff preserves its
   expect((await loadSettings()).minResults).toBe(7);
   expect(field('Minimum results').value).toBe('7');
 });
+
+test('a reopened popup preserves its reversal across both queued and in-flight edits', async () => {
+  const { release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  fireEvent.click(toggle('Show rating bars'));
+  expect(toggle('Show rating bars').checked).toBe(false);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  closePopup();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect((await loadSettings()).ratingBars).toBe(false);
+});

@@ -45,6 +45,8 @@ export interface SiftResult {
   ratingBars: Map<number, RatingShares>;
   breakdownUnavailable: number;
   pageUnreadable: boolean;
+  /** What `scoreOneStars` took as typical. Pass it back so a late result can't reorder the others. */
+  oneStarLevel?: number;
 }
 
 type Status = 'sponsored' | 'unreadable' | 'unrated' | 'failed' | 'pass' | 'pending' | 'fallback';
@@ -65,12 +67,12 @@ const tenths = (stars: number): number => Math.round(stars * 10);
 
 const byScore = (a: Card, b: Card): number => b.score - a.score;
 
-// Each point of 1★ share above or below the page's average moves a rating by about 0.005★, levelling off below 0.025★.
+// Each point of 1★ share above or below what's typical moves a rating by about 0.005★, levelling off below 0.025★.
 // That's a quarter of the smallest step Amazon shows, so it only settles results which already score about the same.
 const STARS_PER_ONE_STAR_POINT = 0.005;
 const ONE_STAR_POINTS_LIMIT = 5;
 
-export function sift(products: Product[], settings: Settings, locked?: Thresholds): SiftResult {
+export function sift(products: Product[], settings: Settings, locked?: Thresholds, oneStarLevel?: number): SiftResult {
   const cards: Card[] = [];
   const rated: Card[] = [];
   let sponsoredHidden = 0;
@@ -156,11 +158,12 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
   }
 
   const kept = rated.filter((card) => card.status === 'pass' || card.status === 'pending');
+  const fallback = rated.filter((card) => card.status === 'fallback').sort(byScore);
   if (settings.sortByScore) {
-    scoreOneStars(kept, score);
+    // Best available keeps the plain score. Every rated result helps set what's typical, whether or not it's shown.
+    oneStarLevel = scoreOneStars(rated, score, oneStarLevel);
     kept.sort(byScore);
   }
-  const fallback = rated.filter((card) => card.status === 'fallback').sort(byScore);
 
   const unrated = settings.showUnrated ? cards.filter((card) => card.status === 'unrated') : [];
   const shown = [...kept, ...fallback, ...unrated].map(({ product, status, unchecked }) => ({
@@ -186,6 +189,7 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     ratingBars,
     breakdownUnavailable,
     pageUnreadable: false,
+    oneStarLevel,
   };
 }
 
@@ -210,34 +214,41 @@ type Score = (stars: number, count: number) => number;
 // scores that really differ, such as two products with about a million ratings each.
 const sameScore = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-14 * Math.max(a, b);
 
+function median(values: number[]): number {
+  values.sort((a, b) => a - b);
+  const middle = values.length >> 1;
+  return values.length % 2 ? values[middle]! : (values[middle - 1]! + values[middle]!) / 2;
+}
+
 function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
   let total = 0;
   for (const entry of pool) total += entry.tenths;
   const mean = total / 10 / pool.length;
 
-  const counts = pool.map((entry) => entry.count).sort((a, b) => a - b);
-  const middle = counts.length >> 1;
-  const median = counts.length % 2 ? counts[middle]! : (counts[middle - 1]! + counts[middle]!) / 2;
-  const weight = Math.max(minRatings, median);
+  const weight = Math.max(minRatings, median(pool.map((entry) => entry.count)));
 
   return (stars, count) => (weight * mean + count * stars) / (weight + count);
 }
 
-/** Lets the 1★ share settle close calls. A result without one counts as average, so its score stays as it is. */
-function scoreOneStars(cards: Card[], score: Score) {
+/**
+ * Lets the 1★ share settle close calls, by comparing it with what's typical on the page for that rating. Lower ratings
+ * come with more 1★ ratings, so each 0.1★ allows about another point. The median keeps one extreme share from moving
+ * everyone else. A result which hasn't been checked counts as typical, so its score stays as it is.
+ *
+ * Returns the level it used, for the caller to pass back while the shares are fixed too. It's NaN until a share is known.
+ */
+function scoreOneStars(cards: Card[], score: Score, fixed?: number): number {
   const known = cards.filter((card) => card.product.rankingOneStarPct !== undefined);
+  const level = ({ tenths, product }: Card) => product.rankingOneStarPct! + tenths;
   // Variants and sponsored copies share their ratings, so they count once here too.
-  const pools = new Map(
-    known.map(({ tenths, count, product: { rankingOneStarPct: pct } }) => [`${tenths}/${count}/${pct}`, pct!]),
-  );
-  let total = 0;
-  for (const pct of pools.values()) total += pct;
+  const typical = fixed || median([...new Map(known.map((card) => [`${card.count}/${level(card)}`, level(card)])).values()]);
   for (const card of known) {
-    const points = card.product.rankingOneStarPct! - total / pools.size;
+    const points = level(card) - typical;
     const bounded = points / (1 + Math.abs(points) / ONE_STAR_POINTS_LIMIT);
     // Going through the score gives a share from few ratings little say, as it does for the rating itself.
     card.score = score(card.rating - bounded * STARS_PER_ONE_STAR_POINT, card.count);
   }
+  return typical;
 }
 
 function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRatings, shortlist }: Settings): Thresholds {
@@ -256,9 +267,9 @@ function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRating
   };
 }
 
-function breakdownFailures(breakdown: Breakdown, { fiveStar, oneStar }: Settings): HiddenReason[] {
+function breakdownFailures(breakdown: Breakdown | undefined, { fiveStar, oneStar }: Settings): HiddenReason[] {
   const reasons: HiddenReason[] = [];
-  if (breakdown.state !== 'ready') return reasons;
+  if (breakdown?.state !== 'ready') return reasons;
   if (fiveStar.enabled && breakdown.fiveStarPct < fiveStar.minPct) {
     reasons.push({ kind: 'fiveStar', value: breakdown.fiveStarPct, threshold: fiveStar.minPct });
   }
@@ -274,25 +285,13 @@ function hiddenReasons(
   thresholdTenths: number,
   settings: Settings,
 ): HiddenReason[] | null {
-  switch (card.status) {
-    case 'sponsored':
-    case 'unreadable':
-      return [{ kind: card.status }];
-    case 'unrated':
-      return settings.showUnrated ? null : [{ kind: 'unrated' }];
-    case 'failed': {
-      const reasons: HiddenReason[] = [];
-      if (card.tenths < thresholdTenths) {
-        reasons.push({ kind: 'stars', value: card.rating, threshold: thresholds.stars });
-      }
-      if (card.count < thresholds.ratings) {
-        reasons.push({ kind: 'ratings', value: card.count, threshold: thresholds.ratings });
-      }
-      const { breakdown } = card.product;
-      if (breakdown) reasons.push(...breakdownFailures(breakdown, settings));
-      return reasons;
-    }
-    default:
-      return null;
+  const { status } = card;
+  if (status === 'sponsored' || status === 'unreadable' || (status === 'unrated' && !settings.showUnrated)) {
+    return [{ kind: status }];
   }
+  if (status !== 'failed') return null;
+  const reasons = breakdownFailures(card.product.breakdown, settings);
+  if (card.count < thresholds.ratings) reasons.unshift({ kind: 'ratings', value: card.count, threshold: thresholds.ratings });
+  if (card.tenths < thresholdTenths) reasons.unshift({ kind: 'stars', value: card.rating, threshold: thresholds.stars });
+  return reasons;
 }

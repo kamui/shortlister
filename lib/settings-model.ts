@@ -39,7 +39,7 @@ function flag(value: unknown): boolean {
 }
 
 function clamp(value: unknown, fallback: number, { min, max }: Range): number {
-  return Number.isFinite(value) ? Math.min(max, Math.max(min, value as number)) : fallback;
+  return typeof value === 'number' && isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
 function integer(value: unknown, fallback: number, limits: Range): number {

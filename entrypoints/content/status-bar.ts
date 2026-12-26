@@ -48,7 +48,6 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
   update(state: StatusBarState): void;
   destroy(): void;
 } {
-  // The messages follow the browser's locale, not the page's, so the numbers do too.
   // Built in, because a page can define a custom element first and read even its closed root through ElementInternals.
   const host = document.createElement('div');
   host.setAttribute(STATUS_BAR_ATTR, '');

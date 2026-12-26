@@ -1,5 +1,6 @@
 import { browser } from '#imports';
 
+// The messages follow the browser's locale, not the page's, so the numbers do too.
 export const countFormat = /* @__PURE__ */ new Intl.NumberFormat();
 export const starFormat = /* @__PURE__ */ new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 1,

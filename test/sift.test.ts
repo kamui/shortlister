@@ -416,24 +416,51 @@ describe('1★ shares in the score order', () => {
     expect(order(cards)).toEqual(order(cards.map(({ rating, ratingsCount }) => card(rating, ratingsCount))));
   });
 
-  test('an unchecked result counts as average', () => {
-    const cards = [share(4.6, 2000, 5), share(4.6, 2000), share(4.6, 2000, 1), share(4.6, 2000)];
+  test('an unchecked result counts as typical for its rating', () => {
+    const cards = [share(4.6, 2000, 5), share(4.6, 2000), share(4.6, 2000, 1), share(4.6, 2000, 3)];
     expect(order(cards)).toEqual([2, 1, 3, 0]);
-    // Nothing to compare one checked result with.
-    expect(order([share(4.6, 2000, 5), share(4.6, 2000)])).toEqual([0, 1]);
-    expect(order([share(4.6, 2000), share(4.6, 2000, 0)])).toEqual([0, 1]);
   });
 
-  test('shares far above the average still order each other', () => {
-    const typical = Array.from({ length: 6 }, () => share(4.6, 2000, 1));
-    expect(order([share(4.6, 2000, 20), share(4.6, 2000, 12), ...typical])).toEqual([2, 3, 4, 5, 6, 7, 1, 0]);
+  test('checking a highly rated result does not put it ahead of an unchecked one like it', () => {
+    const rest = [share(4.6, 2100, 4), share(4.5, 1800, 5), share(4.4, 2200, 7), share(4.5, 1500, 6)];
+    for (const leader of [undefined, 1, 2]) {
+      expect(order([share(4.8, 2030, leader), share(4.8, 2000, 2), ...rest]).slice(0, 2)).toEqual([0, 1]);
+    }
   });
 
-  test('a repeated product counts once in the average', () => {
-    // The average is 3.3%, so 3% goes ahead of the unchecked result. Counting the 0% twice would make it 2.5%.
-    const cards = [share(4.6, 2000, 0), share(4.6, 2000), share(4.6, 2000, 3), share(4.6, 2000, 7)];
-    expect(order(cards)).toEqual([0, 2, 1, 3]);
-    expect(order([share(4.6, 2000, 0), ...cards])).toEqual([0, 1, 3, 2, 4]);
+  test.each([2, 3, 4])('an unchecked leader stays first when results like it share %d%', (pct) => {
+    const cards = [share(4.6, 2100), share(4.6, 2050, pct), share(4.6, 2000, pct), share(4.6, 1950, pct)];
+    expect(order(cards)).toEqual([0, 1, 2, 3]);
+    // One extreme share moves only its own result.
+    expect(order([...cards, share(4.5, 2000, 12)])).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  test('hiding a result leaves the others in place', () => {
+    const cards = [share(4.6, 2000, 1), share(4.6, 2000), share(4.6, 2000, 3), share(4.6, 2000, 12)].map((c) => ({
+      ...c,
+      breakdown: ready(80, c.rankingOneStarPct ?? 0),
+    }));
+    const all = order(cards);
+    const hidden = order(cards, { oneStar: { enabled: true, maxPct: 5 } });
+    expect(hidden).toEqual(all.filter((i) => i !== 3));
+  });
+
+  test('a point which could be rounding only decides a near tie', () => {
+    // 1.49% and 1.51% show as 1% and 2%.
+    const behind = (count: number) => order([share(4.6, 2000, 2), share(4.6, count, 1), share(4.2, 2000), share(4.4, 2000)]);
+    expect(behind(1990).slice(0, 2)).toEqual([1, 0]);
+    expect(behind(1800).slice(0, 2)).toEqual([0, 1]);
+  });
+
+  test('shares far above typical still order each other', () => {
+    expect(order([share(4.6, 2000, 60), share(4.6, 2000, 40), share(4.6, 2000, 20)])).toEqual([2, 1, 0]);
+  });
+
+  test('a repeated product counts once towards what is typical', () => {
+    // The median is 3%, so the unchecked result ties with that one. Counting 0% three times would make it 0%.
+    const cards = [share(4.6, 2000, 0), share(4.6, 2000, 3), share(4.6, 2000), share(4.6, 2000, 7)];
+    expect(order(cards)).toEqual([0, 1, 2, 3]);
+    expect(order([share(4.6, 2000, 0), share(4.6, 2000, 0), ...cards])).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   test('equal shares keep the input order', () => {
@@ -746,8 +773,8 @@ describe('properties', () => {
       const shares = new Map(products.map((p) => [p.id, random() < 0.6 ? Math.floor(random() * 101) : undefined]));
       const ranked = products.map((p) => ({ ...p, rankingOneStarPct: shares.get(p.id) }));
       const after = sift(ranked, settings, locked);
-      const { shown: was, ...rest } = before;
-      const { shown: now, ...others } = after;
+      const { shown: was, oneStarLevel: _, ...rest } = before;
+      const { shown: now, oneStarLevel: __, ...others } = after;
       check(JSON.stringify(rest) === JSON.stringify(others), 'something besides the order changed');
       const sortKey = (entry: SiftResult['shown'][number]) => entry.id;
       const sorted = (shown: SiftResult['shown']) => JSON.stringify([...shown].sort((a, b) => sortKey(a) - sortKey(b)));

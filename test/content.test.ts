@@ -1170,7 +1170,7 @@ describe('breakdowns', () => {
       expect(fetch).not.toHaveBeenCalled();
     });
 
-    test('a result without a cached share counts as average', async () => {
+    test('a result without a cached share counts as typical', async () => {
       await cache('A', 'C');
       await load('/s?k=cable', TIED);
       expect(byOrder()).toEqual(['C', 'B', 'A']);
@@ -1180,9 +1180,13 @@ describe('breakdowns', () => {
       expect(byOrder()).toEqual(['C', 'A', 'B']);
     });
 
-    test.each(Object.keys(resort) as (keyof typeof resort)[])('replies move nothing until %s', async (how) => {
+    test.each([
+      ['turning Sort by score off and on', 'CAB'],
+      ['pausing and resuming', 'ABC'],
+      ['picking another sort and coming back to Featured', 'CBA'],
+    ] as const)('replies move nothing until %s (%s)', async (how, replies) => {
       await load('/s?k=cable', TIED);
-      for (const asin of ['C', 'A', 'B']) {
+      for (const asin of replies) {
         intersect!([cardEl(asin)]);
         await flush();
         expect(byOrder()).toEqual(['A', 'B', 'C']);
@@ -1212,9 +1216,50 @@ describe('breakdowns', () => {
       await vi.advanceTimersByTimeAsync(at);
       slot().insertAdjacentHTML('beforeend', cardContent(TIED));
       await vi.advanceTimersByTimeAsync(1000);
-      // Z has no share, so it counts as average.
+      // Z has no share and ties with B, which has the middle one.
       expect(byOrder()).toEqual(['C', 'Z', 'B', 'A']);
       expect(document.querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(3);
+    });
+
+    test('replies which beat the results of a new search count in it', async () => {
+      const reply = Promise.withResolvers<void>();
+      const respond = fetch.getMockImplementation()!;
+      fetch.mockImplementation(async (input) => {
+        await reply.promise;
+        return respond(input);
+      });
+      await load('/s?k=charger', TIED);
+      intersect!(['A', 'B', 'C'].map(cardEl));
+      history.replaceState(null, '', '/s?k=cable');
+      document.body.append(document.createElement('div'));
+      await flush();
+      reply.resolve();
+      await flush();
+      slot().innerHTML = cardContent(TIED);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test('a late result does not reorder the others', async () => {
+      PCTS.D = [70, 10, 5, 3, 12];
+      await cache('A', 'C', 'D');
+      await load('/s?k=cable', TIED);
+      const before = byOrder();
+      slot().insertAdjacentHTML('beforeend', cardContent(searchPage(rated('D', 4.6, 2000))));
+      await flush();
+      expect(byOrder()).toEqual([...before, 'D']);
+    });
+
+    test('the status bar updates as soon as cached breakdowns land', async () => {
+      await cache('A', 'B', 'C');
+      await saveSettings({ ...settings, oneStar: { enabled: true, maxPct: 2 } });
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(TIED);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(byOrder()).toEqual(['C']);
+      expect(barText()).toBe('Showing 1 of 3');
+      expect(barLines().some((line) => line?.includes('Checking'))).toBe(false);
     });
 
     test('results added while paused use cached shares after resuming', async () => {

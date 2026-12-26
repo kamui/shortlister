@@ -71,6 +71,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const breakdowns = new Map<string, BreakdownResult>();
   // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
   const rankedShares = new Map<string, number | undefined>();
+  let oneStarLevel: number | undefined;
   const lookedUp = new Set<string>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
@@ -233,7 +234,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       lookedUp.add(asin);
       if (breakdown) breakdowns.set(asin, breakdown);
     }
-    run(true);
+    run();
   }
 
   function run(throttleBar = false) {
@@ -247,17 +248,14 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     lastSlot = slot;
     clearTimeout(lockTimer);
     const next = viewKey(key);
-    if (next !== lastView) {
-      throttleBar = false;
-      rankedShares.clear();
-    }
+    const newView = next !== lastView;
+    if (newView) throttleBar = false;
     lastView = next;
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
       mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
       stopBreakdowns();
-      rankedShares.clear();
       restore(slot);
       if (mode !== 'noslot' && slot) showBar(slot, { mode }, false);
       else hideBar();
@@ -275,20 +273,27 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (settleAt || next !== pendingView) trackResults(next, cards);
     lastResults = cards.map(parse);
     // sift returns IDs for this run only. Async lookups use the element and ASIN.
-    const checking = usesBreakdowns(current);
-    if (!reorder || !current.sortByScore || !checking) rankedShares.clear();
+    // The URL can change before the results do, so a page of new results starts afresh too.
+    const ranking = reorder && current.sortByScore && usesBreakdowns(current);
+    if (!ranking || newView || !cards.some((card) => written.has(card))) {
+      rankedShares.clear();
+      oneStarLevel = undefined;
+    }
     const products: Product[] = lastResults.map((data, id) => {
       const { asin } = data;
       const breakdown = breakdowns.get(asin);
-      // Hold off until the cache has been read, or a new result would count as average until the next sort.
-      if (!rankedShares.has(asin) && lookedUp.has(asin)) rankedShares.set(asin, breakdown?.state === 'ready' ? breakdown.oneStarPct : undefined);
-      return { id, ...data, breakdown, rankingOneStarPct: checking ? rankedShares.get(asin) : undefined };
+      // Hold off until the cache has been read, or a new result would count as typical until the next sort.
+      if (ranking && !rankedShares.has(asin) && lookedUp.has(asin)) {
+        rankedShares.set(asin, breakdown?.state === 'ready' ? breakdown.oneStarPct : undefined);
+      }
+      return { id, ...data, breakdown, rankingOneStarPct: rankedShares.get(asin) };
     });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     const locked = readLock(key, current);
     if (locked) settleAt = 0;
-    const result = sift(products, current, locked);
+    const result = sift(products, current, locked, oneStarLevel);
+    ({ oneStarLevel } = result);
     const { thresholds } = result;
     if (!locked && thresholds && cards.length) {
       // Recheck the DOM in case the last batch is still waiting for the mutation debounce.

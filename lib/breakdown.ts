@@ -19,7 +19,8 @@ const CAP = 20;
 // Leaves room for one page's worth of new entries under the spec's 2,000-entry ceiling.
 const MAX_ENTRIES = 2000 - CAP;
 
-const isPct = (value: unknown): boolean => Number.isInteger(value) && value as number >= 0 && value as number <= 100;
+const isPct = (value: unknown): boolean =>
+  typeof value === 'number' && value % 1 === 0 && value >= 0 && value <= 100;
 
 const isMiddlePcts = (value: unknown): boolean =>
   Array.isArray(value) && value.length === 3 && value.every(isPct);

@@ -11,7 +11,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 ### Changed
 
 - Shortlister now requests Amazon's rating popups while the rating bars are on, even with both the 5★ and 1★ filters off. The same limits apply. Turn the filters and the bars all off to stop scheduling checks and delete the stored rating breakdowns. Checks already queued can still run.
-- "Sort by score" now uses the 1★ share to order results with close scores, so a product with a smaller share of 1★ ratings comes first. It only uses breakdowns the 5★ and 1★ filters or the rating bars have already checked, and sends no extra requests. New breakdowns don't reorder the page as they arrive. They count when you load a search, change its sort or filters on Amazon, resume after a pause, or turn "Sort by score" off and on ([#87](https://github.com/kamui/shortlister/issues/87)).
+- "Sort by score" now uses the 1★ share to order results with close scores. A product with a smaller share than is typical for its rating moves up a little, and one with a larger share moves down. It only uses breakdowns the 5★ and 1★ filters or the rating bars have already checked, and sends no extra requests. New breakdowns don't reorder the page as they arrive. They count when you load a search, change its sort or filters on Amazon, resume after a pause, or turn "Sort by score" off and on ([#87](https://github.com/kamui/shortlister/issues/87)).
 - Breakdowns checked in the last 24 hours now apply as soon as a search loads, instead of when you scroll near each result.
 
 ### Fixed

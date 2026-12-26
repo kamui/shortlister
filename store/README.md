@@ -75,7 +75,7 @@ What the code does, behind every store's privacy answers:
 
 | Data | Handling | Leaves the browser? |
 |---|---|---|
-| Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter it | Checks go to the same Amazon store. A 5★ or 1★ filter or the rating bars must be on to queue a check |
+| Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter and sort it | Checks go to the same Amazon store. A 5★ or 1★ filter or the rating bars must be on to queue a check |
 | The percentage of ratings at each star level, with store, product ID and time | Local extension storage, used for 24 hours | No |
 | Thresholds, the settings they came from, and pause state, filed under the search page's address | The Amazon site's session storage in that tab, where the site's scripts can read it | Not sent by Shortlister |
 | Settings, with random labels for the last writes and opt-outs | Sync storage | Only through the browser's own sync, if the user has it on |

@@ -45,7 +45,7 @@ export interface SiftResult {
   ratingBars: Map<number, RatingShares>;
   breakdownUnavailable: number;
   pageUnreadable: boolean;
-  /** What `scoreOneStars` took as typical. Pass it back so a late result can't reorder the others. */
+  /** What `scoreOneStars` took as typical, or NaN with no known share. Pass it back to keep a late result from reordering the others. */
   oneStarLevel?: number;
 }
 
@@ -104,7 +104,7 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     return { ...sift([], settings), shown, thresholds: null, pageUnreadable: true };
   }
 
-  const pool = uniquePool(rated);
+  const pool = unique(rated, ({ tenths, count }) => [tenths, count]);
   const score = scorer(pool, settings);
   for (const card of rated) card.score = score(card.rating, card.count);
   const thresholds = locked ?? chooseThresholds(pool, score, settings);
@@ -198,13 +198,9 @@ interface PoolEntry {
   count: number;
 }
 
-function uniquePool(rated: Card[]): PoolEntry[] {
-  const sorted = rated.map(({ tenths, count }) => ({ tenths, count }));
-  sorted.sort((a, b) => b.tenths - a.tenths || b.count - a.count);
-  return sorted.filter((entry, i) => {
-    const previous = sorted[i - 1];
-    return !previous || previous.tenths !== entry.tenths || previous.count !== entry.count;
-  });
+/** Variants and sponsored copies share their ratings, so matching ones count once. */
+function unique(cards: Card[], key: (card: Card) => unknown[]): Card[] {
+  return [...new Map(cards.map((card) => [key(card).join(), card])).values()];
 }
 
 type Score = (stars: number, count: number) => number;
@@ -240,8 +236,7 @@ function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
 function scoreOneStars(cards: Card[], score: Score, fixed?: number): number {
   const known = cards.filter((card) => card.product.rankingOneStarPct !== undefined);
   const level = ({ tenths, product }: Card) => product.rankingOneStarPct! + tenths;
-  // Variants and sponsored copies share their ratings, so they count once here too.
-  const typical = fixed || median([...new Map(known.map((card) => [`${card.count}/${level(card)}`, level(card)])).values()]);
+  const typical = fixed || median(unique(known, (card) => [card.tenths, card.count, level(card)]).map(level));
   for (const card of known) {
     const points = level(card) - typical;
     const bounded = points / (1 + Math.abs(points) / ONE_STAR_POINTS_LIMIT);

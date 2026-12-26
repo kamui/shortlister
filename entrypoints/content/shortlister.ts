@@ -44,7 +44,7 @@ interface Mark {
   state: string | null;
   order: string;
   label: { kind: LabelKind; text: string } | null;
-  /** The breakdown the rating bars draw. Each one is loaded once, so the same object means the same bars. */
+  /** The breakdown the rating bars draw. The same object means the same bars, and a new one redraws them. */
   bars: RatingShares | null;
 }
 
@@ -72,6 +72,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
   const rankedShares = new Map<string, number | undefined>();
   let oneStarLevel: number | undefined;
+  let resorting = false;
   const lookedUp = new Set<string>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
@@ -224,7 +225,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return slot.previousElementSibling?.hasAttribute(STATUS_BAR_ATTR) ?? false;
   }
 
-  /** Reads the cache once for each result, so its breakdown counts before it nears the viewport. */
+  /** Reads the cache for results not looked up yet, so their breakdowns count before they near the viewport. */
   async function readCached() {
     if (!settings || !usesBreakdowns(settings)) return;
     loader ??= createBreakdownLoader({ origin: location.origin });
@@ -256,6 +257,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (!current.enabled || paused || !slot) {
       mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
       stopBreakdowns();
+      resorting = true;
       restore(slot);
       if (mode !== 'noslot' && slot) showBar(slot, { mode }, false);
       else hideBar();
@@ -272,13 +274,16 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
     if (settleAt || next !== pendingView) trackResults(next, cards);
     lastResults = cards.map(parse);
-    // sift returns IDs for this run only. Async lookups use the element and ASIN.
-    // The URL can change before the results do, so a page of new results starts afresh too.
     const ranking = reorder && current.sortByScore && usesBreakdowns(current);
-    if (!ranking || newView || !cards.some((card) => written.has(card))) {
+    // The URL can change before the results do, so start afresh once they're all new too. Later, a page which redraws the
+    // same search keeps its order.
+    const replaced = resorting && !cards.some((card) => written.has(card));
+    resorting = newView || (resorting && !replaced);
+    if (!ranking || newView || replaced) {
       rankedShares.clear();
       oneStarLevel = undefined;
     }
+    // sift returns IDs for this run only. Async lookups use the element and ASIN.
     const products: Product[] = lastResults.map((data, id) => {
       const { asin } = data;
       const breakdown = breakdowns.get(asin);
@@ -293,7 +298,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const locked = readLock(key, current);
     if (locked) settleAt = 0;
     const result = sift(products, current, locked, oneStarLevel);
-    ({ oneStarLevel } = result);
     const { thresholds } = result;
     if (!locked && thresholds && cards.length) {
       // Recheck the DOM in case the last batch is still waiting for the mutation debounce.
@@ -304,6 +308,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         writeLock(searchKeys(key), current, thresholds);
       }
     }
+    // One early result shouldn't decide what's typical for the page.
+    if (!settleAt && cards.every((card) => lookedUp.has(card.dataset.asin!))) oneStarLevel ||= result.oneStarLevel;
 
     const marks = new Map<Element, Mark>();
     result.shown.forEach(({ id, placement, unchecked }, position) => {

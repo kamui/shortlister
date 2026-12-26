@@ -435,6 +435,11 @@ describe('1★ shares in the score order', () => {
     expect(order([...cards, share(4.5, 2000, 12)])).toEqual([0, 1, 2, 3, 4]);
   });
 
+  test('different products with the same number of ratings all count towards what is typical', () => {
+    const rest = [share(4.6, 2000, 3), share(4.5, 2000, 4), share(4.4, 2000, 5), share(4.3, 2000, 6)];
+    expect(order([share(4.6, 2100), ...rest, share(4.0, 2000, 15)])).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
   test('hiding a result leaves the others in place', () => {
     const cards = [share(4.6, 2000, 1), share(4.6, 2000), share(4.6, 2000, 3), share(4.6, 2000, 12)].map((c) => ({
       ...c,
@@ -776,8 +781,7 @@ describe('properties', () => {
       const { shown: was, oneStarLevel: _, ...rest } = before;
       const { shown: now, oneStarLevel: __, ...others } = after;
       check(JSON.stringify(rest) === JSON.stringify(others), 'something besides the order changed');
-      const sortKey = (entry: SiftResult['shown'][number]) => entry.id;
-      const sorted = (shown: SiftResult['shown']) => JSON.stringify([...shown].sort((a, b) => sortKey(a) - sortKey(b)));
+      const sorted = (shown: SiftResult['shown']) => JSON.stringify([...shown].sort((a, b) => a.id - b.id));
       check(sorted(was) === sorted(now), 'a different set is shown');
       now.forEach((entry, i) => {
         if (entry.id === was[i]!.id) return;

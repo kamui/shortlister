@@ -1134,6 +1134,16 @@ describe('breakdowns', () => {
       [...slot().querySelectorAll<HTMLElement>('[data-shortlister-state="pass"]')]
         .sort((a, b) => Number(order(a)) - Number(order(b)))
         .map((element) => element.dataset.asin);
+    // Only the lookup for a page of results asks for more than two keys.
+    const beforeCacheRead = (wait: () => Promise<void>) => {
+      const get: (keys?: null | string | string[]) => Promise<Record<string, unknown>> =
+        fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+      const read = vi.spyOn(fakeBrowser.storage.local, 'get') as unknown as ReturnType<typeof vi.fn<typeof get>>;
+      read.mockImplementation(async (keys) => {
+        if (Array.isArray(keys) && keys.length > 2) await wait();
+        return get(keys);
+      });
+    };
     let fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
 
     beforeEach(async () => {
@@ -1221,7 +1231,7 @@ describe('breakdowns', () => {
       expect(document.querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(3);
     });
 
-    test('replies which beat the results of a new search count in it', async () => {
+    test.each([200, 2000])('replies which beat the results of a new search by %d ms count in it', async (wait) => {
       const reply = Promise.withResolvers<void>();
       const respond = fetch.getMockImplementation()!;
       fetch.mockImplementation(async (input) => {
@@ -1232,11 +1242,39 @@ describe('breakdowns', () => {
       intersect!(['A', 'B', 'C'].map(cardEl));
       history.replaceState(null, '', '/s?k=cable');
       document.body.append(document.createElement('div'));
-      await flush();
+      await vi.advanceTimersByTimeAsync(wait);
       reply.resolve();
       await flush();
       slot().innerHTML = cardContent(TIED);
       await vi.advanceTimersByTimeAsync(1000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test.each(['together', 'one first'])('a result seen earlier does not decide what is typical (%s)', async (how) => {
+      Object.assign(PCTS, { X: [50, 15, 10, 10, 15], T: [80, 10, 5, 2, 3], V: [80, 10, 4, 2, 4], W: [78, 10, 5, 2, 5] });
+      await cache('X', 'T', 'V', 'W');
+      await saveSettings({ ...settings, minStars: 3.5, shortlist: { enabled: false, size: 10 } });
+      const outlier = rated('X', 4.0, 1900);
+      const rest = [rated('U', 4.6, 2100), rated('T', 4.6, 2001), rated('V', 4.5, 2002), rated('W', 4.4, 2003)];
+      await load('/s?k=charger', searchPage(outlier));
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(how === 'together' ? searchPage(outlier, ...rest) : searchPage(outlier));
+      await vi.advanceTimersByTimeAsync(300);
+      if (how === 'one first') slot().insertAdjacentHTML('beforeend', cardContent(searchPage(...rest)));
+      await vi.advanceTimersByTimeAsync(1500);
+      // T was checked and U wasn't, but T's share is ordinary and U has more ratings.
+      expect(byOrder()).toEqual(['U', 'T', 'V', 'W', 'X']);
+    });
+
+    test('redrawing the same search keeps its order, and resuming applies the replies', async () => {
+      await load('/s?k=cable', TIED);
+      intersect!(['A', 'B', 'C'].map(cardEl));
+      await flush();
+      slot().innerHTML = cardContent(TIED);
+      await flush();
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      barButton('Pause').click();
+      barButton('Resume').click();
       expect(byOrder()).toEqual(['C', 'B', 'A']);
     });
 
@@ -1285,13 +1323,7 @@ describe('breakdowns', () => {
 
     test('a slow cache read holds up the filters for 200 ms at most, then still counts', async () => {
       await cache('A', 'B', 'C');
-      const get: (keys?: null | string | string[]) => Promise<Record<string, unknown>> =
-        fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
-      const read = vi.spyOn(fakeBrowser.storage.local, 'get') as unknown as ReturnType<typeof vi.fn<typeof get>>;
-      read.mockImplementation(async (keys) => {
-        if (Array.isArray(keys) && keys.length > 2) await new Promise((resolve) => setTimeout(resolve, 2000));
-        return get(keys);
-      });
+      beforeCacheRead(() => new Promise((resolve) => setTimeout(resolve, 2000)));
       open('/s?k=cable', TIED);
       start();
       await vi.advanceTimersByTimeAsync(199);
@@ -1316,13 +1348,7 @@ describe('breakdowns', () => {
 
     test('a failed cache read still shows the results by score', async () => {
       await cache('A', 'B', 'C');
-      const get: (keys?: null | string | string[]) => Promise<Record<string, unknown>> =
-        fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
-      const read = vi.spyOn(fakeBrowser.storage.local, 'get') as unknown as ReturnType<typeof vi.fn<typeof get>>;
-      read.mockImplementation(async (keys) => {
-        if (Array.isArray(keys) && keys.length > 2) throw new Error('storage unavailable');
-        return get(keys);
-      });
+      beforeCacheRead(() => Promise.reject(new Error('storage unavailable')));
       await load('/s?k=cable', TIED);
       expect(byOrder()).toEqual(['A', 'B', 'C']);
     });

@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import { fields, flatten, offKey, ratingSwitches, stampKey, type Stamp } from './settings-edits';
+import { fields, flatten, offKey, requestSwitches, stampKey, type Stamp } from './settings-edits';
 import { normalizeSettings, type Settings } from './settings-model';
 
 type Stored = Record<string, unknown>;
@@ -22,7 +22,7 @@ export function fromStorage(stored: Stored): Settings {
   const visible = { ...stored };
   // Enables name the opt-out they saw. An older enable cannot overwrite the separate
   // opt-out key, even on another browser where the local correction is unavailable.
-  for (const key of ratingSwitches) {
+  for (const key of requestSwitches) {
     const off = stored[offKey(key)];
     if (off && (stored[stampKey(key)] as Stamp | undefined)?.afterOff !== off) visible[key] = false;
   }
@@ -49,7 +49,7 @@ export async function saveSettings(settings: Settings): Promise<void> {
   for (const key of fields) {
     if (key in stored) replacement[key] = values[key];
   }
-  for (const key of ratingSwitches) {
+  for (const key of requestSwitches) {
     if (offKey(key) in stored) replacement[offKey(key)] = null;
   }
   await browser.storage.sync.set(replacement);

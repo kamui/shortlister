@@ -55,7 +55,7 @@ const stepper = (name: string, direction: 'up' | 'down') =>
 const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
 const written = (values: Record<string, number | boolean>) => ({
   ...values,
-  ...Object.fromEntries(['ratingBars', 'fiveStar', 'oneStar']
+  ...Object.fromEntries(['enabled', 'ratingBars', 'fiveStar', 'oneStar']
     .filter((key) => values[key] === false).map((key) => ['settingsOff:' + key, expect.any(String)])),
   ...Object.fromEntries(Object.keys(values).map((key) => ['settingsWrite:' + key, expect.any(Object)])),
 });
@@ -2014,16 +2014,20 @@ test('an interrupted write that never lands expires after a successful opt-out',
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });
 
-test('another browser keeps its opt-out when the first sends a stale enable and cannot repair it', async () => {
-  await renderPopup(filtersOff);
+test.each([
+  ['ratingBars', 'Show rating bars'],
+  ['enabled', 'Filter Amazon searches'],
+] as const)('a failed repair on one browser preserves a %s opt-out on the other', async (key, label) => {
+  const initial = key === 'enabled' ? { ...filtersOff, enabled: false, ratingBars: true } : filtersOff;
+  await renderPopup(initial);
   vi.useFakeTimers();
-  fireEvent.click(toggle('Show rating bars'));
+  fireEvent.click(toggle(label));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   const enabled = await fakeBrowser.storage.sync.get(null);
-  fireEvent.click(toggle('Show rating bars'));
+  fireEvent.click(toggle(label));
   await vi.advanceTimersByTimeAsync(0);
   const disabled = await fakeBrowser.storage.sync.get(null);
-  expect(disabled.ratingBars).toBe(false);
+  expect(disabled[key]).toBe(false);
   closePopup();
 
   // Start a separate profile with the original settings, then deliver the other profile's changes.
@@ -2031,18 +2035,18 @@ test('another browser keeps its opt-out when the first sends a stale enable and 
   vi.restoreAllMocks();
   fakeBrowser.reset();
   listenForSettingsEdits();
-  const { set, save, release } = await holdSave(filtersOff);
-  fireEvent.click(toggle('Show rating bars'));
+  const { set, save, release } = await holdSave(initial);
+  fireEvent.click(toggle(label));
   await vi.advanceTimersByTimeAsync(0);
   await save(enabled);
   await save(disabled);
   set.mockRejectedValue(new Error('quota'));
   release();
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
-  expect(set).toHaveBeenCalledWith(written({ ratingBars: false }));
-  expect(await loadSettings()).toEqual(filtersOff);
-  const late = await fakeBrowser.storage.sync.get(['ratingBars', 'settingsWrite:ratingBars']);
-  expect(late.ratingBars).toBe(true);
+  expect(set).toHaveBeenCalledWith(written({ [key]: false }));
+  expect(await loadSettings()).toEqual(initial);
+  const late = await fakeBrowser.storage.sync.get([key, 'settingsWrite:' + key]);
+  expect(late[key]).toBe(true);
   closePopup();
 
   // Return only the changed sync keys. No guard or pending edit travels between profiles.
@@ -2055,11 +2059,12 @@ test('another browser keeps its opt-out when the first sends a stale enable and 
   await fakeBrowser.storage.sync.set(late);
   await settle();
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
-  expect(usesBreakdowns(await loadSettings())).toBe(false);
-  expect(toggle('Show rating bars').checked).toBe(false);
-  fireEvent.click(toggle('Show rating bars'));
+  const current = await loadSettings();
+  expect(current.enabled && usesBreakdowns(current)).toBe(false);
+  expect(toggle(label).checked).toBe(false);
+  fireEvent.click(toggle(label));
   await settle();
-  expect((await loadSettings()).ratingBars).toBe(true);
+  expect((await loadSettings())[key]).toBe(true);
 });
 
 test('a failed save schedules a wake-up that clears after recovery', async () => {
@@ -2109,4 +2114,73 @@ test.each([false, true])('a reversal during a trailing sort edit survives closin
   }
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
   expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: !filtersOff.sortByScore });
+});
+
+test.each([false, true])('searches never see a reversed enable, including during retry (%s)', async (fail) => {
+  const { release, set } = await holdSave(filtersOff);
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  if (fail) set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(await loadSettings()).toEqual(filtersOff);
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  stop();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.some(usesBreakdowns)).toBe(false);
+  expect(await fakeBrowser.storage.sync.get('ratingBars')).toEqual({ ratingBars: false });
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test.each([false, true])('a reopened popup reverses an enable in backoff (close before retry %s)', async (closeFirst) => {
+  const set = await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(1500);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  fireEvent.click(toggle('Show rating bars'));
+  if (!closeFirst) {
+    await vi.advanceTimersByTimeAsync(600);
+    expect(toggle('Show rating bars').checked).toBe(false);
+  }
+  closePopup();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('an earlier retry landing during the second popup’s handoff preserves its number', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.change(field('Minimum results'), { target: { value: '5' } });
+  closePopup();
+  await vi.advanceTimersByTimeAsync(1500);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  const local = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local);
+  const gate = deferred<void>();
+  vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(async (batch) => {
+    await gate.promise;
+    await local(batch);
+  });
+  fireEvent.change(field('Minimum results'), { target: { value: '7' } });
+  await vi.advanceTimersByTimeAsync(600);
+  expect((await loadSettings()).minResults).toBe(5);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await loadSettings()).minResults).toBe(7);
+  expect(field('Minimum results').value).toBe('7');
 });

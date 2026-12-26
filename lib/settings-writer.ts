@@ -1,12 +1,12 @@
 import { browser } from '#imports';
 import { fromStorage, readRaw, PROGRESS, type Guard, type Changes } from './settings';
 import {
-  edits, eventTime, fields, flatten, hasEdits, offKey, ratingSwitches, QUEUE_PREFIX, retryDelay, stampKey, type Batch, type Edit, type Field, type Stamp,
+  edits, eventTime, fields, flatten, hasEdits, offKey, requestSwitches, QUEUE_PREFIX, retryDelay, stampKey, submission, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
 
 type Pending = Edit & Pick<Batch, 'owner' | 'sequence'>;
 type Queue = Partial<Record<Field, Pending>>;
-type Progress = {
+export type Progress = {
   batches: string[];
   pending: Queue;
   sending?: { id: string; sent: Queue };
@@ -82,13 +82,23 @@ export function listenForSettingsEdits() {
       // A popup opened after sync may already have a newer starting point than the checkpoint.
       const current = edit.from === stored[key] && edit.baseId === (stamp?.id ?? null);
       const previous = current ? undefined : pending[key];
+      // A retry can finish between the other popup's last click and this handoff.
+      const follows = stamp && edit.follows === submission(stamp);
       const earlier = stamp?.owner === batch.owner && stamp.sequence < batch.sequence;
       pending[key] = {
         owner: batch.owner, sequence: batch.sequence,
-        baseId: previous ? previous.baseId : earlier ? stamp.id : edit.baseId,
-        from: previous?.from ?? edit.from, to: edit.to,
+        baseId: previous ? previous.baseId : earlier || follows ? stamp.id : edit.baseId,
+        from: previous?.from ?? (follows ? stored[key] : edit.from), to: edit.to,
       };
+
+      // A search can start requests on the very first sync event. Mask the outgoing
+      // enable before its echo, including while the follow-up disable is retrying.
+      if (flight?.sent[key]?.to === true && requestSwitches.includes(key)) {
+        if (edit.to === false) guard[key] = { id: flight.id, written: true, value: false };
+        else if (guard[key]?.id === flight.id) delete guard[key];
+      }
     }
+    if (ready && (flight || retry)) persist();
   };
 
   const confirm = (id: string, sent: Queue) => {
@@ -229,7 +239,7 @@ export function listenForSettingsEdits() {
           }
           values[key] = edit.to;
           const stamp: Stamp = { id, owner: edit.owner, sequence: edit.sequence };
-          if (ratingSwitches.some((field) => field === key)) {
+          if (requestSwitches.includes(key)) {
             const off = raw[offKey(key)];
             if (edit.to) stamp.afterOff = typeof off === 'string' ? off : null;
             else values[offKey(key)] = id;

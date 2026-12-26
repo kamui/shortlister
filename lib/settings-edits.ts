@@ -26,7 +26,7 @@ type Values = ReturnType<typeof flatten>;
 export type Field = keyof Values;
 // Readers in the content script don't need the writer's field list.
 export const fields = /* @__PURE__ */ Object.keys(/* @__PURE__ */ flatten(DEFAULT_SETTINGS)) as Field[];
-export type Edit = { from: number | boolean; to: number | boolean; baseId?: string | null };
+export type Edit = { from: number | boolean; to: number | boolean; baseId?: string | null; follows?: string };
 export type Edits = Partial<Record<Field, Edit>>;
 
 export function edits(before: Settings, after: Settings): Edits {
@@ -57,9 +57,12 @@ export function apply(settings: Settings, changes: Edits): Settings {
 export const QUEUE_PREFIX = 'settings-edit:';
 export type Batch = { owner: string; changes: Edits; time: number; sequence: number };
 export const stampKey = (field: string) => 'settingsWrite:' + field;
-export const ratingSwitches = ['ratingBars', 'fiveStar', 'oneStar'] as const;
+export const requestSwitches: readonly Field[] = ['enabled', 'ratingBars', 'fiveStar', 'oneStar'];
 export const offKey = (field: string) => 'settingsOff:' + field;
 export type Stamp = { id: string; owner: string; sequence: number; afterOff?: string | null };
+
+// The worker picks a fresh write ID on each retry. The popup submission stays the same.
+export const submission = (edit: Pick<Stamp, 'owner' | 'sequence'>) => edit.owner + ':' + edit.sequence;
 
 let sequence = 0;
 let lastTime = 0;

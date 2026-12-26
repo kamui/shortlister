@@ -4,8 +4,9 @@ import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
 import { fromStorage, PROGRESS, readSettings, watchVisible, type Changes } from '../../lib/settings';
-import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
+import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, submission, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
+import type { Progress } from '../../lib/settings-writer';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
 export const UNDO_MS = 8000;
@@ -28,18 +29,16 @@ function createSettings() {
   let sending: ReturnType<typeof queueEdits> | undefined;
   const latest: Partial<Record<Field, number>> = {};
   const observed: Partial<Record<Field, string | null>> = {};
-  // Each popup has its own owner. Remember which local write was already in flight when
-  // this popup edited a field, so its eventual echo cannot replace the newer choice.
-  type Sending = { id: string; sent: Partial<Record<Field, { owner: string; to: number | boolean }>> };
-  let sendingToSync: Sending | undefined;
+  // Another popup's submission can still be in backoff when this one edits the field.
+  let progress: Progress | undefined;
   const earlier: Partial<Record<Field, string>> = {};
   const submittedAfter: Partial<Record<Field, string>> = {};
   const noteDraft = () => {
-    if (!submitted || !sendingToSync) return;
+    if (!submitted || !progress) return;
     const draft = edits(submitted, unwrap(settings));
     for (const key of fields) {
-      const sent = sendingToSync.sent[key];
-      if (draft[key] && sent && sent.owner !== owner) earlier[key] = sendingToSync.id;
+      const queued = progress.pending[key];
+      if (draft[key] && queued && queued.owner !== owner) earlier[key] = submission(queued);
     }
   };
   let accepted = false;
@@ -49,7 +48,7 @@ function createSettings() {
 
   const accept = (next: Settings, changes?: Changes, snapshot?: Record<string, unknown>) => {
     if (!stored || !submitted) {
-      sendingToSync ??= (snapshot?.[PROGRESS] as { sending?: Sending } | undefined)?.sending;
+      progress ??= snapshot?.[PROGRESS] as Progress | undefined;
       for (const key of fields) {
         observed[key] = (snapshot?.[stampKey(key)] as Stamp | undefined)?.id ?? null;
       }
@@ -69,9 +68,9 @@ function createSettings() {
         const source = change?.newValue as Stamp | undefined;
         if (!change || observed[key] === source?.id) continue;
         observed[key] = source?.id ?? null;
-        if (source && source.owner !== owner && source.id === earlier[key]) {
+        if (source && source.owner !== owner && submission(source) === earlier[key]) {
           // A draft with no queued predecessor must save against the value that just landed.
-          if (submittedAfter[key] !== source.id) {
+          if (submittedAfter[key] !== earlier[key]) {
             submitted = apply(submitted, { [key]: local[key] });
             if (rollback) rollback = apply(rollback, { [key]: local[key] });
           }
@@ -113,13 +112,16 @@ function createSettings() {
     const next = normalizeSettings(unwrap(settings));
     const changes = edits(submitted, next);
     for (const key of fields) {
-      const sent = sendingToSync?.sent[key];
-      if (changes[key]) changes[key].baseId = observed[key] ?? null;
+      const queued = progress?.pending[key];
       // Both clicks can fit into one trailing save. The switch then matches this menu's
       // starting value but still has to undo the other menu's outstanding write.
-      else if (sent && earlier[key] === sendingToSync?.id && submittedAfter[key] !== earlier[key]) {
+      if (!changes[key] && queued && earlier[key] === submission(queued) && submittedAfter[key] !== earlier[key]) {
         const to = flatten(next)[key];
-        if (sent.to !== to) changes[key] = { from: sent.to, to, baseId: earlier[key] };
+        if (queued.to !== to) changes[key] = { from: queued.to, to };
+      }
+      if (changes[key]) {
+        changes[key].baseId = observed[key] ?? null;
+        if (earlier[key] && submittedAfter[key] !== earlier[key]) changes[key].follows = earlier[key];
       }
     }
     if (!hasEdits(changes)) return;
@@ -205,7 +207,7 @@ function createSettings() {
   const initial = readSettings();
   const unwatch = watchVisible(accept, initial);
   const received = (changes: Changes) => {
-    if (PROGRESS in changes) sendingToSync = (changes[PROGRESS]?.newValue as { sending?: Sending } | undefined)?.sending;
+    if (PROGRESS in changes) progress = changes[PROGRESS]?.newValue as Progress | undefined;
     if (sending && sending.id in changes) accepted = true;
   };
   browser.storage.local.onChanged.addListener(received);

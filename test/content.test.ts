@@ -80,6 +80,7 @@ const slot = () => document.querySelector<HTMLElement>('.s-main-slot')!;
 const cardEl = (asin: string) => document.querySelector<HTMLElement>(`[data-asin="${asin}"]`)!;
 const state = (asin: string) => cardEl(asin).getAttribute('data-shortlister-state');
 const order = (element: Element) => (element as HTMLElement).style.order;
+const ordered = () => slot().querySelectorAll(':scope > [style*="order"]');
 const barRoot = () => document.querySelector('[shortlister-status-bar]')?.shadowRoot ?? null;
 const barText = () => barRoot()?.querySelector('[role="status"]')?.textContent ?? null;
 const barLines = () =>
@@ -249,7 +250,6 @@ describe('first apply', () => {
   });
 
   describe("Amazon's sort", () => {
-    const ordered = () => slot().querySelectorAll(':scope > [style*="order"]');
     // A and C pass, B and E come back as Best available, and U is unrated. By score C leads and U is last.
     const MIXED = searchPage(
       card({ asin: 'U' }),
@@ -264,11 +264,20 @@ describe('first apply', () => {
         .sort((a, b) => Number(order(a)) - Number(order(b)))
         .map((element) => element.dataset.asin);
 
-    beforeEach(() => saveSettings({ sortByScore: true, minResults: 4, shortlist: { enabled: false, size: 10 } }));
+    const settings = { minResults: 4, shortlist: { enabled: false, size: 10 } };
+    beforeEach(() => saveSettings({ ...settings, sortByScore: true }));
 
-    test.each(['', '&s=relevanceblender', '&s=relevancerank'])('on Featured (%j) the score decides the order', async (sort) => {
-      await load(`/s?k=cable${sort}`, MIXED);
-      expect(byOrder()).toEqual(['C', 'A', 'B', 'E', 'U']);
+    describe.each(['', '&s=relevanceblender', '&s=relevancerank', '&s=featured-rank'])('Featured (%j)', (sort) => {
+      test('sorts by score when enabled', async () => {
+        await load(`/s?k=cable${sort}`, MIXED);
+        expect(byOrder()).toEqual(['C', 'A', 'B', 'E', 'U']);
+      });
+
+      test('keeps the passing results in page order when disabled', async () => {
+        await saveSettings({ ...settings, sortByScore: false });
+        await load(`/s?k=cable${sort}`, MIXED);
+        expect(byOrder()).toEqual(['A', 'C', 'B', 'E', 'U']);
+      });
     });
 
     test.each(['price-asc-rank', 'price-desc-rank', 'date-desc-rank', 'some-new-rank'])(
@@ -301,7 +310,6 @@ describe('first apply', () => {
       await resort('/s?k=cable&s=relevanceblender');
       expect(byOrder()).toEqual(['C', 'A', 'B', 'E', 'U']);
       expect(set).not.toHaveBeenCalled();
-      set.mockRestore();
     });
   });
 
@@ -861,7 +869,7 @@ describe('breakdowns', () => {
     intersect!([cardEl('A'), cardEl('C')]);
     await flush();
     expect(['A', 'B', 'C'].map(state)).toEqual(['pass', 'pending', 'pass']);
-    expect(slot().querySelectorAll(':scope > [style*="order"]')).toHaveLength(0);
+    expect(ordered()).toHaveLength(0);
   });
 
   describe('rating bars', () => {

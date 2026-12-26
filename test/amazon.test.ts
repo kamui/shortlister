@@ -4,8 +4,8 @@ import {
   findResultCards,
   findSponsoredWidgets,
   isCaptchaPage,
+  isFeaturedSort,
   isSearchPath,
-  keepsAmazonOrder,
   parseBreakdown,
   readCard,
 } from '../lib/amazon';
@@ -57,13 +57,17 @@ describe('isSearchPath', () => {
   });
 });
 
-describe('keepsAmazonOrder', () => {
-  test.each(['', '?k=cable', '?k=cable&s=', '?k=cable&s=relevanceblender', '?k=novels&i=stripbooks&s=relevancerank&page=2'])(
-    'is false on Featured: %s',
-    (search) => {
-      expect(keepsAmazonOrder(search)).toBe(false);
-    },
-  );
+describe('isFeaturedSort', () => {
+  test.each([
+    '',
+    '?k=cable',
+    '?k=cable&s=',
+    '?k=cable&s=featured-rank',
+    '?k=cable&s=relevanceblender',
+    '?k=novels&i=stripbooks&s=relevancerank&page=2',
+  ])('recognises Featured on %s', (search) => {
+    expect(isFeaturedSort(search)).toBe(true);
+  });
 
   test.each([
     'price-asc-rank',
@@ -72,8 +76,8 @@ describe('keepsAmazonOrder', () => {
     'date-desc-rank',
     'exact-aware-popularity-rank',
     'a-sort-amazon-adds-later',
-  ])('is true when the shopper picked %s', (sort) => {
-    expect(keepsAmazonOrder(`?k=cable&s=${sort}&page=2`)).toBe(true);
+  ])('is false when the shopper picked %s', (sort) => {
+    expect(isFeaturedSort(`?k=cable&s=${sort}&page=2`)).toBe(false);
   });
 });
 

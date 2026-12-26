@@ -29,6 +29,8 @@ function createSettings() {
   let lastWrite = Number.NEGATIVE_INFINITY;
   let stored: Settings | undefined;
   let sent: Settings | undefined;
+  let writeId = 0;
+  let confirmedId = 0;
 
   const normalize = () => {
     const next = normalizeSettings(unwrap(settings));
@@ -50,27 +52,33 @@ function createSettings() {
     clearTimeout(typing);
     typing = undefined;
     const next = normalize();
-    // Pagehide can flush another edit before the previous write settles.
-    const previous = writing ? sent : stored;
     dirty = false;
-    if (JSON.stringify(next) === JSON.stringify(previous) && !replaceAll) {
-      if (!writing) catchUp();
+    if (!writing && JSON.stringify(next) === JSON.stringify(stored) && !replaceAll) {
+      catchUp();
       return;
     }
+    // Pagehide can race a save. Include keys that differ from either the confirmed or the pending value.
+    const previous = stored && !replaceAll ? [stored] : [];
+    if (previous.length && writing && sent) previous.push(sent);
+    const id = ++writeId;
     writing++;
     sent = next;
     lastWrite = Date.now();
     // Until a read succeeds the store holds defaults, and writing them would overwrite the user's settings.
-    const all = replaceAll;
-    replaceAll = false;
     const request = stored
-      ? saveSettings(next, all ? undefined : previous).then(() => (stored = next))
+      ? saveSettings(next, ...previous).then(() => {
+          if (id > confirmedId) {
+            confirmedId = id;
+            stored = next;
+          }
+          if (id === writeId && !dirty) replaceAll = false;
+        })
       : loadSettings().then(accept);
     request
       .then(
         () => (failures = 0),
         () => {
-          replaceAll ||= all;
+          if (id < confirmedId) return;
           failures++;
           dirty = true;
         },
@@ -149,7 +157,7 @@ function createSettings() {
     if (!dirty && !writing) accept(next);
     else if (JSON.stringify(next) !== JSON.stringify(sent)) missedOutside = true;
   }, initial);
-  const flush = () => dirty && write(true);
+  const flush = () => (dirty || (writing && stored)) && write(true);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
     unwatch();

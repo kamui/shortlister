@@ -371,6 +371,17 @@ describe('re-runs', () => {
     expect(sift).toHaveBeenCalledTimes(1);
   });
 
+  test('cloned cards get one badge each and lose it when disabled', async () => {
+    await saveSettings({ minResults: 5 });
+    await load('/s?k=cable', PAGE_ONE);
+    const badges = () => slot().querySelectorAll('[data-shortlister-label="badge"]');
+    for (const asin of ['E', 'G']) cardEl(asin).replaceWith(cardEl(asin).cloneNode(true));
+    await flush();
+    expect(badges()).toHaveLength(3);
+    await saveSettings({ enabled: false });
+    expect(badges()).toHaveLength(0);
+  });
+
   test('re-mounts the bar when the page removes it', async () => {
     await load('/s?k=cable', PAGE_ONE);
     document.querySelector('[shortlister-status-bar]')!.remove();
@@ -836,6 +847,53 @@ describe('breakdowns', () => {
       return fetch;
     }
 
+    test.each([
+      [{}, 'pass'],
+      [{ ratingBars: true, minRatings: 110, minResults: 0 }, 'hidden'],
+      [{ enabled: false }, null],
+    ] as const)('a returning result picks up %j while detached', async (settings, expected) => {
+      await loadBars();
+      const result = cardEl('A');
+      result.remove();
+      await saveSettings(settings);
+      slot().append(result);
+      await flush();
+      expect(state('A')).toBe(expected);
+      expect(bars('A')).toBeNull();
+    });
+
+    test('recheck the cutoff when a nested count becomes the preferred source', async () => {
+      const fetch = await loadBars();
+      const link = bars('A')!.previousElementSibling!;
+      link.removeAttribute('aria-label');
+      const span = link.querySelector('span')!;
+      span.textContent = '100';
+      await flush();
+      expect(state('A')).toBe('pass');
+      span.setAttribute('aria-label', '10 ratings');
+      await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+      span.removeAttribute('aria-label');
+      await flush();
+      expect(link.nextSibling).toBe(bars('A'));
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
+    test('recheck the cutoff when only the star text changes', async () => {
+      const fetch = await loadBars();
+      const stars = cardEl('A').querySelector('.a-icon-alt')!;
+      stars.textContent = '4.1 out of 5 stars';
+      await flush();
+      expect(state('A')).toBe('hidden');
+      expect(bars('A')).toBeNull();
+      stars.textContent = '4.7 out of 5 stars';
+      await flush();
+      expect(state('A')).toBe('pass');
+      expect(bars('A')).not.toBeNull();
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
     test('recheck cutoffs when only the ratings row changes or the count disappears', async () => {
       const fetch = await loadBars();
       const row = () => cardEl('A').querySelector('.a-size-small')!;
@@ -890,6 +948,11 @@ describe('breakdowns', () => {
       link.after(document.createElement('span'));
       await flush();
       expect(link.nextElementSibling).toBe(chart);
+      const text = document.createTextNode(' · bought this month');
+      link.after(text);
+      await flush();
+      expect(link.nextSibling).toBe(chart);
+      expect(chart.nextSibling).toBe(text);
       expect(fetch).toHaveBeenCalledOnce();
     });
 

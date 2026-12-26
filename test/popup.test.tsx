@@ -657,6 +657,25 @@ test.each([false, true])('pagehide saves a switch reversed during a write (edit 
   expect(await loadSettings()).toEqual(edit ? { ...initial, minResults: 5 } : initial);
 });
 
+test.each([false, true])('pagehide keeps the opt-out if the first save fails (edit a number too: %s)', async (edit) => {
+  const initial = {
+    ...DEFAULT_SETTINGS,
+    fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
+    oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+  };
+  const set = await renderPopup(initial);
+  vi.useFakeTimers();
+  const pending = deferred<void>();
+  set.mockImplementationOnce(() => pending.promise);
+  fireEvent.click(toggle('Show rating bars'));
+  if (edit) fireEvent.input(field('Minimum results'), { target: { value: '5' } });
+  window.dispatchEvent(new Event('pagehide'));
+  pending.reject(new Error('storage unavailable'));
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS + WRITE_INTERVAL_MS);
+  expect(set).toHaveBeenCalledTimes(2);
+  expect(await loadSettings()).toEqual({ ...initial, minResults: edit ? 5 : initial.minResults, ratingBars: false });
+});
+
 test('a pending number edit and a synced bars opt-out both stick', async () => {
   await renderPopup({
     ...DEFAULT_SETTINGS,

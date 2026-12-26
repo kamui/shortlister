@@ -285,6 +285,26 @@ describe('parseBreakdown', () => {
     });
   });
 
+  test('does not assign an unmapped 4★ link to an unlinked 1★ zero', () => {
+    const order = ['five_star', 'one_star', 'four_star', 'three_star', 'two_star'];
+    const doc = parse(popover([80, 0, 16, 3, 1], { order }));
+    doc.querySelector('[href*="four_star"]')!.removeAttribute('data-reviews-state-param');
+    expect(parseBreakdown(doc)).toBeNull();
+  });
+
+  test('skips the chart when an unlinked 3★ zero precedes an unmapped 4★ link', () => {
+    const order = ['five_star', 'three_star', 'four_star', 'two_star', 'one_star'];
+    const doc = parse(popover([80, 0, 16, 3, 1], { order }));
+    doc.querySelector('[href*="four_star"]')!.removeAttribute('data-reviews-state-param');
+    expect(parseBreakdown(doc)).toEqual({ fiveStarPct: 80, oneStarPct: 1, middlePcts: null });
+  });
+
+  test('a duplicate 4★ link cannot supply the missing 3★ percentage', () => {
+    const order = ['five_star', 'four_star', 'four_star', 'two_star', 'one_star'];
+    const doc = parse(popover([80, 8, 8, 3, 1], { order }));
+    expect(parseBreakdown(doc)).toEqual({ fiveStarPct: 80, oneStarPct: 1, middlePcts: null });
+  });
+
   test('keeps the 5★ and 1★ shares when a middle one is unreadable', () => {
     expect(parseBreakdown(parse(popover([87, 8, 2.5, 1, 2])))).toEqual({ fiveStarPct: 87, oneStarPct: 2, middlePcts: null });
   });

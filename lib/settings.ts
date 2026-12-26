@@ -17,13 +17,14 @@ export async function loadSettings(): Promise<Settings> {
 }
 
 /** Writes immediately; `storage.sync` allows 120 writes a minute, so frequent callers must batch. */
-export async function saveSettings(settings: Settings, previous?: Settings): Promise<void> {
+export async function saveSettings(settings: Settings, ...previous: Settings[]): Promise<void> {
   const { ratingBars, ...rest } = normalizeSettings(settings);
   // A delayed popup save must leave the other key alone if it changed on another device.
-  const update: Record<string, unknown> = {};
-  const { ratingBars: previousBars, ...previousRest } = previous ?? {};
-  if (!previous || JSON.stringify(previousRest) !== JSON.stringify(rest)) update[KEY] = rest;
-  if (previousBars !== ratingBars) update[BARS] = ratingBars;
+  const update: Record<string, unknown> = previous.length ? {} : { [KEY]: rest, [BARS]: ratingBars };
+  for (const { ratingBars: previousBars, ...previousRest } of previous) {
+    if (JSON.stringify(previousRest) !== JSON.stringify(rest)) update[KEY] = rest;
+    if (previousBars !== ratingBars) update[BARS] = ratingBars;
+  }
   await browser.storage.sync.set(update);
 }
 

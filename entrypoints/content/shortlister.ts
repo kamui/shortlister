@@ -1,8 +1,8 @@
 import {
   findPaginationLinks,
-  findRatingsCount,
   findResultCards,
   findSponsoredWidgets,
+  ratingInputs,
   readCard,
   type CardData,
 } from '../../lib/amazon';
@@ -46,12 +46,9 @@ interface Written extends Mark {
   barsElement: HTMLElement | null;
 }
 
-interface CachedCard {
+interface CachedCard extends ReturnType<typeof ratingInputs> {
   data: CardData;
   content: Element | null;
-  count: Element | null;
-  label: string | null | undefined;
-  text: string | null | undefined;
 }
 
 type Mode = 'off' | 'paused' | 'noslot' | 'active';
@@ -62,7 +59,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   const html = document.documentElement;
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const written = new WeakMap<Element, Written>();
+  const written = new Map<HTMLElement, Written>();
   const ids = new WeakMap<Element, number>();
   const cardData = new WeakMap<Element, CachedCard>();
   const slotReorders = new WeakMap<Element, boolean>();
@@ -167,11 +164,16 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
   }
 
-  // A cloned row or card copies the markup, but only the original chart belongs to the card.
-  function removeCopiedBars(slot: Element) {
-    for (const bars of slot.querySelectorAll(`[${RATING_BARS_ATTR}]`)) {
-      const card = bars.closest(`[${ID}]`);
-      if (!card || written.get(card)?.barsElement !== bars) bars.remove();
+  // A result can miss settings changes while detached. Strip its marks so it gets a fresh pass on return.
+  function cleanMarks(slot: Element | null) {
+    for (const card of written.keys()) {
+      if (!slot || card.parentElement !== slot) write(card, UNMARKED);
+    }
+    // Clones copy our markup, but only the original nodes belong to the card.
+    for (const node of slot?.querySelectorAll(`[${RATING_BARS_ATTR}], [${LABEL}]`) ?? []) {
+      const card = node.closest<HTMLElement>(`[${ID}]`);
+      const mark = card && written.get(card);
+      if (mark?.barsElement !== node && mark?.labelElement !== node) node.remove();
     }
   }
 
@@ -180,13 +182,13 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (slot !== lastSlot || queryKey(location) !== lastKey) return true;
     if (!slot || mode === 'noslot') return false;
     if (!barMounted(slot)) return true;
-    removeCopiedBars(slot);
+    cleanMarks(slot);
     if (mode !== 'active') return false;
     return findResultCards(document).some((card) => {
       const cached = cardData.get(card);
-      if (!cached || !card.hasAttribute(ID) || countChanged(card, cached)) return true;
+      if (!cached || !card.hasAttribute(ID) || parse(card) !== cached.data) return true;
       const bars = written.get(card)?.barsElement;
-      return bars && cached.count?.nextElementSibling !== bars;
+      return bars && cached.count?.nextSibling !== bars;
     });
   }
 
@@ -219,7 +221,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       return;
     }
     mode = 'active';
-    removeCopiedBars(slot);
+    cleanMarks(slot);
 
     const reorder = reorders(slot);
     const children = Array.from(slot.children);
@@ -306,19 +308,22 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return reorder;
   }
 
-  function countChanged(card: HTMLElement, { count, label, text }: CachedCard) {
-    if (!count) return findRatingsCount(card) !== null;
-    return !card.contains(count) || count.getAttribute('aria-label') !== label || count.textContent !== text;
-  }
-
   function parse(card: HTMLElement): CardData {
     const cached = cardData.get(card);
-    // Shortlister only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
     const content = card.lastElementChild;
-    if (cached?.content === content && cached.data.asin === card.dataset.asin && !countChanged(card, cached)) return cached.data;
-    const count = findRatingsCount(card);
-    const data = readCard(card, location.href, count);
-    cardData.set(card, { data, content, count, label: count?.getAttribute('aria-label'), text: count?.textContent });
+    const inputs = ratingInputs(card);
+    if (
+      cached?.content === content &&
+      cached.data.asin === card.dataset.asin &&
+      cached.count === inputs.count &&
+      cached.label === inputs.label &&
+      cached.text === inputs.text &&
+      cached.stars === inputs.stars
+    ) {
+      return cached.data;
+    }
+    const data = readCard(card, location.href, inputs);
+    cardData.set(card, { data, content, ...inputs });
     return data;
   }
 
@@ -411,7 +416,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
     if (barsElement) {
       const count = cardData.get(element)?.count;
-      if (count && count.nextElementSibling !== barsElement) count.after(barsElement);
+      if (count && count.nextSibling !== barsElement) count.after(barsElement);
     }
 
     if (mark === UNMARKED) written.delete(element);
@@ -419,8 +424,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function restore(slot: Element | null) {
+    cleanMarks(slot);
     if (slot) {
-      removeCopiedBars(slot);
       for (const child of slot.children) write(child as HTMLElement, UNMARKED);
     }
     html.removeAttribute(REVEAL);

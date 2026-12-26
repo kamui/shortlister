@@ -41,7 +41,7 @@ export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
 
 const COUNT_LABEL = '[aria-label]:not([data-shortlister-rating-bars])';
 
-export function findRatingsCount(card: Element): Element | null {
+function findRatingsCount(card: Element): Element | null {
   return (
     card.querySelector(`[data-csa-c-content-id="alf-customer-ratings-count-component"] ${COUNT_LABEL}`) ??
     card.querySelector('a[href*="#customerReviews"]') ??
@@ -49,19 +49,26 @@ export function findRatingsCount(card: Element): Element | null {
   );
 }
 
-export function readCard(el: Element, baseUrl: string, countElement = findRatingsCount(el)): CardData {
-  const ratingText =
+export function ratingInputs(el: Element) {
+  const icon =
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
     el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
-  const countText = countElement?.textContent?.trim() ?? '';
+  const count = findRatingsCount(el);
+  return {
+    count,
+    stars: icon?.textContent ?? '',
+    label: count?.getAttribute('aria-label'),
+    text: count?.textContent?.trim() ?? '',
+  };
+}
+
+export function readCard(el: Element, baseUrl: string, { stars, label, text } = ratingInputs(el)): CardData {
   const asin = el.getAttribute('data-asin') ?? '';
-  const rating = parseRating(ratingText?.textContent ?? '');
+  const rating = parseRating(stars);
   return {
     asin,
     rating,
-    ratingsCount: parseCount(
-      countElement?.getAttribute('aria-label') || (PLAIN_COUNT.test(countText) ? countText : ''),
-    ),
+    ratingsCount: parseCount(label || (PLAIN_COUNT.test(text) ? text : '')),
     sponsored:
       el.classList.contains('AdHolder') ||
       el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
@@ -74,17 +81,25 @@ export function readCard(el: Element, baseUrl: string, countElement = findRating
 }
 
 export function parseBreakdown(doc: Document): RatingShares | null {
-  const byStar = new Map<unknown, Element>();
-  for (const row of doc.querySelectorAll('a[data-reviews-state-param]')) {
-    const star = jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar');
-    const meter = row.querySelector('.a-meter');
-    if (meter && !byStar.has(star)) byStar.set(star, meter);
-  }
-  const linked = STARS.map((star) => byStar.get(star));
   const meters = [...doc.querySelectorAll('.a-meter')];
-  // Amazon doesn't link a row at 0%, so in a full popup the unlinked meters are the missing stars, in order.
-  const unlinked = meters.length === 5 ? meters.filter((meter) => !linked.includes(meter)) : [];
-  const [five, four, three, two, one] = linked.map((meter) => meterPct(meter ?? unlinked.shift()));
+  const byStar = new Map<string, number | null>();
+  const unmapped: Element[] = [];
+  for (const meter of meters) {
+    const row = meter.closest('a[data-reviews-state-param]');
+    const star = jsonField(row?.getAttribute('data-reviews-state-param') ?? null, 'filterByStar');
+    if (typeof star === 'string' && STARS.includes(star)) {
+      byStar.set(star, byStar.has(star) ? null : meterPct(meter));
+    } else unmapped.push(meter);
+  }
+  // With a partial mapping only the disabled 0% rows are interchangeable.
+  const zeros =
+    meters.length === 5 &&
+    byStar.size + unmapped.length === 5 &&
+    unmapped.every((meter) => meterPct(meter) === 0 && meter.closest('[aria-disabled="true"]'));
+  const [five, four, three, two, one] =
+    byStar.size === 0 && meters.length === 5
+      ? meters.map(meterPct)
+      : STARS.map((star) => (byStar.has(star) ? byStar.get(star) : zeros ? 0 : null));
   if (five == null || one == null) return null;
   return {
     fiveStarPct: five,

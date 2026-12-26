@@ -425,15 +425,15 @@ describe('1★ shares in the score order', () => {
   });
 
   test('shares far above the average still order each other', () => {
-    expect(order([share(4.6, 2000, 20), share(4.6, 2000, 12), share(4.6, 2000, 1), share(4.6, 2000, 1)])).toEqual([2, 3, 1, 0]);
+    const typical = Array.from({ length: 6 }, () => share(4.6, 2000, 1));
+    expect(order([share(4.6, 2000, 20), share(4.6, 2000, 12), ...typical])).toEqual([2, 3, 4, 5, 6, 7, 1, 0]);
   });
 
   test('a repeated product counts once in the average', () => {
-    // Counted twice, the first product would pull the average down and lift the 4.5★ past the 4.6★.
-    const cards = [share(4.9, 3000, 0), share(4.6, 800, 5), share(4.5, 2000, 1)];
-    expect(order([cards[0]!, { ...cards[0]!, id: 9_000_001 }, cards[1]!, cards[2]!]).map((i) => Math.max(0, i - 1))).toEqual(
-      [0, 0, ...order(cards).slice(1)],
-    );
+    // The average is 3.3%, so 3% goes ahead of the unchecked result. Counting the 0% twice would make it 2.5%.
+    const cards = [share(4.6, 2000, 0), share(4.6, 2000), share(4.6, 2000, 3), share(4.6, 2000, 7)];
+    expect(order(cards)).toEqual([0, 2, 1, 3]);
+    expect(order([share(4.6, 2000, 0), ...cards])).toEqual([0, 1, 3, 2, 4]);
   });
 
   test('equal shares keep the input order', () => {

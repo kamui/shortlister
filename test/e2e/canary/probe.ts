@@ -1,3 +1,4 @@
+import { queryKey, setPaused } from '../../../entrypoints/content/session';
 import { findResultCards, findSponsoredWidgets, isCaptchaPage, parseBreakdown, readCard } from '../../../lib/amazon';
 import type { RatingShares } from '../../../lib/sift';
 import { isBlockStatus } from './verdict';
@@ -88,6 +89,16 @@ const api = {
       unmarked: states.filter((state) => state === null).length,
       shown: states.filter((state) => state !== null && state !== 'hidden').length,
     };
+  },
+
+  /**
+   * Pauses this search as the bar's button does. Release builds close the bar's shadow root, so the canary can't reach the
+   * button itself; e2e scenario 5 clicks it.
+   */
+  pause(): void {
+    setPaused([queryKey()], true);
+    // Shortlister runs again to put its bar back, and that run sees the pause.
+    document.querySelector('[shortlister-status-bar]')?.remove();
   },
 
   /** After pause: Shortlister's marks are gone, and the cards read in page order. */

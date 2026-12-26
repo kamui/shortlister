@@ -4,7 +4,6 @@ import { parseArgs } from 'node:util';
 import type { HTTPResponse, Page } from 'puppeteer-core';
 import {
   browserVersion,
-  clickBarButton,
   close,
   launch,
   resolveExecutable,
@@ -56,12 +55,13 @@ const { values } = parseArgs({
     simulate: { type: 'string', default: 'none' },
     stores: { type: 'string', default: STORES.join(',') },
     headed: { type: 'boolean', default: false },
+    strict: { type: 'boolean', default: false },
     screenshots: { type: 'string' },
     out: { type: 'string', default: join(ROOT, '.canary') },
   },
 });
 
-const usage = `Usage: bun run canary [--browser chrome,firefox] [--target live|fixtures] [--simulate ${SIMULATIONS.join('|')}] [--stores ${STORES.join(',')}] [--headed] [--screenshots <dir>] [--out <dir>]`;
+const usage = `Usage: bun run canary [--browser chrome,firefox] [--target live|fixtures] [--simulate ${SIMULATIONS.join('|')}] [--stores ${STORES.join(',')}] [--headed] [--strict] [--screenshots <dir>] [--out <dir>]`;
 const browsers = values.browser.split(',') as BrowserName[];
 const target = values.target as Target;
 const simulate = values.simulate as Simulation;
@@ -123,7 +123,9 @@ if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `debug=${allPages.some((page) => page.outcome !== 'pass')}\n`);
 }
 // In Actions the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
-process.exit(verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true' ? 1 : 0);
+// --strict is for a run nothing else judges, such as ci.yml's, where a page which couldn't be checked is a failure too.
+const failed = values.strict ? allPages.some((page) => page.outcome !== 'pass') : verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true';
+process.exit(failed ? 1 : 0);
 
 async function checkPage(name: BrowserName, executable: string, extensionDir: string, search: Search): Promise<PageResult> {
   const url = searchUrl(search.host, search.query, `${search.params}&language=${search.lang.replace('-', '_')}`);
@@ -144,9 +146,10 @@ async function spaced(): Promise<void> {
   lastLoadAt = Date.now();
 }
 
+/** Only Amazon needs its loads spaced out. */
 async function sleepUntil(time: number) {
   const wait = time - Date.now();
-  if (wait > 0) await Bun.sleep(wait);
+  if (wait > 0 && !server) await Bun.sleep(wait);
 }
 
 type Api = { shortlisterCanary: ProbeApi };
@@ -319,11 +322,9 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
 
 async function checkPause(page: Page): Promise<Check> {
   try {
-    await clickBarButton(page, 'pause');
-    await page.waitForFunction(() => document.querySelector('[data-shortlister-state]') === null, {
-      timeout: WAIT_MS,
-      polling: 50,
-    });
+    await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.pause());
+    // The bar is back once Shortlister has run again.
+    await page.waitForSelector('[shortlister-status-bar]', { timeout: WAIT_MS });
     const restored = await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.restored());
     const problems = [
       restored.shortlisterAttributes > 0 ? `${restored.shortlisterAttributes} elements keep data-shortlister-*` : '',

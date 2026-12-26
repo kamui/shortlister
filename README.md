@@ -50,6 +50,8 @@ bun run canary --target fixtures --simulate fail   # a drill against the e2e fix
 
 It prints a table of each store's checks and a verdict, and exits with 1 when a page fails. Reports, screenshots and the HTML of cards that didn't parse go to `.canary/`; `--screenshots <dir>` writes the screenshots somewhere else. A run loads each search page once, retries a page at most once, and waits at least 10 s between loads, so it takes a few minutes.
 
+CI runs `bun run canary --target fixtures --strict` in Chrome and Firefox, so a change to Shortlister can't break the canary unnoticed. With `--strict`, a page that couldn't be checked fails the run too.
+
 To keep a weekly check, schedule it on a machine Amazon doesn't block, from a dedicated clone. For example, a crontab entry (cron's `PATH` must include `bun` and the browser):
 
 ```sh

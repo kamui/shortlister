@@ -9,6 +9,8 @@ interface CardOptions {
   legacy?: boolean;
   /** co.jp shape: the count link carries the aria-label with no wrapper, and its text is abbreviated. */
   bareCount?: string;
+  /** As the store writes it, such as `$1,234.56`, or null for a card without one. */
+  price?: string | null;
 }
 
 function attr(value: unknown): string {
@@ -17,6 +19,21 @@ function attr(value: unknown): string {
 
 export function popoverPath(asin: string): string {
   return `/review/widgets/average-customer-review/popover/ref=acr_search__popover?ie=UTF8&asin=${asin}&ref=acr_search__popover&contextId=search`;
+}
+
+/** Trimmed from amazon.com, amazon.de and amazon.co.jp search pages served in December 2026. */
+export function priceBlock(price: string | null): string {
+  if (price === null) return '<div data-cy="price-recipe" class="a-section"></div>';
+  // The whole part keeps its decimal separator, and a currency without minor units has no fraction.
+  const [, before = '', whole = '', separator = '', fraction = '', after = ''] =
+    /^(\P{Nd}*)([\p{Nd}., '٬]*?)(?:([.,٫])(\p{Nd}{2}))?(\P{Nd}*)$/u.exec(price) ?? [];
+  const symbol = (text: string) => (text ? `<span class="a-price-symbol">${text}</span>` : '');
+  return `<div data-cy="price-recipe" class="a-section"><a class="a-link-normal" href="/dp/x"><span class="a-price" data-a-size="xl" data-a-color="base"><span class="a-offscreen">${price}</span><span aria-hidden="true">${symbol(before)}<span class="a-price-whole">${whole}${separator && `<span class="a-price-decimal">${separator}</span>`}</span>${fraction && `<span class="a-price-fraction">${fraction}</span>`}${symbol(after)}</span></span></a></div>`;
+}
+
+/** A unit price or a crossed-out one, which Amazon puts after the price. */
+export function textPrice(price: string, strike = false): string {
+  return `<span class="a-price a-text-price" data-a-size="b"${strike ? ' data-a-strike="true"' : ''}><span class="a-offscreen">${price}</span><span aria-hidden="true">${price}</span></span>`;
 }
 
 function ratingBlock({ asin = 'B000000001', ratingLabel, countLabel, popoverUrl, legacy, bareCount }: CardOptions): string {
@@ -66,7 +83,7 @@ export function card(options: CardOptions = {}): string {
         ${sponsored === 'info-icon' ? '<span class="s-sponsored-label-info-icon"></span>' : ''}
         <h2 class="a-size-base-plus"><a class="a-link-normal s-link-style" href="${productLink}"><span>Product ${asin}</span></a></h2>
         ${ratingBlock(options)}
-        <div class="a-row"><span class="a-price"><span class="a-offscreen">$9.99</span></span></div>
+        ${priceBlock(options.price === undefined ? '$9.99' : options.price)}
       </div>
     </div>`;
 }
@@ -124,7 +141,7 @@ export function mobileCard({
             <a class="a-link-normal s-faceout-link aok-block a-text-normal" href="${detail}" role="link"><h2 class="a-size-small a-spacing-none a-color-base s-line-clamp-2 a-text-normal"><span>Product ${asin}</span></h2></a>
           </div>
           ${reviews}
-          <div data-cy="price-recipe" class="a-section a-spacing-none a-spacing-top-micro"><span class="a-price"><span class="a-offscreen">$9.99</span></span></div>
+          ${priceBlock('$9.99')}
         </div>
       </div></div>
     </div>`;

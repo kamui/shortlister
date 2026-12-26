@@ -8,6 +8,7 @@ type Normal = Extract<StatusBarState, { mode: 'normal' }>;
 
 const normal = (overrides: Partial<Normal> = {}): Normal => ({
   mode: 'normal',
+  sort: 'score',
   shown: 12,
   total: 48,
   thresholds: { stars: 4.5, ratings: 180 },
@@ -61,16 +62,17 @@ beforeEach(() => {
 });
 
 function setup(create = createStatusBar) {
+  const onSort = vi.fn();
   const onToggleReveal = vi.fn();
   const onTogglePause = vi.fn();
-  const bar = create({ onToggleReveal, onTogglePause });
+  const bar = create({ onSort, onToggleReveal, onTogglePause });
   bar.mount(slot);
   const host = slot.previousElementSibling!;
   const root = host.shadowRoot!;
   const visible = () =>
     [...root.querySelectorAll('.bar *')]
       .filter(
-        (element) => element instanceof HTMLElement && element.children.length === 0 && !element.closest('[hidden]'),
+        (element) => element instanceof HTMLElement && element.children.length === 0 && !element.closest('[hidden], label'),
       )
       .map((element) => element.textContent);
   const button = (name: string) => {
@@ -80,9 +82,10 @@ function setup(create = createStatusBar) {
     if (!match) throw new Error(`No visible "${name}" button`);
     return match;
   };
+  const select = root.querySelector('select')!;
   const gear = root.querySelector<HTMLButtonElement>('button.gear')!;
   const menu = root.querySelector<HTMLElement>('.menu')!;
-  return { bar, host, root, visible, button, gear, menu, onToggleReveal, onTogglePause };
+  return { bar, host, root, visible, button, select, gear, menu, onSort, onToggleReveal, onTogglePause };
 }
 
 test('mount inserts the host immediately before the result slot', () => {
@@ -102,8 +105,8 @@ test('shows only the brand before the first update', () => {
 
 test('each text element and button takes its direction from its own text', () => {
   const { root } = setup();
-  const directions = [...root.querySelectorAll<HTMLElement>('strong, span, button')].map((element) => element.dir);
-  expect(directions).toEqual(Array(11).fill('auto'));
+  const directions = [...root.querySelectorAll<HTMLElement>('strong, span, button, label, option')].map((element) => element.dir);
+  expect(directions).toEqual(Array(17).fill('auto'));
 });
 
 test('keeps the buttons in their own container after the text, so wrapping text cannot move them', () => {
@@ -111,7 +114,7 @@ test('keeps the buttons in their own container after the text, so wrapping text 
   const bar = root.querySelector('.bar')!;
   const text = bar.querySelector(':scope > .text')!;
   expect([...bar.children]).toEqual([text, bar.querySelector(':scope > .actions'), bar.querySelector(':scope > .menu')]);
-  expect([...root.querySelectorAll('strong, span')].every((element) => element.parentElement === text)).toBe(true);
+  expect([...root.querySelectorAll('.text strong, .text span')].every((element) => element.parentElement === text)).toBe(true);
 });
 
 test('moves focus to Pause when the focused reveal button hides', () => {
@@ -123,6 +126,55 @@ test('moves focus to Pause when the focused reveal button hides', () => {
   bar.update({ ...everything, revealed: false, hiddenCount: 0 });
 
   expect(root.activeElement).toBe(button('Pause'));
+});
+
+describe('page order menu', () => {
+  test('offers the four orders with the current one selected, and reports a pick', () => {
+    const { bar, select, onSort } = setup();
+    bar.update(normal({ sort: 'ratings' }));
+    expect(select.closest('[hidden]')).toBeNull();
+    expect(select.getAttribute('aria-label')).toBe('Sort this page by');
+    expect(select.closest('label')!.textContent).toMatch(/^This page ·/);
+    expect([...select.options].map((option) => [option.value, option.textContent])).toEqual([
+      ['score', 'Score'],
+      ['price', 'Lowest price'],
+      ['ratings', 'Most ratings'],
+      ['amazon', 'Amazon order'],
+    ]);
+    expect(select.value).toBe('ratings');
+
+    select.value = 'price';
+    select.dispatchEvent(new Event('change'));
+    expect(onSort).toHaveBeenCalledExactlyOnceWith('price');
+  });
+
+  test("gives way to a read-only message while the page keeps Amazon's order, and passes focus on", () => {
+    const { bar, root, select, visible, button } = setup();
+    bar.update(normal());
+    expect(visible()).not.toContain("✓ Using Amazon's order");
+    select.focus();
+
+    bar.update(normal({ sort: null }));
+    expect(select.closest('[hidden]')).not.toBeNull();
+    expect(visible()).toContain("✓ Using Amazon's order");
+    expect(root.activeElement).toBe(button('Pause'));
+  });
+
+  test.each(['paused', 'off', 'unreadable', 'empty'] as const)('is not offered while %s', (mode) => {
+    const { bar, select, visible } = setup();
+    bar.update(normal());
+    bar.update({ mode });
+    expect(select.closest('[hidden]')).not.toBeNull();
+    expect(visible()).not.toContain("✓ Using Amazon's order");
+  });
+
+  test('an update leaves the selected order alone, so an open menu keeps its highlight', () => {
+    const { bar, select } = setup();
+    bar.update(normal());
+    const set = vi.spyOn(select, 'value', 'set');
+    bar.update(everything);
+    expect(set).not.toHaveBeenCalled();
+  });
 });
 
 test('keeps its styles and content inside the shadow root', () => {

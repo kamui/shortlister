@@ -5,7 +5,7 @@ import { hostPermissions } from '../../lib/amazon-domains';
 import { countFormat, starFormat, t } from '../../lib/i18n';
 import { fromStorage, PROGRESS, readSettings, watchVisible, type Changes } from '../../lib/settings';
 import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, submission, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
-import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
+import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, SORTS, type Range, type Settings, type Sort } from '../../lib/settings-model';
 import type { Progress } from '../../lib/settings-writer';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -519,14 +519,25 @@ export function App() {
               <span class="label">{t('popup_showUnrated')}</span>
               <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
             </label>
-            <HelpRow id="sortByScore" explainers={explainers}>
-              <Switch
-                id="sortByScore"
-                checked={settings.sortByScore}
-                onChange={toggle((checked) => setSettings('sortByScore', checked))}
-              />
+            <HelpRow id="sortBy" explainers={explainers}>
+              <select
+                id="sortBy"
+                aria-describedby="sortBy-note"
+                value={settings.sortBy}
+                onChange={(event) => {
+                  setSettings('sortBy', event.currentTarget.value as Sort);
+                  commit();
+                }}
+              >
+                {SORTS.map((sort) => (
+                  <option value={sort}>{t(`sort_${sort}`)}</option>
+                ))}
+              </select>
             </HelpRow>
           </div>
+          <p class="note" id="sortBy-note">
+            {t('popup_sortBy_note')}
+          </p>
         </fieldset>
 
         <div class="reset">

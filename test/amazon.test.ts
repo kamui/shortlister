@@ -8,6 +8,7 @@ import {
   isSearchPath,
   parseBreakdown,
   readCard,
+  readPrice,
 } from '../lib/amazon';
 import source from '../lib/amazon.ts?raw';
 import {
@@ -23,8 +24,10 @@ import {
   mobileCard,
   mobileSearchPage,
   popover,
+  priceBlock,
   popoverPath,
   searchPage,
+  textPrice,
 } from './fixtures/amazon';
 
 function mount(html: string): HTMLElement {
@@ -207,6 +210,62 @@ describe('readCard', () => {
   test('ignores unparsable popover JSON', () => {
     const html = card({ ratingLabel: '4.7 out of 5 stars' }).replace(/data-a-popover="[^"]*"/, 'data-a-popover="{oops"');
     expect(readOne(html).popoverUrl).toBeNull();
+  });
+});
+
+describe('readPrice', () => {
+  const priceOf = (html: string) => {
+    document.body.innerHTML = `<div id="card">${html}</div>`;
+    return readPrice(document.querySelector('#card')!);
+  };
+
+  // A line under the price is the only thing which tells these apart on live pages.
+  const freeWith = (condition: string | null, size = 'base') =>
+    `<div data-cy="price-recipe"><div class="a-row a-size-base a-color-base">${priceBlock('$0.00')}<span class="a-size-base a-color-secondary">Digital List Price: </span>${textPrice('$20.24', true)}</div>${
+      condition === null ? '' : `<div class="a-row a-size-${size} a-color-secondary"><span>${condition}</span></div>`
+    }</div>`;
+
+  test.each([
+    ['$13.99', 13.99],
+    ['$1,234.56', 1234.56],
+    ['1.234,56 €', 1234.56],
+    ['2,02 USD', 2.02],
+    ['1 234,50 kr', 1234.5],
+    ['1 234,50 zł', 1234.5],
+    ['₹1,23,456', 123456],
+    ['¥1,280', 1280],
+    ['١٬٢٣٤٫٥٦ جنيه', 1234.56],
+  ])('reads %s', (text, price) => {
+    expect(priceOf(priceBlock(text))).toBe(price);
+  });
+
+  test('reads the price to pay, not the unit price or the crossed-out one, whichever comes first', () => {
+    const others = textPrice('$0.14') + textPrice('$19.99', true);
+    expect(priceOf(priceBlock('$13.99') + others)).toBe(13.99);
+    expect(priceOf(others + priceBlock('$13.99'))).toBe(13.99);
+  });
+
+  test('reads a product which is simply free as 0', () => {
+    expect(priceOf(freeWith(null))).toBe(0);
+  });
+
+  test('a line under a price above zero changes nothing', () => {
+    const promotion = '<div class="a-row a-size-base a-color-secondary"><span>Save 5% on 2 select items</span></div>';
+    expect(priceOf(`<div data-cy="price-recipe">${priceBlock('$13.99')}${promotion}</div>`)).toBe(13.99);
+  });
+
+  test('takes the one-time price over the ones for other offers', () => {
+    expect(priceOf(priceBlock('$10.15') + priceBlock('$12.59'))).toBe(10.15);
+  });
+
+  test.each([
+    ['a card without a price', priceBlock(null)],
+    ['a unit price alone', textPrice('$0.14')],
+    ['a range', `<span class="a-price-range">${priceBlock('$10.00')}<span class="a-price-dash">-</span>${priceBlock('$20.00')}</span>`],
+    ['a book which is only free with a trial', freeWith('Free with Audible trial')],
+    ['a book which is only free with a membership, on a phone', freeWith('Free with Kindle+ membership', 'mini')],
+  ])('has none for %s', (_, html) => {
+    expect(priceOf(html)).toBeNull();
   });
 });
 

@@ -49,7 +49,8 @@ YOU STAY IN CONTROL
 • "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
 • Pause Shortlister for one search in one tab, or switch it off in the settings.
 • The gear in the bar opens the settings on the page, so you don't need to pin Shortlister to the toolbar. The toolbar icon opens the same settings.
-• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and whether to sort Amazon's Featured results by score. Changes apply right away.
+• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and how to sort Amazon's Featured results: by score, lowest price, most ratings or in Amazon's own order. Changes apply right away.
+• Change the order of a single page from the bar, without changing your settings.
 
 PRIVACY
 
@@ -75,7 +76,7 @@ What the code does, behind every store's privacy answers:
 
 | Data | Handling | Leaves the browser? |
 |---|---|---|
-| Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter and sort it | Checks go to the same Amazon store. A 5★ or 1★ filter or the rating bars must be on to queue a check |
+| Search results: product ID, rating, rating count, sponsored markers, rating popup address, and price while sorting by it | Read in the page to filter and sort it | Checks go to the same Amazon store. A 5★ or 1★ filter or the rating bars must be on to queue a check |
 | The percentage of ratings at each star level, with store, product ID and time | Local extension storage, used for 24 hours | No |
 | Thresholds, the settings they came from, and pause state, filed under the search page's address | The Amazon site's session storage in that tab, where the site's scripts can read it | Not sent by Shortlister |
 | Settings, with random labels for the last writes and opt-outs | Sync storage | Only through the browser's own sync, if the user has it on |
@@ -92,7 +93,7 @@ Paste into Chrome's test instructions, Edge's notes for certification and AMO's 
 ```text
 Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The gear at the end of the bar opens every setting in a menu on the page. That menu is the extension's own popup.html in a frame, the same page the toolbar icon opens, which is why popup.html is a web-accessible resource, limited to the Amazon hosts.
 
-Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. Amazon's rating popup gives the share at each star level. The 5★ and 1★ filters use it, and the rating bars draw it beside the number of ratings. While any of them is on, "Sort by score" also uses the 1★ share, without extra requests. All three are on by default. Turning them all off stops new checks. Checks already queued can still send requests.
+Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. Amazon's rating popup gives the share at each star level. The 5★ and 1★ filters use it, and the rating bars draw it beside the number of ratings. While any of them is on, the score order also uses the 1★ share, without extra requests. All three are on by default. Turning them all off stops new checks. Checks already queued can still send requests.
 - the address comes from the result's popup trigger. For a rated result without a trigger, as on mobile, Shortlister builds the address from the product ID. Either way, the address must be on the same origin as the page;
 - the request is sent with the user's session, as the page's own requests are;
 - only for results that pass the star and rating-count thresholds, as they near the viewport;
@@ -125,7 +126,7 @@ To capture them again:
 
 1. `bun run build:chrome`, then load `dist/chrome` in Chrome with a 1280×800 window.
 2. Scroll each search to the end and back before capturing, so the rating breakdowns finish and the bar shows no "Checking" count.
-3. For shot 1, select Featured on Amazon and set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: on Featured, revealed results follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
+3. For shot 1, select Featured on Amazon and set "Shortlist the top" and "Minimum results" to 2 in the popup, so that removed results reach the first row: on Featured, in any order but Amazon's, revealed results follow the kept ones. Turn on "Show hidden", capture the page from just left of the results at 125%, and place the light popup capture at its top right, where Chrome opens it. `.github/readme.png` is the same composite at 2×, cropped at the bottom.
 4. For shot 2, keep the default settings and capture the bar and the top of the first row on each search.
 5. Capture the popup (`popup.html`) in light and dark mode separately, and place them side by side on a plain canvas.
 6. Look at each image before uploading. Amazon's header shows a delivery location guessed from your IP address, and a sign-in pop-up: hide both. Pick searches for plain physical products, without book, film or game cover art, packaging artwork or brand banner ads.

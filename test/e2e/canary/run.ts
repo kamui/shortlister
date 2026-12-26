@@ -17,6 +17,7 @@ import {
   LOAD_SPACING_MS,
   MIN_CARDS,
   MIN_POPOVER_PCT,
+  MIN_PRICED_PCT,
   MIN_RATED_PCT,
   MIN_RESULTS,
   POPOVER_SPACING_MS,
@@ -280,6 +281,7 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
     cards: parsed.cards,
     ratedPct: share(parsed.rated),
     popoverPct: share(parsed.withPopover),
+    pricedPct: share(parsed.priced),
     sponsoredCards: parsed.sponsoredCards,
     sponsoredWidgets: parsed.sponsoredWidgets,
     layout: parsed.layout,
@@ -293,6 +295,7 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
       ok: metrics.popoverPct >= MIN_POPOVER_PCT,
       detail: pctText(metrics.popoverPct, MIN_POPOVER_PCT),
     },
+    { name: 'priced', ok: metrics.pricedPct >= MIN_PRICED_PCT, detail: pctText(metrics.pricedPct, MIN_PRICED_PCT) },
   );
 
   const breakdowns = [];

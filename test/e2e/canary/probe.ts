@@ -1,5 +1,5 @@
 import { queryKey, setPaused } from '../../../entrypoints/content/session';
-import { findResultCards, findSponsoredWidgets, isCaptchaPage, parseBreakdown, readCard } from '../../../lib/amazon';
+import { findResultCards, findSponsoredWidgets, isCaptchaPage, parseBreakdown, readCard, readPrice } from '../../../lib/amazon';
 import type { RatingShares } from '../../../lib/sift';
 import { isBlockStatus } from './verdict';
 
@@ -9,6 +9,7 @@ export interface ParseProbe {
   cards: number;
   rated: number;
   withPopover: number;
+  priced: number;
   /** Organic cards with a rating and a count: the cards Shortlister can rank. */
   ratedOrganic: number;
   sponsoredCards: number;
@@ -65,6 +66,7 @@ const api = {
       cards: cards.length,
       rated: data.filter((_, index) => isRated(index)).length,
       withPopover: data.filter((card) => card.popoverUrl !== null).length,
+      priced: cards.filter((card) => readPrice(card) !== null).length,
       ratedOrganic: organic.length,
       sponsoredCards: data.filter((card) => card.sponsored).length,
       sponsoredWidgets: findSponsoredWidgets(document).length,

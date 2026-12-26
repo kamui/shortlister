@@ -72,6 +72,21 @@ export function parseRatings({ stars, label }: ReturnType<typeof ratingInputs>) 
   return [parseRating(stars), parseCount(label)] as const;
 }
 
+/**
+ * The price to buy it now. Amazon marks unit and crossed-out prices as text prices, and splits this one into its whole and
+ * fraction, which avoids each store's separators. A range has no single price.
+ */
+export function readPrice(card: Element): number | null {
+  const price = card.querySelector('.a-price:not(.a-text-price)');
+  if (price?.closest('.a-price-range')) return null;
+  const digits = (part: string) =>
+    asciiDigits(price?.querySelector('.a-price-' + part)?.textContent ?? '').replace(/\D/g, '');
+  const amount = Number(digits('whole') + '.' + digits('fraction'));
+  // A line under a zero price says it needs a trial or membership. Without one, the product is free.
+  const conditional = !amount && card.querySelector('[data-cy="price-recipe"] .a-row.a-color-secondary');
+  return isNaN(amount) || conditional ? null : amount;
+}
+
 export function isSponsored(el: Element): boolean {
   return (
     el.classList.contains('AdHolder') ||

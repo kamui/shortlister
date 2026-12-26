@@ -10,11 +10,13 @@
 strong { color: #b8404a; }
 [role='status'] { font-weight: 600; }
 .warning { padding: 1px 8px; border: 1px solid #ffd15c; border-radius: 6px; background: #fff3dc; color: #5c3b00; }
-.actions { display: flex; gap: 8px; margin-inline-start: auto; }
-button {
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 6px 8px; margin-inline-start: auto; }
+button, label, select {
   padding: 3px 10px; border: 1px solid #8a8a93; border-radius: 8px; background: #fff;
   color: inherit; font: inherit; cursor: pointer;
 }
+label { padding-block: 0; padding-inline-end: 0; }
+select { padding-inline: 4px; border: 0; }
 .reveal { min-width: 11em; }
 .gear { padding-inline: 6px; }
 .gear svg {
@@ -27,10 +29,10 @@ iframe {
   border: 1px solid #c9c9cf; border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.2);
 }
 button:hover { border-color: #b8404a; color: #b8404a; }
-button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
+button:focus-visible, select:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
 [hidden] { display: none !important; }
 @media (forced-colors: active) {
   .bar, .warning, iframe { border-color: CanvasText; }
-  button, button:hover { border-color: ButtonText; color: ButtonText; }
-  button:focus-visible { outline-color: Highlight; }
+  button, label, button:hover { border-color: ButtonText; color: ButtonText; }
+  button:focus-visible, select:focus-visible { outline-color: Highlight; }
 }

@@ -6,7 +6,7 @@ import { startShortlister } from '../entrypoints/content/shortlister';
 import { findResultCards, readCard } from '../lib/amazon';
 import { createBreakdownLoader } from '../lib/breakdown';
 import { saveSettings as persistSettings, watchSettings } from '../lib/settings';
-import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
+import { DEFAULT_SETTINGS, type Settings, type Sort } from '../lib/settings-model';
 import { sift } from '../lib/sift';
 import {
   card,
@@ -87,6 +87,11 @@ const state = (asin: string) => cardEl(asin).getAttribute('data-shortlister-stat
 const order = (element: Element) => (element as HTMLElement).style.getPropertyValue('--shortlister-order');
 const ordered = () => slot().querySelectorAll(':scope > [style*="order"]');
 const barRoot = () => document.querySelector('[shortlister-status-bar]')?.shadowRoot ?? null;
+const sortMenu = () => barRoot()!.querySelector('select')!;
+const pickSort = (sort: Sort) => {
+  sortMenu().value = sort;
+  sortMenu().dispatchEvent(new Event('change'));
+};
 const barText = () => barRoot()?.querySelector('[role="status"]')?.textContent ?? null;
 const barLines = () =>
   [...(barRoot()?.querySelectorAll<HTMLElement>('.text > *') ?? [])].filter((line) => !line.hidden).map((line) => line.textContent);
@@ -109,7 +114,7 @@ const cardContent = (html: string) => {
 
 const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
   ...DEFAULT_SETTINGS,
-  sortByScore: false,
+  sortBy: 'amazon',
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
   ratingBars: false,
@@ -193,6 +198,7 @@ describe('first apply', () => {
   });
 
   test('orders shown cards first and keeps leading non-result children on top', async () => {
+    await saveSettings({ sortBy: 'ratings' });
     await load('/s?k=cable', PAGE_ONE);
     const header = slot().firstElementChild!;
     expect(order(header)).toBe(String(-2000000));
@@ -202,6 +208,7 @@ describe('first apply', () => {
   });
 
   test('reveal shows hidden cards after shown ones in Amazon order', async () => {
+    await saveSettings({ sortBy: 'ratings' });
     await load('/s?k=cable', PAGE_ONE);
     barButton('Show hidden').click();
     expect(document.documentElement.hasAttribute('data-shortlister-reveal')).toBe(true);
@@ -254,6 +261,150 @@ describe('first apply', () => {
     expect(document.querySelectorAll('[style*="order"]')).toHaveLength(0);
   });
 
+  describe('the page order menu', () => {
+    const priced = (asin: string, stars: number, ratings: number, price: string | null) =>
+      card({ asin, ratingLabel: `${stars} out of 5 stars`, countLabel: `${ratings.toLocaleString('en-US')} ratings`, price });
+    // The issue's coffee filters, plus one hidden for its stars.
+    const FILTERS = searchPage(
+      priced('Kita', 4.8, 4127, '$19.99'),
+      priced('Grove', 4.7, 3218, '$13.99'),
+      priced('Weak', 4.0, 9000, '$2.99'),
+      priced('Roast', 4.6, 8440, '$16.49'),
+    );
+    const byOrder = () =>
+      [...slot().querySelectorAll<HTMLElement>('[data-shortlister-state="pass"]')]
+        .sort((a, b) => Number(order(a)) - Number(order(b)))
+        .map((element) => element.dataset.asin);
+    const page = () => ({
+      cutoffs: barLines()[2],
+      showing: barText(),
+      states: ['Kita', 'Grove', 'Weak', 'Roast'].map(state),
+      lock: Object.values(sessionStorage),
+    });
+    const settings = { minStars: 4.6, minRatings: 1000, shortlist: { enabled: false, size: 10 }, minResults: 0 };
+    const stored = () => fakeBrowser.storage.sync.get(null);
+    const BY_SCORE = ['Kita', 'Grove', 'Roast'];
+    const BY_PRICE = ['Grove', 'Roast', 'Kita'];
+    const BY_RATINGS = ['Roast', 'Kita', 'Grove'];
+
+    beforeEach(() => saveSettings({ ...settings, sortBy: 'score' }));
+
+    test('a pick reorders the same matches at once, for this page only', async () => {
+      const saved = await stored();
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      await load('/s?k=filters', FILTERS);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sortMenu().value).toBe('score');
+      expect(byOrder()).toEqual(BY_SCORE);
+      const before = page();
+
+      for (const [sort, expected] of [
+        ['price', BY_PRICE],
+        ['ratings', BY_RATINGS],
+        ['amazon', []],
+        ['price', BY_PRICE],
+      ] as const) {
+        pickSort(sort);
+        if (sort === 'amazon') expect(ordered()).toHaveLength(0);
+        else expect(byOrder()).toEqual(expected);
+        expect(sortMenu().value).toBe(sort);
+        expect(page()).toEqual(before);
+      }
+      expect(await stored()).toEqual(saved);
+      expect(fetch).not.toHaveBeenCalled();
+
+      history.replaceState(null, '', '/s?k=filters&page=2');
+      slot().innerHTML = cardContent(FILTERS);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sortMenu().value).toBe('score');
+      expect(byOrder()).toEqual(BY_SCORE);
+    });
+
+    test("another Amazon sort replaces the menu with a message, and Featured brings back the saved default", async () => {
+      const saved = await stored();
+      await load('/s?k=filters', FILTERS);
+      pickSort('price');
+      const message = () =>
+        [...barRoot()!.querySelectorAll<HTMLElement>('.actions > span:not([hidden])')].map((element) => element.textContent);
+      const menuShown = () => !sortMenu().closest('[hidden]');
+      expect([menuShown(), message()]).toEqual([true, []]);
+
+      const change = async (path: string) => {
+        history.replaceState(null, '', path);
+        slot().innerHTML = cardContent(FILTERS);
+        await vi.advanceTimersByTimeAsync(1000);
+      };
+      await change('/s?k=filters&s=price-desc-rank');
+      expect([menuShown(), message()]).toEqual([false, ["✓ Using Amazon's order"]]);
+      expect(ordered()).toHaveLength(0);
+
+      await change('/s?k=filters');
+      expect([menuShown(), message()]).toEqual([true, []]);
+      expect(sortMenu().value).toBe('score');
+      expect(byOrder()).toEqual(BY_SCORE);
+      expect(await stored()).toEqual(saved);
+    });
+
+    test('a pick outlasts card updates, a pause and a new default', async () => {
+      await load('/s?k=filters', FILTERS);
+      pickSort('price');
+      cardEl('Kita').querySelector('.a-price-whole')!.firstChild!.textContent = '12';
+      await flush();
+      expect(byOrder()).toEqual(['Kita', 'Grove', 'Roast']);
+      cardEl('Kita').querySelector('.a-price')!.remove();
+      await flush();
+      expect(byOrder()).toEqual(BY_PRICE);
+
+      barButton('Pause').click();
+      expect(sortMenu().closest('[hidden]')).not.toBeNull();
+      barButton('Resume').click();
+      expect(byOrder()).toEqual(BY_PRICE);
+
+      await saveSettings({ ...settings, sortBy: 'ratings' });
+      expect([sortMenu().value, byOrder()]).toEqual(['price', BY_PRICE]);
+      await load('/s?k=filters', FILTERS);
+      expect([sortMenu().value, byOrder()]).toEqual(['ratings', BY_RATINGS]);
+    });
+
+    test('reads prices only while the page is sorted by price', async () => {
+      const prices = () => vi.mocked(sift).mock.lastCall![0].map(({ price }) => price);
+      const none = [null, null, null, null];
+      await load('/s?k=filters', FILTERS);
+      for (const sort of ['score', 'ratings', 'amazon'] as const) {
+        pickSort(sort);
+        expect(prices()).toEqual(none);
+      }
+      pickSort('price');
+      expect(prices()).toEqual([19.99, 13.99, 2.99, 16.49]);
+      pickSort('score');
+      expect(prices()).toEqual(none);
+
+      await saveSettings({ ...settings, sortBy: 'price' });
+      await load('/s?k=filters&s=price-asc-rank', FILTERS);
+      expect(prices()).toEqual(none);
+    });
+
+    test('a new default reorders a page with no pick', async () => {
+      await load('/s?k=filters', FILTERS);
+      await saveSettings({ ...settings, sortBy: 'price' });
+      expect([sortMenu().value, byOrder()]).toEqual(['price', BY_PRICE]);
+    });
+
+    test('a pick made after the address changed but before the results did goes back to the default', async () => {
+      await load('/s?k=filters', FILTERS);
+      history.replaceState(null, '', '/s?k=filters&page=2');
+      pickSort('price');
+      expect([sortMenu().value, byOrder()]).toEqual(['score', BY_SCORE]);
+    });
+
+    test('a page which cannot be reordered says it uses the order Amazon gave', async () => {
+      await load('/s?k=filters', FILTERS, '');
+      expect(sortMenu().closest('[hidden]')).not.toBeNull();
+      expect(barRoot()!.querySelector<HTMLElement>('.actions > span')!.textContent).toBe("✓ Using Amazon's order");
+    });
+  });
+
   describe("Amazon's sort", () => {
     // A and C pass, B and E come back as Best available, and U is unrated. By score C leads and U is last.
     const MIXED = searchPage(
@@ -270,7 +421,7 @@ describe('first apply', () => {
         .map((element) => element.dataset.asin);
 
     const settings = { minResults: 4, shortlist: { enabled: false, size: 10 } };
-    beforeEach(() => saveSettings({ ...settings, sortByScore: true }));
+    beforeEach(() => saveSettings({ ...settings, sortBy: 'score' }));
 
     describe.each(['', '&s=relevanceblender', '&s=relevancerank', '&s=featured-rank'])('Featured (%j)', (sort) => {
       test('sorts by score when enabled', async () => {
@@ -278,10 +429,11 @@ describe('first apply', () => {
         expect(byOrder()).toEqual(['C', 'A', 'B', 'E', 'U']);
       });
 
-      test('keeps the passing results in page order when disabled', async () => {
-        await saveSettings({ ...settings, sortByScore: false });
+      test('Amazon order leaves every result where Amazon put it', async () => {
+        await saveSettings({ ...settings, sortBy: 'amazon' });
         await load(`/s?k=cable${sort}`, MIXED);
-        expect(byOrder()).toEqual(['A', 'C', 'B', 'E', 'U']);
+        expect(byOrder()).toEqual(['U', 'B', 'A', 'C', 'E']);
+        expect(ordered()).toHaveLength(0);
       });
     });
 
@@ -1106,9 +1258,33 @@ describe('breakdowns', () => {
     expect(barLines()).toContain('≥4.6★ · 800+ ratings');
   });
 
+  test('a pick in the bar holds while breakdowns arrive, and picking Score uses them', async () => {
+    const pcts: Record<string, number[]> = { A: [80, 10, 4, 1, 5], B: [82, 12, 3, 1, 2], C: [78, 12, 5, 2, 3] };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => new Response(popover(pcts[new URL(url).searchParams.get('asin')!]!))),
+    );
+    await saveSettings({ ratingBars: true, sortBy: 'score', minResults: 0 });
+    const tied = (asin: string, price: string) =>
+      card({ asin, ratingLabel: '4.6 out of 5 stars', countLabel: '2,000 ratings', price });
+    await load('/s?k=cable', searchPage(tied('A', '$20.00'), tied('B', '$30.00'), tied('C', '$10.00')));
+    const byOrder = () => ['A', 'B', 'C'].sort((a, b) => Number(order(cardEl(a))) - Number(order(cardEl(b)))).join('');
+    expect(byOrder()).toBe('ABC');
+    pickSort('price');
+    expect(byOrder()).toBe('CAB');
+
+    intersect!(['A', 'B', 'C'].map(cardEl));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.querySelectorAll('[data-shortlister-rating-bars]')).toHaveLength(3);
+    expect(byOrder()).toBe('CAB');
+    pickSort('score');
+    expect(byOrder()).toBe('BCA');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   test("a breakdown that arrives leaves Amazon's sort alone", async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(popover([80, 10, 5, 3, 2]))));
-    await saveSettings({ ...FIVE_STAR, sortByScore: true });
+    await saveSettings({ ...FIVE_STAR, sortBy: 'score' });
     await load('/s?k=cable&s=price-asc-rank&page=2', PAGE_ONE);
     intersect!([cardEl('A'), cardEl('C')]);
     await flush();
@@ -1129,7 +1305,7 @@ describe('breakdowns', () => {
       W: [78, 10, 5, 2, 5],
       X: [50, 15, 10, 10, 15],
     };
-    const settings = { ratingBars: true, sortByScore: true, minResults: 0 };
+    const settings = { ratingBars: true, sortBy: 'score' as const, minResults: 0 };
     const cache = (...asins: string[]) =>
       fakeBrowser.storage.local.set(
         Object.fromEntries(
@@ -1164,8 +1340,8 @@ describe('breakdowns', () => {
     });
 
     const resort = {
-      'turning Sort by score off and on': async () => {
-        await saveSettings({ ...settings, sortByScore: false });
+      'picking Amazon order and then Score in the settings': async () => {
+        await saveSettings({ ...settings, sortBy: 'amazon' });
         await saveSettings(settings);
       },
       'pausing and resuming': async () => {
@@ -1200,7 +1376,7 @@ describe('breakdowns', () => {
     });
 
     test.each([
-      ['turning Sort by score off and on', 'CAB'],
+      ['picking Amazon order and then Score in the settings', 'CAB'],
       ['pausing and resuming', 'ABC'],
       ['picking another sort and coming back to Featured', 'CBA'],
     ] as const)('replies move nothing until %s (%s)', async (how, replies) => {
@@ -1340,7 +1516,7 @@ describe('breakdowns', () => {
 
     test('turning the bars on after loading uses cached shares', async () => {
       await cache('A', 'B', 'C');
-      await saveSettings({ sortByScore: true, minResults: 0 });
+      await saveSettings({ sortBy: 'score', minResults: 0 });
       await load('/s?k=cable', TIED);
       expect(byOrder()).toEqual(['A', 'B', 'C']);
       await saveSettings(settings);
@@ -1363,12 +1539,12 @@ describe('breakdowns', () => {
 
     test('with the filters and bars off, the score alone decides and the cache is not read', async () => {
       await cache('A', 'B', 'C');
-      await saveSettings({ sortByScore: true, minResults: 0 });
+      await saveSettings({ sortBy: 'score', minResults: 0 });
       await load('/s?k=cable', TIED);
       expect(byOrder()).toEqual(['A', 'B', 'C']);
       expect(createBreakdownLoader).not.toHaveBeenCalled();
       await saveSettings(settings);
-      await saveSettings({ sortByScore: true, minResults: 0 });
+      await saveSettings({ sortBy: 'score', minResults: 0 });
       expect(byOrder()).toEqual(['A', 'B', 'C']);
       expect(fetch).not.toHaveBeenCalled();
     });
@@ -1881,6 +2057,28 @@ describe('the slot display', () => {
     await load('/s?k=cable', PAGE_ONE);
     pageShow(true);
     expect(slotReads(read)).toBe(2);
+  });
+
+  test('a stylesheet which makes the results a grid after the first run brings the page menu and order', async () => {
+    await saveSettings({ sortBy: 'ratings' });
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    await load('/s?k=cable', PAGE_ONE, '');
+    expect(sortMenu().closest('[hidden]')).not.toBeNull();
+    document.head.innerHTML = GRID;
+    readyState.mockReturnValue('complete');
+    pageShow(false);
+    expect(sortMenu().closest('[hidden]')).toBeNull();
+    expect(order(cardEl('A'))).toBe('-1000000');
+  });
+
+  test('a grid which arrives only after the page has loaded still counts at the next update', async () => {
+    await load('/s?k=cable', PAGE_ONE, '');
+    pageShow(false);
+    expect(sortMenu().closest('[hidden]')).not.toBeNull();
+    document.head.innerHTML = GRID;
+    slot().append(cardEl('A').cloneNode(true));
+    await flush();
+    expect(sortMenu().closest('[hidden]')).toBeNull();
   });
 });
 

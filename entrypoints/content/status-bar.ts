@@ -1,4 +1,5 @@
 import { countFormat, starFormat, t } from '../../lib/i18n';
+import { SORTS, type Sort } from '../../lib/settings-model';
 import type { Thresholds } from '../../lib/sift';
 import { attachSettingsMenu } from './settings-menu';
 import CSS from './status-bar.css?inline';
@@ -10,6 +11,8 @@ export type StatusBarState =
   | { mode: 'empty' }
   | {
       mode: 'normal';
+      /** Null when the page keeps Amazon's order whatever is picked here, such as on another Amazon sort. */
+      sort: Sort | null;
       shown: number;
       total: number;
       thresholds: Thresholds;
@@ -26,9 +29,10 @@ const GEAR_ICON =
 
 export const STATUS_BAR_ATTR = 'shortlister-status-bar';
 
-function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K): HTMLElementTagNameMap[K] {
+function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Node, tag: K, hidden = false): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   element.dir = 'auto';
+  element.hidden = hidden;
   parent.appendChild(element);
   return element;
 }
@@ -43,7 +47,12 @@ function setLine(element: HTMLElement, text: string | null): void {
   if (text !== null) setText(element, text);
 }
 
-export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause(): void }): {
+/** The message for a count, or null when there's nothing to count. */
+function counted(key: string, count = 0): string | null {
+  return count ? t(key, countFormat.format(count)) : null;
+}
+
+export function createStatusBar(opts: { onSort(sort: Sort): void; onToggleReveal(): void; onTogglePause(): void }): {
   mount(before: Element): void;
   update(state: StatusBarState): void;
   destroy(): void;
@@ -60,11 +69,7 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
 
   const text = bar.appendChild(document.createElement('div'));
   text.className = 'text';
-  const line = () => {
-    const element = appendElement(text, 'span');
-    element.hidden = true;
-    return element;
-  };
+  const line = () => appendElement(text, 'span', true);
   appendElement(text, 'strong').textContent = t('bar_brand');
   const summary = appendElement(text, 'span');
   summary.role = 'status';
@@ -78,10 +83,20 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
 
   const actions = bar.appendChild(document.createElement('div'));
   actions.className = 'actions';
+  const sort = appendElement(actions, 'label', true);
+  sort.textContent = t('bar_this_page');
+  const select = sort.appendChild(document.createElement('select'));
+  select.setAttribute('aria-label', t('bar_sort'));
+  for (const value of SORTS) {
+    const option = appendElement(select, 'option');
+    option.value = value;
+    option.textContent = t('sort_' + value);
+  }
+  select.addEventListener('change', () => opts.onSort(select.value as Sort));
+  const amazonOrder = appendElement(actions, 'span', true);
   const button = (onClick: () => void) => {
-    const element = appendElement(actions, 'button');
+    const element = appendElement(actions, 'button', true);
     element.type = 'button';
-    element.hidden = true;
     element.addEventListener('click', onClick);
     return element;
   };
@@ -115,25 +130,23 @@ export function createStatusBar(opts: { onToggleReveal(): void; onTogglePause():
         thresholds,
         normal && t('bar_thresholds', starFormat.format(normal.thresholds.stars), countFormat.format(normal.thresholds.ratings)),
       );
-      setLine(sponsored, normal?.sponsoredHidden ? t('bar_sponsored', countFormat.format(normal.sponsoredHidden)) : null);
-      setLine(fallback, normal?.fallbackAdded ? t('bar_fallback', countFormat.format(normal.fallbackAdded)) : null);
-      setLine(checking, breakdown?.checking ? t('bar_checking', countFormat.format(breakdown.checking)) : null);
-      setLine(unchecked, breakdown?.unavailable ? t('bar_unchecked', countFormat.format(breakdown.unavailable)) : null);
+      setLine(sponsored, counted('bar_sponsored', normal?.sponsoredHidden));
+      setLine(fallback, counted('bar_fallback', normal?.fallbackAdded));
+      setLine(checking, counted('bar_checking', breakdown?.checking));
+      setLine(unchecked, counted('bar_unchecked', breakdown?.unavailable));
       setLine(rateLimited, breakdown?.rateLimited ? t('bar_rate_limited') : null);
 
-      let revealLabel: string | null = null;
-      if (normal?.revealed) revealLabel = t('bar_hide');
-      else if (normal?.hiddenCount) revealLabel = t('bar_show_hidden', countFormat.format(normal.hiddenCount));
       let pauseLabel: string | null = null;
       if (state.mode === 'paused') pauseLabel = t('bar_resume');
       else if (normal) pauseLabel = t('bar_pause');
-      if (
-        (revealLabel === null && root.activeElement === reveal) ||
-        (pauseLabel === null && root.activeElement === pause)
-      )
-        (pauseLabel === null ? gear : pause).focus();
-      setLine(reveal, revealLabel);
+      const order = normal?.sort;
+      sort.hidden = !order;
+      // Setting the value it already has can move the highlight in an open menu.
+      if (order && select.value !== order) select.value = order;
+      setLine(amazonOrder, normal && !order ? t('bar_amazon_order') : null);
+      setLine(reveal, normal?.revealed ? t('bar_hide') : counted('bar_show_hidden', normal?.hiddenCount));
       setLine(pause, pauseLabel);
+      if (root.activeElement?.closest('.actions [hidden]')) (pause.hidden ? gear : pause).focus();
     },
     destroy() {
       menu.close();

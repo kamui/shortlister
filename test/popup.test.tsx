@@ -2393,3 +2393,54 @@ test('a 0.2.1 switch flipped back during a retry replaces the change still waiti
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
   expect(await loadSettings()).toEqual(filtersOff);
 });
+
+// Another updated browser saw 0.2.1's value and then saved its own choice.
+const newerChoice = {
+  fiveStar: false, 'settingsOff:fiveStar': 'c',
+  'settingsWrite:fiveStar': { id: 'c', owner: 'other', sequence: 2, legacy: true },
+};
+
+test.each(['together', 'settings first', 'keys first'])('a choice made after a 0.2.1 change survives when they sync %s', async (order) => {
+  await fakeBrowser.storage.sync.set({
+    fiveStar: false, 'settingsOff:fiveStar': 'a',
+    'settingsWrite:fiveStar': { id: 'a', owner: 'other', sequence: 1, legacy: false },
+  });
+  await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  const { ratingBars, ...settings } = { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar };
+  const parts: Record<string, Record<string, unknown>[]> = { together: [{ settings, ...newerChoice }], 'settings first': [{ settings }, newerChoice], 'keys first': [newerChoice, { settings }] };
+  for (const part of parts[order]!) await fakeBrowser.storage.sync.set(part);
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(toggle('5★ ratings at least').checked).toBe(false);
+});
+
+test('the first sync to a new browser keeps the newer separate choices', async () => {
+  await renderPopup();
+  vi.useFakeTimers();
+  const { ratingBars, ...settings } = { ...DEFAULT_SETTINGS, minRatings: 100, sortByScore: false };
+  await fakeBrowser.storage.sync.set({
+    settings,
+    minRatings: 500, 'settingsWrite:minRatings': { id: 'a', owner: 'other', sequence: 1, legacy: 100 },
+    sortByScore: true, 'settingsWrite:sortByScore': { id: 'b', owner: 'other', sequence: 2, legacy: false },
+  });
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minRatings: 500, sortByScore: true });
+});
+
+test('a newer sync leaves nothing behind when it cancels a 0.2.1 change waiting to retry', async () => {
+  const on = { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar };
+  await fakeBrowser.storage.sync.set({ fiveStar: true, 'settingsWrite:fiveStar': { id: 'a', owner: 'other', sequence: 1, legacy: true } });
+  const save = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup(on);
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  const { ratingBars, ...settings } = filtersOff;
+  await save({ settings });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  await save({ ...newerChoice, 'settingsWrite:fiveStar': { ...newerChoice['settingsWrite:fiveStar'], legacy: false } });
+  await vi.advanceTimersByTimeAsync(4 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});

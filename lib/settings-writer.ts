@@ -85,15 +85,20 @@ export function listenForSettingsEdits() {
   // 0.2.1 only writes the legacy object, which a separate key hides. Each write records the legacy value it saw, so
   // a different one is a newer choice, whether it arrived just now or before this browser updated. Matching values
   // are saved too, or turning a switch on and back off in 0.2.1 would look like no change.
-  const adoptLegacy = (before?: unknown) => {
+  const adoptLegacy = (changes?: Changes, own?: Set<string | undefined>) => {
     const legacy = flatten(normalizeSettings(raw.settings));
-    const previous = before === undefined ? undefined : flatten(normalizeSettings(before));
+    const before = changes && flatten(normalizeSettings(changes.settings ? changes.settings.oldValue : raw.settings));
     const stored = flatten(fromStorage(raw));
     for (const key of fields) {
       const stamp = stampFor(key);
       if (stamp?.legacy === undefined) continue;
-      if (previous && previous[key] !== legacy[key]) revisions[key] = { time: eventTime() };
-      else if (stamp.legacy === legacy[key] || pending[key] || flight?.sent[key]) continue;
+      const arrived = changes && stampKey(key) in changes;
+      const waiting = pending[key] || flight?.sent[key];
+      // The key was written after this legacy value, whichever of the two reached this browser first.
+      if (stamp.legacy === legacy[key] && (arrived || !waiting)) continue;
+      if (before && before[key] !== legacy[key]) revisions[key] = { time: eventTime() };
+      // Another browser's key may have seen a legacy value which is still on its way here.
+      else if (waiting || (changes && !(arrived && own?.has(stamp.id)))) continue;
       pending[key] = { owner, sequence: ++adopted, baseId: stamp.id, from: stored[key], to: legacy[key] };
     }
   };
@@ -164,6 +169,7 @@ export function listenForSettingsEdits() {
     const synced = edits(before, after);
     let acknowledged = false;
     let late = false;
+    const own = new Set([flight?.id, interrupted?.id]);
     for (const key of fields) {
       const stamp = changes[stampKey(key)];
       const id = (stamp?.newValue as Stamp | undefined)?.id;
@@ -198,11 +204,14 @@ export function listenForSettingsEdits() {
       flight.confirm();
       flight = undefined;
     }
-    adoptLegacy(changes.settings && (changes.settings.oldValue ?? {}));
+    adoptLegacy(changes, own);
     if (!ready) return;
     if (!batches.size && !late && !busy && !retry && !hasEdits(pending) && !Object.keys(guard).length) return;
-    if (late && !batches.size && !hasEdits(pending) && !busy) {
+    if (!interrupted && !batches.size && !hasEdits(pending) && !busy) {
       guard = {};
+      clearTimeout(retry);
+      retry = undefined;
+      void browser.alarms.clear(RETRY);
       void browser.storage.local.remove(PROGRESS).catch(() => {});
       return;
     }

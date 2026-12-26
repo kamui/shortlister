@@ -1,7 +1,7 @@
 import { browser } from '#imports';
 import { fromStorage, readRaw, PROGRESS, type Guard, type Changes } from './settings';
 import {
-  edits, eventTime, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, stampKey, type Batch, type Edit, type Field, type Stamp,
+  edits, eventTime, fields, flatten, hasEdits, offKey, ratingSwitches, QUEUE_PREFIX, retryDelay, stampKey, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
 
 type Pending = Edit & Pick<Batch, 'owner' | 'sequence'>;
@@ -11,8 +11,18 @@ type Progress = {
   pending: Queue;
   sending?: { id: string; sent: Queue };
   guard?: Guard;
+  retireAt?: number;
   interrupted?: Progress['sending'];
 };
+
+const RETRY = 'retry-settings';
+const RETIRE = 'retire-settings';
+// Bound the time we remember an interrupted write once the edits themselves are settled.
+const LATE_WRITE_MS = 5 * 60_000;
+
+function scheduleAlarm(name: string, when: number) {
+  void Promise.resolve(browser.alarms.create(name, { when })).catch(() => {});
+}
 
 // Each popup hands off immutable batches. The worker keeps a checkpoint of what is left, including
 // corrections to an overlapping write, so a restart doesn't replay the whole history of a switch.
@@ -29,16 +39,31 @@ export function listenForSettingsEdits() {
   let guard: Guard = {};
   let interrupted: Progress['sending'];
   const startup: { changes: Changes; time: number }[] = [];
+  let retireAt = 0;
+  let retirement: ReturnType<typeof setTimeout> | undefined;
   let checkpoint = Promise.resolve();
   let raw: Record<string, unknown> = {};
   const revisions: Partial<Record<Field, { time: number; stamp?: string }>> = {};
 
-  const persist = () => {
+  const persist = (settled = false) => {
     const sending = flight && { id: flight.id, sent: flight.sent };
-    const state: Progress = { pending, batches: [...batches], sending, interrupted };
+    const state: Progress = settled
+      ? { pending: {}, batches: [] }
+      : { pending, batches: [...batches], sending, interrupted };
+    if (interrupted) state.retireAt = retireAt;
     if (Object.keys(guard).length) state.guard = guard;
     checkpoint = browser.storage.local.set({ [PROGRESS]: structuredClone(state) });
     void checkpoint.catch(() => {});
+  };
+
+  const retire = () => {
+    if (!interrupted || Date.now() < retireAt) return;
+    for (const key of fields) {
+      if (guard[key]?.id === interrupted.id && !pending[key]) delete guard[key];
+    }
+    interrupted = undefined;
+    if (busy || batches.size || hasEdits(pending)) persist();
+    else void browser.storage.local.remove(PROGRESS).catch(() => {});
   };
 
   const stampFor = (key: Field) => raw[stampKey(key)] as Stamp | undefined;
@@ -124,6 +149,8 @@ export function listenForSettingsEdits() {
     if (late && interrupted) {
       confirm(interrupted.id, interrupted.sent);
       interrupted = undefined;
+      clearTimeout(retirement);
+      void browser.alarms.clear(RETIRE);
     }
     if (acknowledged && flight) {
       confirm(flight.id, flight.sent);
@@ -137,7 +164,7 @@ export function listenForSettingsEdits() {
       void browser.storage.local.remove(PROGRESS).catch(() => {});
       return;
     }
-    persist();
+    persist(!busy && !batches.size && !hasEdits(pending));
     if (late) void drain();
     if (!hasEdits(pending)) {
       clearTimeout(retry);
@@ -153,12 +180,24 @@ export function listenForSettingsEdits() {
     else startup.push({ changes, time });
   });
 
+  // A short timer keeps retries responsive. The alarm can wake a suspended MV3 worker,
+  // which recovers the journal on startup even if the timer was lost.
   const backoff = (task: () => void) => {
+    const delay = retryDelay(++failures);
+    scheduleAlarm(RETRY, Date.now() + Math.max(delay, 30_000));
     retry = setTimeout(() => {
       retry = undefined;
       task();
-    }, retryDelay(++failures));
+    }, delay);
   };
+  browser.alarms.onAlarm.addListener(({ name }) => {
+    if (name === RETIRE && ready) retire();
+    if (name !== RETRY || retry === undefined) return;
+    clearTimeout(retry);
+    retry = undefined;
+    if (ready) void drain();
+    else void recover();
+  });
 
   const drain = async () => {
     if (!ready || busy || retry !== undefined || (!batches.size && !hasEdits(pending))) return;
@@ -171,12 +210,16 @@ export function listenForSettingsEdits() {
         raw = snapshot;
         const stored = flatten(fromStorage(raw));
         const id = crypto.randomUUID();
-        const values: Record<string, number | boolean | Stamp> = {};
+        const values: Record<string, number | boolean | string | Stamp> = {};
         for (const key of fields) {
           const edit = pending[key];
           if (!edit) continue;
           const replaced = edit.baseId !== undefined && (stampFor(key)?.id ?? null) !== edit.baseId;
-          if (replaced || stored[key] !== edit.from || stored[key] === edit.to) {
+          // Repair the underlying value even if an opt-out already masks it for readers.
+          const correction = guard[key];
+          const repairing = correction && correction.id === edit.baseId && correction.written === edit.from;
+          const current = repairing ? raw[key] : stored[key];
+          if (replaced || current !== edit.from || current === edit.to) {
             const old = interrupted?.sent[key];
             if (interrupted && old && old.to !== stored[key]) {
               guard[key] = { id: interrupted.id, written: old.to, value: stored[key] };
@@ -185,7 +228,13 @@ export function listenForSettingsEdits() {
             continue;
           }
           values[key] = edit.to;
-          values[stampKey(key)] = { id, owner: edit.owner, sequence: edit.sequence };
+          const stamp: Stamp = { id, owner: edit.owner, sequence: edit.sequence };
+          if (ratingSwitches.some((field) => field === key)) {
+            const off = raw[offKey(key)];
+            if (edit.to) stamp.afterOff = typeof off === 'string' ? off : null;
+            else values[offKey(key)] = id;
+          }
+          values[stampKey(key)] = stamp;
         }
         if (!hasEdits(pending)) break;
         // Wait for both signals. Their order varies between browsers.
@@ -204,13 +253,13 @@ export function listenForSettingsEdits() {
         failures = 0;
       }
       // A previous worker's write can land after startup replay has finished. Keep just its
-      // per-field corrections until that acknowledgement arrives, without holding up the queue.
+      // per-field corrections until the acknowledgement or expiry, without holding up the queue.
       for (const key of fields) {
         if (guard[key]?.id !== interrupted?.id) delete guard[key];
       }
       const done = [...batches];
       if (interrupted && Object.keys(guard).length) {
-        persist();
+        persist(true);
         await checkpoint;
         await browser.storage.local.remove(done);
       } else {
@@ -220,6 +269,7 @@ export function listenForSettingsEdits() {
       }
       for (const id of done) batches.delete(id);
       failures = 0;
+      void browser.alarms.clear(RETRY);
     } catch {
       flight = undefined;
       persist();
@@ -263,9 +313,28 @@ export function listenForSettingsEdits() {
         if (progress.interrupted && progress.sending) confirm(progress.sending.id, progress.sending.sent);
       }
       interrupted = progress?.interrupted ?? progress?.sending;
+      // A settled checkpoint contains only the correction and its deadline. Reconstruct
+      // enough of the late write to repair it without retaining a popup or batch ID.
+      if (!interrupted && progress?.retireAt) {
+        for (const key of fields) {
+          const correction = guard[key];
+          if (!correction) continue;
+          interrupted ??= { id: correction.id, sent: {} };
+          interrupted.sent[key] = {
+            owner: crypto.randomUUID(), sequence: 0, from: correction.value, to: correction.written,
+          };
+        }
+      }
       if (interrupted && fields.some((key) => stampFor(key)?.id === interrupted?.id)) {
         confirm(interrupted.id, interrupted.sent);
         interrupted = undefined;
+      }
+      if (interrupted) {
+        retireAt = progress?.retireAt ?? Date.now() + LATE_WRITE_MS;
+        if (retireAt > Date.now()) {
+          retirement = setTimeout(retire, retireAt - Date.now());
+          scheduleAlarm(RETIRE, retireAt);
+        } else retire();
       }
       for (const { changes, time } of startup) receive(changes, time);
       startup.length = 0;
@@ -275,9 +344,13 @@ export function listenForSettingsEdits() {
       for (const [id, batch] of arrivals) enqueue(id, batch);
       arrivals.clear();
       ready = true;
+      if (!batches.size && !hasEdits(pending)) {
+        void browser.alarms.clear(RETRY);
+        if (progress && !interrupted) void browser.storage.local.remove(PROGRESS).catch(() => {});
+      }
       void drain();
     } catch {
-      setTimeout(recover, retryDelay(++failures));
+      backoff(recover);
     }
   };
   void recover();

@@ -55,6 +55,8 @@ const stepper = (name: string, direction: 'up' | 'down') =>
 const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
 const written = (values: Record<string, number | boolean>) => ({
   ...values,
+  ...Object.fromEntries(['ratingBars', 'fiveStar', 'oneStar']
+    .filter((key) => values[key] === false).map((key) => ['settingsOff:' + key, expect.any(String)])),
   ...Object.fromEntries(Object.keys(values).map((key) => ['settingsWrite:' + key, expect.any(Object)])),
 });
 const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
@@ -1071,6 +1073,7 @@ test.each([true, false])('a fresh background resumes a failed save unless supers
   expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter((key) => key.startsWith('settings-edit:'))).toHaveLength(1);
 
   vi.clearAllTimers();
+  fakeBrowser.alarms.onAlarm.removeAllListeners();
   fakeBrowser.storage.local.onChanged.removeAllListeners();
   fakeBrowser.storage.sync.onChanged.removeAllListeners();
   if (sync) await fakeBrowser.storage.sync.set({ minResults: 7 });
@@ -1343,6 +1346,7 @@ test('closing during an unconfirmed handoff repeats the same batch if the first 
 
 async function restartWriter() {
   vi.clearAllTimers();
+  fakeBrowser.alarms.onAlarm.removeAllListeners();
   fakeBrowser.storage.local.onChanged.removeAllListeners();
   fakeBrowser.storage.sync.onChanged.removeAllListeners();
   listenForSettingsEdits();
@@ -1658,6 +1662,7 @@ test('startup uses the separate switch when replaying a masked legacy change', a
   fireEvent.click(toggle('5★ ratings at least'));
   await vi.advanceTimersByTimeAsync(0);
   vi.clearAllTimers();
+  fakeBrowser.alarms.onAlarm.removeAllListeners();
   fakeBrowser.storage.local.onChanged.removeAllListeners();
   fakeBrowser.storage.sync.onChanged.removeAllListeners();
   const initial = await fakeBrowser.storage.sync.get(null);
@@ -1915,6 +1920,7 @@ test.each([false, true])('a new opt-out after sync replaces an older failed enab
   await vi.advanceTimersByTimeAsync(0);
   cleanup();
   vi.clearAllTimers();
+  fakeBrowser.alarms.onAlarm.removeAllListeners();
   fakeBrowser.storage.local.onChanged.removeAllListeners();
   fakeBrowser.storage.sync.onChanged.removeAllListeners();
   await fakeBrowser.storage.sync.set({ ratingBars: true, ...(stamped ? barsStamp : {}) });
@@ -1927,4 +1933,155 @@ test.each([false, true])('a new opt-out after sync replaces an older failed enab
   await restartWriter();
   expect(await loadSettings()).toEqual(filtersOff);
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a delayed enable from a different menu cannot overwrite a reversal', async () => {
+  const { release } = await holdSave(filtersOff);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  const [a, b] = document.querySelectorAll<HTMLInputElement>('input#ratingBars');
+  fireEvent.click(a!);
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(b!);
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(b!);
+  expect(b!.checked).toBe(false);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(b!.checked).toBe(false);
+  closePopup();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('the last number in a second menu persists', async () => {
+  const { release } = await holdSave(DEFAULT_SETTINGS);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  const [a, b] = document.querySelectorAll<HTMLInputElement>('input#minResults');
+  fireEvent.change(a!, { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.change(b!, { target: { value: '6' } });
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.input(b!, { target: { value: '7' } });
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(b!.value).toBe('7');
+  closePopup();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect((await loadSettings()).minResults).toBe(7);
+});
+
+test('a reopened popup keeps its opt-out when the first save lands', async () => {
+  const { release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  expect(toggle('Show rating bars').checked).toBe(false);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  closePopup();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('an interrupted write that never lands expires after a successful opt-out', async () => {
+  const { set } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  expect(set).toHaveBeenCalledOnce();
+  await restartWriter();
+  expect((await loadSettings()).ratingBars).toBe(true);
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await loadSettings()).ratingBars).toBe(false);
+  const { 'settings-progress': progress } = await fakeBrowser.storage.local.get(null);
+  expect(progress).toMatchObject({ batches: [], pending: {}, retireAt: expect.any(Number) });
+  expect(progress).not.toHaveProperty('interrupted');
+  await restartWriter();
+  await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('another browser keeps its opt-out when the first sends a stale enable and cannot repair it', async () => {
+  await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  const enabled = await fakeBrowser.storage.sync.get(null);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  const disabled = await fakeBrowser.storage.sync.get(null);
+  expect(disabled.ratingBars).toBe(false);
+  closePopup();
+
+  // Start a separate profile with the original settings, then deliver the other profile's changes.
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+  listenForSettingsEdits();
+  const { set, save, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save(enabled);
+  await save(disabled);
+  set.mockRejectedValue(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect(set).toHaveBeenCalledWith(written({ ratingBars: false }));
+  expect(await loadSettings()).toEqual(filtersOff);
+  const late = await fakeBrowser.storage.sync.get(['ratingBars', 'settingsWrite:ratingBars']);
+  expect(late.ratingBars).toBe(true);
+  closePopup();
+
+  // Return only the changed sync keys. No guard or pending edit travels between profiles.
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+  await fakeBrowser.storage.sync.set(disabled);
+  listenForSettingsEdits();
+  await renderPopup();
+  await fakeBrowser.storage.sync.set(late);
+  await settle();
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+  expect(usesBreakdowns(await loadSettings())).toBe(false);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  fireEvent.click(toggle('Show rating bars'));
+  await settle();
+  expect((await loadSettings()).ratingBars).toBe(true);
+});
+
+test('a failed save schedules a wake-up that clears after recovery', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await fakeBrowser.alarms.get('retry-settings')).toBeDefined();
+  await restartWriter();
+  expect((await loadSettings()).ratingBars).toBe(false);
+  expect(await fakeBrowser.alarms.get('retry-settings')).toBeUndefined();
+});
+
+test('the retry alarm also covers failed startup reads', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(new Error('unavailable'));
+  await restartWriter();
+  const alarm = await fakeBrowser.alarms.get('retry-settings');
+  expect(alarm).toBeDefined();
+  await fakeBrowser.alarms.onAlarm.trigger(alarm!);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await fakeBrowser.alarms.get('retry-settings')).toBeUndefined();
 });

@@ -57,7 +57,9 @@ export function apply(settings: Settings, changes: Edits): Settings {
 export const QUEUE_PREFIX = 'settings-edit:';
 export type Batch = { owner: string; changes: Edits; time: number; sequence: number };
 export const stampKey = (field: string) => 'settingsWrite:' + field;
-export type Stamp = { id: string; owner: string; sequence: number };
+export const ratingSwitches = ['ratingBars', 'fiveStar', 'oneStar'] as const;
+export const offKey = (field: string) => 'settingsOff:' + field;
+export type Stamp = { id: string; owner: string; sequence: number; afterOff?: string | null };
 
 let sequence = 0;
 let lastTime = 0;

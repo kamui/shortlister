@@ -3,7 +3,7 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { fromStorage, readSettings, watchVisible, type Changes } from '../../lib/settings';
+import { fromStorage, PROGRESS, readSettings, watchVisible, type Changes } from '../../lib/settings';
 import { apply, edits, fields, flatten, hasEdits, queueEdits, retryDelay, stampKey, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
@@ -28,6 +28,19 @@ function createSettings() {
   let sending: ReturnType<typeof queueEdits> | undefined;
   const latest: Partial<Record<Field, number>> = {};
   const observed: Partial<Record<Field, string | null>> = {};
+  // Each popup has its own owner. Remember which local write was already in flight when
+  // this popup edited a field, so its eventual echo cannot replace the newer choice.
+  type Sending = { id: string; sent: Partial<Record<Field, unknown>> };
+  let sendingToSync: Sending | undefined;
+  const earlier: Partial<Record<Field, string>> = {};
+  const submittedAfter: Partial<Record<Field, string>> = {};
+  const noteDraft = () => {
+    if (!submitted || !sendingToSync) return;
+    const draft = edits(submitted, unwrap(settings));
+    for (const key of fields) {
+      if (draft[key] && sendingToSync.sent[key]) earlier[key] = sendingToSync.id;
+    }
+  };
   let accepted = false;
   let rollback: Settings | undefined;
   let closed = false;
@@ -35,6 +48,7 @@ function createSettings() {
 
   const accept = (next: Settings, changes?: Changes, snapshot?: Record<string, unknown>) => {
     if (!stored || !submitted) {
+      sendingToSync ??= (snapshot?.[PROGRESS] as { sending?: Sending } | undefined)?.sending;
       for (const key of fields) {
         observed[key] = (snapshot?.[stampKey(key)] as Stamp | undefined)?.id ?? null;
       }
@@ -54,6 +68,14 @@ function createSettings() {
         const source = change?.newValue as Stamp | undefined;
         if (!change || observed[key] === source?.id) continue;
         observed[key] = source?.id ?? null;
+        if (source && source.owner !== owner && source.id === earlier[key]) {
+          // A draft with no queued predecessor must save against the value that just landed.
+          if (draft[key] && submittedAfter[key] !== source.id) {
+            submitted = apply(submitted, { [key]: local[key] });
+          }
+          delete synced[key];
+          continue;
+        }
         if (source && source.owner !== owner && source.id !== (change.oldValue as Stamp | undefined)?.id) {
           synced[key] = { from: flatten(stored)[key], to: flatten(next)[key] };
         }
@@ -93,7 +115,10 @@ function createSettings() {
     submitted = next;
     lastWrite = Date.now();
     for (const key of fields) {
-      if (changes[key]) changes[key].baseId = observed[key] ?? null;
+      if (changes[key]) {
+        changes[key].baseId = observed[key] ?? null;
+        submittedAfter[key] = earlier[key];
+      }
     }
     const enqueue = queueEdits(owner, changes);
     for (const key of fields) if (changes[key]) latest[key] = enqueue.sequence;
@@ -128,10 +153,12 @@ function createSettings() {
     typing = undefined;
     committed = normalizeSettings(unwrap(settings));
     setSettings(reconcile(structuredClone(committed)));
+    noteDraft();
     if (submitted) schedule();
   };
 
   const type = () => {
+    noteDraft();
     clearTimeout(typing);
     typing = setTimeout(commit, TYPING_DEBOUNCE_MS);
   };
@@ -167,7 +194,8 @@ function createSettings() {
 
   const initial = readSettings();
   const unwatch = watchVisible(accept, initial);
-  const received = (changes: Record<string, unknown>) => {
+  const received = (changes: Changes) => {
+    if (PROGRESS in changes) sendingToSync = (changes[PROGRESS]?.newValue as { sending?: Sending } | undefined)?.sending;
     if (sending && sending.id in changes) accepted = true;
   };
   browser.storage.local.onChanged.addListener(received);

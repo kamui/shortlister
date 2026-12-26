@@ -29,7 +29,7 @@ export default defineConfig({
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',
     default_locale: 'en',
-    permissions: ['storage'],
+    permissions: ['storage', 'alarms'],
     host_permissions: hostPermissions(),
     // The settings gear in the search page's bar frames the popup.
     web_accessible_resources: [{ resources: ['popup.html'], matches: hostPermissions() }],

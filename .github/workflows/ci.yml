@@ -22,7 +22,19 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun audit
+      # These six are all in domutils 3, which cheerio (web-ext) and htmlparser2 (wxt) need: version 4 has the fixes but
+      # breaks cheerio 1.2.0. Both only parse this repo's own files. Drop them once `bun audit fix` can move to 4.1.
+      # package.json's overrides are temporary too: they win even when a package asks for something newer. Drop
+      # addons-linter once web-ext brings 10.16 or later, and css-what and parse5 once cheerio and Solid's Babel plugin
+      # move to version 8.
+      - run: >-
+          bun audit
+          --ignore=GHSA-42h4-gpjh-8xhf
+          --ignore=GHSA-qx47-vpjg-465w
+          --ignore=GHSA-f3vc-4w2g-4762
+          --ignore=GHSA-5pwf-qwq7-cwxj
+          --ignore=GHSA-pvqx-4ghw-x6gp
+          --ignore=GHSA-67qx-9g9r-35qr
       - run: bun run compile
       - run: bun run test
       - run: bun run build

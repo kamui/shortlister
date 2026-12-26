@@ -24,11 +24,11 @@ export function isFeaturedSort(search: string): boolean {
 }
 
 export function findResultCards(root: ParentNode): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(`.s-main-slot > ${RESULT_CARD}`));
+  return [...root.querySelectorAll<HTMLElement>(`.s-main-slot > ${RESULT_CARD}`)];
 }
 
 export function findSponsoredWidgets(root: ParentNode): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>('.s-main-slot > *')).filter(
+  return [...root.querySelectorAll<HTMLElement>('.s-main-slot > *')].filter(
     (el) =>
       !el.matches(RESULT_CARD) &&
       (el.classList.contains('AdHolder') ||
@@ -37,11 +37,11 @@ export function findSponsoredWidgets(root: ParentNode): HTMLElement[] {
 }
 
 export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
-  return Array.from(
-    root.querySelectorAll<HTMLAnchorElement>(
+  return [
+    ...root.querySelectorAll<HTMLAnchorElement>(
       'a.s-pagination-previous, a.s-pagination-next, .s-main-slot .a-pagination a[href]',
     ),
-  );
+  ];
 }
 
 const COUNT_LABEL = '[aria-label]:not([data-shortlister-rating-bars])';

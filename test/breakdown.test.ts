@@ -501,3 +501,20 @@ describe('storage failures', () => {
     }
   });
 });
+
+describe('cached', () => {
+  test('returns fresh entries without fetching or using up the request cap', async () => {
+    const fetch = respond();
+    const entry = { at: T0, fiveStarPct: 78, oneStarPct: 4, middlePcts: [10, 5, 3] };
+    await fakeBrowser.storage.local.set({
+      [cacheKey('B1')]: entry,
+      [cacheKey('B2')]: { ...entry, at: T0 - DAY },
+      [cacheKey('B3')]: { ...entry, oneStarPct: 'x' },
+    });
+    const l = loader(fetch);
+    expect(await l.cached(['B1', 'B2', 'B3', 'B4'])).toEqual([['B1', READY], ['B2', undefined], ['B3', undefined], ['B4', undefined]]);
+    expect(fetch).not.toHaveBeenCalled();
+    await Promise.all(asins(21, 'C').map((asin) => request(l, asin)));
+    expect(fetch).toHaveBeenCalledTimes(20);
+  });
+});

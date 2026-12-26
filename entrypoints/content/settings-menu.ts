@@ -11,7 +11,7 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
   let port: MessagePort | undefined;
   let sentBack = false;
   panel.id = 'shortlister-settings';
-  panel.setAttribute('role', 'dialog');
+  panel.role = 'dialog';
   panel.setAttribute('aria-label', t('bar_settings_menu'));
   gear.setAttribute('aria-haspopup', 'dialog');
   gear.setAttribute('aria-controls', panel.id);
@@ -36,6 +36,8 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') close();
   };
+
+  const outside = [['pointerdown', onOutside], ['focusin', onOutside], ['keydown', onKeyDown]] as [string, EventListener][];
 
   const popupUrl = browser.runtime.getURL('/popup.html');
 
@@ -71,9 +73,7 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     }
     panel.hidden = false;
     gear.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', onOutside, true);
-    document.addEventListener('focusin', onOutside, true);
-    document.addEventListener('keydown', onKeyDown, true);
+    for (const [type, listener] of outside) document.addEventListener(type, listener, true);
     frame.focus();
   }
 
@@ -81,9 +81,7 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
     if (panel.hidden) return;
     panel.hidden = true;
     gear.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', onOutside, true);
-    document.removeEventListener('focusin', onOutside, true);
-    document.removeEventListener('keydown', onKeyDown, true);
+    for (const [type, listener] of outside) document.removeEventListener(type, listener, true);
   }
 
   gear.addEventListener('click', () => (panel.hidden ? open() : close()));

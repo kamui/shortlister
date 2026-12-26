@@ -1,15 +1,16 @@
 import { browser } from '#imports';
-import { fromStorage, readRaw, PROGRESS, watchChanges } from './settings';
+import { fromStorage, readRaw, PROGRESS } from './settings';
 import {
-  edits, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, type Batch, type Edit, type Field, type Stamp,
+  edits, eventTime, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, type Batch, type Edit, type Field, type Stamp,
 } from './settings-edits';
 
-type Pending = Edit & { owner: string };
+type Pending = Edit & Pick<Batch, 'owner' | 'sequence'>;
 type Queue = Partial<Record<Field, Pending>>;
 type Progress = {
   batches: string[];
   pending: Queue;
-  guard?: { id: string; values: Record<string, boolean | number> };
+  sending?: { id: string; sent: Queue };
+  guard?: { id: string; values: Record<string, boolean | number>; written: Record<string, boolean | number> };
 };
 
 // Each popup hands off immutable batches. The worker keeps a checkpoint of what is left, including
@@ -26,9 +27,12 @@ export function listenForSettingsEdits() {
   let flight: { id: string; sent: Queue; confirm: () => void } | undefined;
   let guard: Progress['guard'];
   let checkpoint = Promise.resolve();
+  let raw: Record<string, unknown> = {};
+  const revisions: Partial<Record<Field, number>> = {};
 
   const persist = () => {
-    const state: Progress = { pending, batches: [...batches], guard };
+    const sending = flight && { id: flight.id, sent: flight.sent };
+    const state: Progress = { pending, batches: [...batches], guard, sending };
     checkpoint = browser.storage.local.set({ [PROGRESS]: structuredClone(state) });
     void checkpoint.catch(() => {});
   };
@@ -38,55 +42,70 @@ export function listenForSettingsEdits() {
     batches.add(id);
     for (const key of fields) {
       const edit = batch.changes[key];
-      if (edit) pending[key] = { owner: batch.owner, from: pending[key]?.from ?? edit.from, to: edit.to };
+      if (!edit || (revisions[key] ?? 0) > batch.time) continue;
+      revisions[key] = batch.time;
+      pending[key] = {
+        owner: batch.owner, sequence: batch.sequence,
+        from: pending[key]?.from ?? edit.from, to: edit.to,
+      };
     }
   };
 
-  watchChanges((next, changes, raw) => {
-    if (!batches.size) return;
+  const confirm = (id: string, sent: Queue) => {
+    for (const key of fields) {
+      const edit = sent[key];
+      if (!edit) continue;
+      const newer = pending[key];
+      const synced = guard?.id === id ? guard.values[key] : undefined;
+      if (newer && (newer.owner !== edit.owner || newer.sequence !== edit.sequence)) newer.from = edit.to;
+      else if (synced !== undefined && synced !== edit.to) pending[key] = { ...edit, from: edit.to, to: synced };
+      else delete pending[key];
+    }
+    if (guard?.id !== id) guard = undefined;
+  };
+
+  // Never coalesce the writer's own notifications, even while the initial read is pending.
+  browser.storage.sync.onChanged.addListener((changes) => {
     changedDuringRead = true;
+    if (!ready) {
+      for (const key in changes) raw[key] = changes[key]?.oldValue;
+    }
+    const before = fromStorage(raw);
+    for (const key in changes) {
+      const value = changes[key]?.newValue;
+      if (value == null) delete raw[key];
+      else raw[key] = value;
+    }
     const stamp = changes.settingsWrite?.newValue as Stamp | undefined;
     if (flight && stamp?.id === flight.id) {
-      // Only this write's stamp confirms it. A matching value alone could be a sync from elsewhere.
-      for (const key of fields) {
-        const sent = flight.sent[key];
-        if (!sent) continue;
-        const newer = pending[key];
-        const synced = guard?.id === flight.id ? guard.values[key] : undefined;
-        if (newer && newer !== sent) newer.from = sent.to;
-        else if (synced !== undefined && synced !== sent.to) pending[key] = { ...sent, from: sent.to, to: synced };
-        else delete pending[key];
-      }
-      if (guard?.id !== flight.id) guard = undefined;
+      confirm(flight.id, flight.sent);
       flight.confirm();
       flight = undefined;
       persist();
       return;
     }
 
-    const before = { ...raw };
-    for (const key in changes) {
-      const old = changes[key]?.oldValue;
-      if (old == null) delete before[key];
-      else before[key] = old;
-    }
-    const synced = edits(fromStorage(before), next);
+    const synced = edits(before, fromStorage(raw));
+    const time = eventTime();
     for (const key of fields) {
       const change = synced[key];
       if (!change) continue;
+      revisions[key] = time;
       if (flight?.sent[key]) {
-        if (guard?.id !== flight.id) guard = { id: flight.id, values: {} };
+        if (guard?.id !== flight.id) guard = { id: flight.id, values: {}, written: {} };
         guard.values[key] = change.to;
+        guard.written[key] = flight.sent[key].to;
       } else if (guard) delete guard.values[key];
       delete pending[key];
     }
+    if (!ready || !batches.size) return;
     persist();
     if (!hasEdits(pending)) {
       clearTimeout(retry);
       retry = undefined;
       void drain();
     }
-  }, readRaw());
+  });
 
   const backoff = (task: () => void) => {
     retry = setTimeout(() => {
@@ -101,8 +120,10 @@ export function listenForSettingsEdits() {
     try {
       while (hasEdits(pending)) {
         changedDuringRead = false;
-        const stored = flatten(fromStorage(await readRaw()));
+        const snapshot = await readRaw();
         if (changedDuringRead) continue;
+        raw = snapshot;
+        const stored = flatten(fromStorage(raw));
         const stamp: Stamp = { id: crypto.randomUUID(), owners: {} };
         const values: Record<string, number | boolean> = {};
         for (const key of fields) {
@@ -113,23 +134,31 @@ export function listenForSettingsEdits() {
             continue;
           }
           values[key] = edit.to;
-          stamp.owners[key] = edit.owner;
+          stamp.owners[key] = { owner: edit.owner, sequence: edit.sequence };
         }
         if (!hasEdits(pending)) break;
         // Wait for both signals. Their order varies between browsers.
         let confirm!: () => void;
         const echoed = new Promise<void>((resolve) => { confirm = resolve; });
         flight = { id: stamp.id, sent: { ...pending }, confirm };
+        persist();
+        await checkpoint;
+        if (changedDuringRead) {
+          flight = undefined;
+          continue;
+        }
         await browser.storage.sync.set({ ...values, settingsWrite: stamp });
         await echoed;
         await checkpoint;
         failures = 0;
       }
+      guard = undefined;
       const done = [...batches];
       await browser.storage.local.remove([...done, PROGRESS]);
       for (const id of done) batches.delete(id);
       failures = 0;
     } catch {
+      flight = undefined;
       persist();
       backoff(drain);
     } finally {
@@ -151,24 +180,21 @@ export function listenForSettingsEdits() {
 
   const recover = async () => {
     try {
-      const local = await browser.storage.local.get(null);
+      changedDuringRead = false;
+      const [local, initial] = await Promise.all([browser.storage.local.get(null), readRaw()]);
+      if (changedDuringRead) return void recover();
+      raw = initial;
       const progress = local[PROGRESS] as Progress | undefined;
       if (progress) {
         for (const id of progress.batches) batches.add(id);
-        Object.assign(pending, progress.pending);
+        for (const key of fields) {
+          const edit = progress.pending[key];
+          if (edit && !revisions[key]) pending[key] = edit;
+        }
         guard = progress.guard;
-        if (guard) {
-          const raw = await readRaw();
-          const stamp = raw.settingsWrite as Stamp | undefined;
-          if (stamp?.id === guard.id) {
-            const stored = flatten(fromStorage(raw));
-            for (const key of fields) {
-              const to = guard.values[key];
-              if (to !== undefined && !pending[key]) {
-                pending[key] = { from: stored[key], to, owner: stamp.owners[key] ?? '' };
-              }
-            }
-          }
+        const stamp = raw.settingsWrite as Stamp | undefined;
+        if (progress.sending && stamp?.id === progress.sending.id) {
+          confirm(progress.sending.id, progress.sending.sent);
         }
       }
       const entries = Object.entries(local).filter(([id]) => id.startsWith(QUEUE_PREFIX)) as [string, Batch][];
@@ -179,7 +205,7 @@ export function listenForSettingsEdits() {
       ready = true;
       void drain();
     } catch {
-      backoff(recover);
+      setTimeout(recover, retryDelay(++failures));
     }
   };
   void recover();

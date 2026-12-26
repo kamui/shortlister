@@ -34,8 +34,8 @@ function fields(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
-function flag(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback;
+function flag(value: unknown): boolean {
+  return value !== false;
 }
 
 function clamp(value: unknown, fallback: number, { min, max }: Range): number {
@@ -60,28 +60,28 @@ export function normalizeSettings(raw: unknown, overrides?: Record<string, unkno
   const shortlist = fields(legacy.shortlist);
 
   return {
-    enabled: flag(input.enabled, true),
+    enabled: flag(input.enabled),
     // Settings stored before #44 hold `stars` and `ratings` as `{ min, max }` ranges.
     minStars: stars(input.minStars ?? fields(input.stars).min, 4.4),
     minRatings: integer(input.minRatings ?? fields(input.ratings).min, 25, LIMITS.ratings),
     // Settings stored before #46 hold the shortlist size as `targetResults`, with no way to turn it off.
     shortlist: {
-      enabled: flag(overrides?.shortlist ?? shortlist.enabled, true),
+      enabled: flag(overrides?.shortlist ?? shortlist.enabled),
       size: integer(overrides?.size ?? shortlist.size ?? input.targetResults, 10, LIMITS.shortlist),
     },
     minResults: integer(input.minResults, 3, LIMITS.minResults),
     fiveStar: {
-      enabled: flag(overrides?.fiveStar ?? fiveStar.enabled, true),
+      enabled: flag(overrides?.fiveStar ?? fiveStar.enabled),
       minPct: integer(overrides?.minPct ?? fiveStar.minPct, 70, LIMITS.pct),
     },
     oneStar: {
-      enabled: flag(overrides?.oneStar ?? oneStar.enabled, true),
+      enabled: flag(overrides?.oneStar ?? oneStar.enabled),
       maxPct: integer(overrides?.maxPct ?? oneStar.maxPct, 5, LIMITS.pct),
     },
-    ratingBars: flag(overrides ? overrides.ratingBars : input.ratingBars, true),
-    hideSponsored: flag(input.hideSponsored, true),
-    showUnrated: flag(input.showUnrated, true),
-    sortByScore: flag(input.sortByScore, true),
+    ratingBars: flag(overrides ? overrides.ratingBars : input.ratingBars),
+    hideSponsored: flag(input.hideSponsored),
+    showUnrated: flag(input.showUnrated),
+    sortByScore: flag(input.sortByScore),
   };
 }
 

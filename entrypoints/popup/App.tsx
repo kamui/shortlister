@@ -4,7 +4,7 @@ import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
 import { fromStorage, loadSettings, readSettings, watchVisible } from '../../lib/settings';
-import { apply, edits, fields, hasEdits, queueEdits, retryDelay, WRITE_INTERVAL_MS, type Stamp } from '../../lib/settings-edits';
+import { apply, edits, fields, hasEdits, queueEdits, retryDelay, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -26,6 +26,7 @@ function createSettings() {
   let submitted: Settings | undefined;
   let failures = 0;
   let sending: ReturnType<typeof queueEdits> | undefined;
+  const latest: Partial<Record<Field, number>> = {};
   let accepted = false;
   let rollback: Settings | undefined;
   let closed = false;
@@ -44,7 +45,10 @@ function createSettings() {
       const draft = edits(submitted, unwrap(settings));
       const local = edits(submitted, next);
       for (const key of fields) {
-        if (stamp?.owners?.[key] === owner && (!local[key] || draft[key])) delete synced[key];
+        const source = stamp?.owners?.[key];
+        if (source?.owner === owner && (source.sequence !== latest[key] || draft[key] || !local[key])) {
+          delete synced[key];
+        }
       }
       if (rollback) rollback = apply(rollback, synced);
       submitted = apply(submitted, synced);
@@ -78,6 +82,7 @@ function createSettings() {
     submitted = next;
     lastWrite = Date.now();
     const enqueue = queueEdits(owner, changes);
+    for (const key of fields) if (changes[key]) latest[key] = enqueue.sequence;
     sending = enqueue;
     accepted = false;
     const first = enqueue.send();

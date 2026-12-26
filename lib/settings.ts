@@ -1,6 +1,6 @@
 import { browser } from '#imports';
 import { fields, flatten } from './settings-edits';
-import { normalizeSettings, usesBreakdowns, type Settings } from './settings-model';
+import { normalizeSettings, type Settings } from './settings-model';
 
 type Stored = Record<string, unknown>;
 export const readRaw = () => browser.storage.sync.get(null);
@@ -8,16 +8,26 @@ export const PROGRESS = 'settings-progress';
 
 // A delayed local write may have landed over a newer sync. During the correction, readers must
 // keep seeing the newer choice, especially when it stopped rating requests.
-async function visible(raw: Stored): Promise<Stored> {
-  const stamp = raw.settingsWrite as { id: string } | undefined;
-  if (!stamp) return raw;
-  const read = () => browser.storage.local.get(PROGRESS);
-  const local = await read().catch(read);
-  const guard = (local[PROGRESS] as { guard?: { id: string; values: Stored } } | undefined)?.guard;
-  return guard?.id === stamp.id ? { ...raw, ...guard.values } : raw;
+type Progress = { guard?: { values: Stored; written: Stored } };
+
+function protect(raw: Stored, progress?: Progress) {
+  const next = { ...raw };
+  const guard = progress?.guard;
+  if (guard) {
+    for (const key in guard.values) {
+      if (raw[key] === guard.written[key]) next[key] = guard.values[key];
+    }
+  }
+  return next;
 }
 
-export const readSettings = () => readRaw().then(visible);
+export async function readSettings(): Promise<Stored> {
+  const raw = await readRaw();
+  if (!raw.settingsWrite) return raw;
+  const read = () => browser.storage.local.get(PROGRESS);
+  const local = await read().catch(read);
+  return protect(raw, local[PROGRESS] as Progress | undefined);
+}
 
 // Existing installs have one settings object. Each field gets its own sync key on its first edit.
 // The bars switch has always had its own key, even if a preview build also put it in settings.
@@ -49,23 +59,14 @@ export function watchSettings(cb: (settings: Settings) => void, initial?: Promis
 }
 
 export function watchVisible(cb: (settings: Settings, changes: Changes) => void, initial?: Promise<Stored>): () => void {
-  let revision = 0;
-  const stop = watchChanges((next, changes, raw) => {
-    const current = ++revision;
-    if (!raw.settingsWrite || !usesBreakdowns(next)) return cb(next, changes);
-    void visible(raw).then((stored) => {
-      if (current === revision) cb(fromStorage(stored), changes);
-    }, () => {
-      if (current === revision) cb(fromStorage({ ...raw, fiveStar: false, oneStar: false, ratingBars: false }), changes);
-    });
-  }, initial);
-  return () => {
-    revision++;
-    stop();
+  // Keep the correction beside the snapshot. A later change mustn't skip an earlier notification
+  // while a local read is pending or attribute both changes to the last writer.
+  let progress: Progress | undefined;
+  const update = (changes: Changes) => {
+    if (!(PROGRESS in changes)) return;
+    progress = changes[PROGRESS]?.newValue as Progress | undefined;
   };
-}
-
-export function watchChanges(cb: (settings: Settings, changes: Changes, raw: Stored) => void, initial?: Promise<Stored>): () => void {
+  browser.storage.local.onChanged.addListener(update);
   let snapshot: Stored | undefined;
   let pending: Changes | undefined;
   let reading = false;
@@ -77,7 +78,7 @@ export function watchChanges(cb: (settings: Settings, changes: Changes, raw: Sto
       if (value == null) delete snapshot![key];
       else snapshot![key] = value;
     }
-    cb(fromStorage(snapshot!), changes, snapshot!);
+    cb(fromStorage(protect(snapshot!, progress)), changes);
   };
 
   const seed = (read: Promise<Stored>, retry = true) => {
@@ -105,6 +106,7 @@ export function watchChanges(cb: (settings: Settings, changes: Changes, raw: Sto
   if (initial) seed(initial);
   return () => {
     stopped = true;
+    browser.storage.local.onChanged.removeListener(update);
     browser.storage.sync.onChanged.removeListener(listener);
   };
 }

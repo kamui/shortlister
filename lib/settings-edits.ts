@@ -56,14 +56,21 @@ export function apply(settings: Settings, changes: Edits): Settings {
 
 export const QUEUE_PREFIX = 'settings-edit:';
 export type Batch = { owner: string; changes: Edits; time: number; sequence: number };
-export type Stamp = { id: string; owners: Partial<Record<Field, string>> };
+export type Stamp = { id: string; owners: Partial<Record<Field, { owner: string; sequence: number }>> };
 
 let sequence = 0;
+let lastTime = 0;
+
+// Extension contexts have separate time origins. Keep adjacent events ordered even on a coarse clock.
+export function eventTime() {
+  lastTime = Math.max(lastTime + 0.001, performance.timeOrigin + performance.now());
+  return lastTime;
+}
 
 export function queueEdits(owner: string, changes: Edits) {
-  const batch: Batch = { owner, changes, time: Date.now(), sequence: ++sequence };
+  const batch: Batch = { owner, changes, time: eventTime(), sequence: ++sequence };
   const id = QUEUE_PREFIX + crypto.randomUUID();
-  return { id, send: () => browser.storage.local.set({ [id]: batch }) };
+  return { id, sequence: batch.sequence, send: () => browser.storage.local.set({ [id]: batch }) };
 }
 
 export function hasEdits(changes: Edits) {

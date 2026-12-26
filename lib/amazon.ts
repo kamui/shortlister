@@ -1,3 +1,5 @@
+import type { RatingShares } from './sift';
+
 export interface CardData {
   asin: string;
   rating: number | null;
@@ -7,6 +9,7 @@ export interface CardData {
 }
 
 const RESULT_CARD = '[data-component-type="s-search-result"][data-asin]:not([data-asin=""])';
+const STARS = ['five_star', 'four_star', 'three_star', 'two_star', 'one_star'];
 const DIGIT = /\p{Nd}/u;
 // Visible count text is often abbreviated ("(92.2K)", "(1.5万)"), so it's only trusted when it is a bare number.
 const PLAIN_COUNT = /^\(?[\p{Nd},.'\u0020\u00a0\u202f\u066c]+\)?$/u;
@@ -36,23 +39,36 @@ export function findPaginationLinks(root: ParentNode): HTMLAnchorElement[] {
   );
 }
 
-export function readCard(el: Element, baseUrl: string): CardData {
-  const ratingText =
+const COUNT_LABEL = '[aria-label]:not([data-shortlister-rating-bars])';
+
+function findRatingsCount(card: Element): Element | null {
+  return (
+    card.querySelector(`[data-csa-c-content-id="alf-customer-ratings-count-component"] ${COUNT_LABEL}`) ??
+    card.querySelector('a[href*="#customerReviews"]') ??
+    card.querySelector(`i[data-cy="reviews-ratings-slot"] ~ ${COUNT_LABEL}`)
+  );
+}
+
+export function ratingInputs(el: Element) {
+  const icon =
     el.querySelector('i[data-cy="reviews-ratings-slot"] .a-icon-alt') ??
     el.querySelector('i[class*="a-icon-star"] .a-icon-alt');
-  const countElement =
-    el.querySelector('[data-csa-c-content-id="alf-customer-ratings-count-component"] [aria-label]') ??
-    el.querySelector('a[href*="#customerReviews"]') ??
-    el.querySelector('i[data-cy="reviews-ratings-slot"] ~ [aria-label]');
-  const countText = countElement?.textContent?.trim() ?? '';
+  const count = findRatingsCount(el);
+  return {
+    count,
+    stars: icon?.textContent ?? '',
+    label: count?.getAttribute('aria-label'),
+    text: count?.textContent?.trim() ?? '',
+  };
+}
+
+export function readCard(el: Element, baseUrl: string, { stars, label, text } = ratingInputs(el)): CardData {
   const asin = el.getAttribute('data-asin') ?? '';
-  const rating = parseRating(ratingText?.textContent ?? '');
+  const rating = parseRating(stars);
   return {
     asin,
     rating,
-    ratingsCount: parseCount(
-      countElement?.getAttribute('aria-label') || (PLAIN_COUNT.test(countText) ? countText : ''),
-    ),
+    ratingsCount: parseCount(label || (PLAIN_COUNT.test(text) ? text : '')),
     sponsored:
       el.classList.contains('AdHolder') ||
       el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
@@ -64,23 +80,32 @@ export function readCard(el: Element, baseUrl: string): CardData {
   };
 }
 
-export function parseBreakdown(doc: Document): { fiveStarPct: number; oneStarPct: number } | null {
-  const byStar = new Map<unknown, Element>();
-  for (const row of doc.querySelectorAll('a[data-reviews-state-param]')) {
-    const star = jsonField(row.getAttribute('data-reviews-state-param'), 'filterByStar');
-    const meter = row.querySelector('.a-meter');
-    if (meter && !byStar.has(star)) byStar.set(star, meter);
+export function parseBreakdown(doc: Document): RatingShares | null {
+  const meters = [...doc.querySelectorAll('.a-meter')];
+  const byStar = new Map<string, number | null>();
+  const unmapped: Element[] = [];
+  for (const meter of meters) {
+    const row = meter.closest('a[data-reviews-state-param]');
+    const star = jsonField(row?.getAttribute('data-reviews-state-param') ?? null, 'filterByStar');
+    if (typeof star === 'string' && STARS.includes(star)) {
+      byStar.set(star, byStar.has(star) ? null : meterPct(meter));
+    } else unmapped.push(meter);
   }
-  const meters = doc.querySelectorAll('.a-meter');
-  const [five, one] =
-    byStar.has('five_star') && byStar.has('one_star')
-      ? [byStar.get('five_star'), byStar.get('one_star')]
-      : meters.length === 5
-        ? [meters[0], meters[4]]
-        : [null, null];
-  const fiveStarPct = meterPct(five);
-  const oneStarPct = meterPct(one);
-  return fiveStarPct === null || oneStarPct === null ? null : { fiveStarPct, oneStarPct };
+  // With a partial mapping only the disabled 0% rows are interchangeable.
+  const zeros =
+    meters.length === 5 &&
+    byStar.size + unmapped.length === 5 &&
+    unmapped.every((meter) => meterPct(meter) === 0 && meter.closest('[aria-disabled="true"]'));
+  const [five, four, three, two, one] =
+    byStar.size === 0 && meters.length === 5
+      ? meters.map(meterPct)
+      : STARS.map((star) => (byStar.has(star) ? byStar.get(star) : zeros ? 0 : null));
+  if (five == null || one == null) return null;
+  return {
+    fiveStarPct: five,
+    oneStarPct: one,
+    middlePcts: four == null || three == null || two == null ? null : [four, three, two],
+  };
 }
 
 export function isCaptchaPage(doc: Document): boolean {

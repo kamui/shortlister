@@ -1,10 +1,10 @@
 # Shortlister privacy policy
 
-Last updated: 6 December 2026
+Last updated: 25 December 2026
 
 This policy covers Shortlister - Amazon Search, Cut to the Best, a browser extension by Jack Chu.
 
-**Shortlister collects no data.** It has no analytics and no servers of our own, and nothing is sent to its developer. It works inside your browser. The only requests it makes go to the Amazon store you're on, while a 5★ or 1★ filter is on. Both are on by default.
+**Shortlister collects no data.** It has no analytics and no servers of our own, and nothing is sent to its developer. It works inside your browser. Its only requests go to the Amazon store you're on, for the 5★ and 1★ filters and the rating bars. All three are on by default.
 
 ## What Shortlister reads
 
@@ -17,7 +17,7 @@ On the search results pages of the [Amazon stores it supports](https://github.co
 ## What Shortlister stores
 
 - **Your settings**, in the browser's sync storage, until you change them. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Shortlister.
-- **Rating breakdowns**, only from the 5★/1★ filters: store, product ID, percentage of 5★ and of 1★ ratings, and the time checked. These are kept in local extension storage and used for 24 hours. At most once an hour, when Shortlister checks a rating breakdown, it deletes older entries, trims the list to about 2,000 entries, and stores the time it did so. Turning both filters off deletes them all.
+- **Rating breakdowns**, only for the 5★/1★ filters and the rating bars: store, product ID, percentage of ratings at each star level, and the time checked. These are kept in local extension storage and used for 24 hours. At most once an hour, when Shortlister checks a rating breakdown, it deletes older entries, trims the list to about 2,000 entries, and stores the time it did so. Turning both filters and the rating bars off clears this cache. If queued checks add entries afterwards, Shortlister clears them at the next browser start if all three are still off.
 - **If Amazon limits requests:** the time until which rating breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Shortlister.
 - **For each search in a tab:** the star and rating thresholds in use, the settings they came from, and whether you paused Shortlister. These are filed under the search page's address, which includes your search words, in the tab's session storage for that Amazon site, until your browser ends the tab's session, usually when you close the tab.
 
@@ -25,9 +25,9 @@ Session storage belongs to the Amazon site, so scripts on Amazon's pages in that
 
 ## Requests to Amazon
 
-Both the 5★ and 1★ filters are on by default. With both off, Shortlister makes no requests.
+The 5★ and 1★ filters and the rating bars are on by default. Turning all three off stops Shortlister from scheduling new checks. Checks already queued can still send requests and finish.
 
-With either filter on, Shortlister requests Amazon's own rating popup for some results, to read the share of 5★ and 1★ ratings:
+With any of them on, Shortlister requests Amazon's own rating popup for some results, to read the share of ratings at each star level:
 
 - The request goes to the same Amazon store you're browsing, using your Amazon session (its cookies), so Amazon can tell which products were looked up.
 - Only results that pass the star and rating-count thresholds are checked, as you scroll near them, with at most 20 requests per page load.
@@ -45,14 +45,14 @@ Their own privacy policies cover what they do with it.
 
 ## Your choices
 
-- Turn both the 5★ and 1★ filters off to make no requests.
-- Turning both filters off also deletes the stored rating breakdowns. Any from checks still finishing at that moment are deleted the next time your browser starts.
+- Turn the 5★ and 1★ filters and the rating bars off to stop scheduling new checks.
+- Turning all three off also deletes the stored rating breakdowns. If all three stay off, the next browser start clears any breakdowns saved afterwards.
 - Pause Shortlister for one search in one tab, or switch it off in the popup, to stop filtering and the checking of further results. Checks already queued still finish.
 - Remove Shortlister to delete its local extension storage. Synced settings follow your browser's sync service. Close your Amazon tabs, or clear Amazon's site data, to delete the session storage entries.
 
 ## Limited Use
 
-Shortlister's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements: it uses what it reads only to filter your search results.
+Shortlister's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements: it uses what it reads only to filter your search results and show their rating bars.
 
 ## Changes and contact
 

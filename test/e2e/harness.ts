@@ -165,6 +165,7 @@ const BASELINE: Settings = {
   sortByScore: false,
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+  ratingBars: false,
 };
 
 /** Writes `storage.sync` through the e2e build's bridge, which works in every browser. */

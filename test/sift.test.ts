@@ -15,6 +15,7 @@ const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
   sortByScore: false,
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
+  ratingBars: false,
 };
 
 function settings(overrides: Partial<Settings> = {}): Settings {
@@ -24,7 +25,12 @@ function settings(overrides: Partial<Settings> = {}): Settings {
 const ids = (products: Product[]) => products.map((p) => p.id);
 const shownIds = (result: SiftResult) => result.shown.map((s) => s.id);
 const placements = (result: SiftResult) => result.shown.map((s) => s.placement);
-const ready = (fiveStarPct: number, oneStarPct: number): Breakdown => ({ state: 'ready', fiveStarPct, oneStarPct });
+const ready = (fiveStarPct: number, oneStarPct: number): Breakdown => ({
+  state: 'ready',
+  fiveStarPct,
+  oneStarPct,
+  middlePcts: null,
+});
 const ad = { sponsored: true };
 const bothFilters = { fiveStar: { enabled: true, minPct: 70 }, oneStar: { enabled: true, maxPct: 5 } };
 
@@ -280,6 +286,7 @@ describe('classification', () => {
       fallbackAdded: 0,
       sponsoredHidden: 0,
       awaitingBreakdown: [],
+      ratingBars: new Map(),
       breakdownUnavailable: 0,
       pageUnreadable: true,
     });
@@ -450,6 +457,31 @@ describe('breakdown filters', () => {
   });
 });
 
+describe('rating bars', () => {
+  const locked = { stars: 4.0, ratings: 10 };
+
+  test('with both filters off, passing cards wait for a breakdown but still pass', () => {
+    const page = [
+      card(4.5, 100),
+      card(4.5, 100, { breakdown: ready(0, 100) }),
+      card(4.5, 100, { breakdown: { state: 'unavailable', reason: 'cap' } }),
+      card(3.5, 100),
+      card(null, null),
+    ];
+    const result = sift(page, settings({ minResults: 0, ratingBars: true }), locked);
+
+    expect(result.shown).toEqual(
+      [page[0]!, page[1]!, page[2]!, page[4]!].map(({ id }, index) => ({
+        id,
+        placement: index === 3 ? 'unrated' : 'pass',
+        unchecked: false,
+      })),
+    );
+    expect(result.awaitingBreakdown).toEqual([page[0]!.id]);
+    expect(result.breakdownUnavailable).toBe(0);
+  });
+});
+
 test('an empty page has fallbackStep 0', () => {
   expect(sift([], settings())).toEqual({
     shown: [],
@@ -459,6 +491,7 @@ test('an empty page has fallbackStep 0', () => {
     fallbackAdded: 0,
     sponsoredHidden: 0,
     awaitingBreakdown: [],
+    ratingBars: new Map(),
     breakdownUnavailable: 0,
     pageUnreadable: false,
   });
@@ -515,7 +548,7 @@ describe('properties', () => {
             ? { state: 'pending' }
             : roll < 0.55
               ? { state: 'unavailable', reason: 'error' }
-              : { state: 'ready', fiveStarPct: pct(), oneStarPct: pct() };
+              : ready(pct(), pct());
       products.push({ id, asin: `A${id}`, rating, ratingsCount, sponsored: chance(0.15), breakdown });
     }
 

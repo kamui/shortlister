@@ -1,9 +1,17 @@
-import { findPaginationLinks, findResultCards, findSponsoredWidgets, readCard, type CardData } from '../../lib/amazon';
+import {
+  findPaginationLinks,
+  findResultCards,
+  findSponsoredWidgets,
+  ratingInputs,
+  readCard,
+  type CardData,
+} from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
 import { t } from '../../lib/i18n';
 import { loadSettings, watchSettings } from '../../lib/settings';
-import type { Settings } from '../../lib/settings-model';
-import { sift, type HiddenReason, type Product, type SiftResult } from '../../lib/sift';
+import { usesBreakdowns, type Settings } from '../../lib/settings-model';
+import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
+import { createRatingBars, RATING_BARS_ATTR } from './rating-bars';
 import { isPaused, queryKey, readLock, setPaused, writeLock } from './session';
 import { createStatusBar, STATUS_BAR_ATTR, type StatusBarState } from './status-bar';
 
@@ -29,23 +37,31 @@ interface Mark {
   state: string | null;
   order: string;
   label: { kind: LabelKind; text: string } | null;
+  /** The breakdown the rating bars draw. Each one is loaded once, so the same object means the same bars. */
+  bars: RatingShares | null;
 }
 
 interface Written extends Mark {
   labelElement: HTMLElement | null;
+  barsElement: HTMLElement | null;
+}
+
+interface CachedCard extends ReturnType<typeof ratingInputs> {
+  data: CardData;
+  content: Element | null;
 }
 
 type Mode = 'off' | 'paused' | 'noslot' | 'active';
 
-const UNMARKED: Mark = { id: null, state: null, order: '', label: null };
+const UNMARKED: Mark = { id: null, state: null, order: '', label: null, bars: null };
 
 export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): void {
   const html = document.documentElement;
   const count = new Intl.NumberFormat();
   const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const written = new WeakMap<Element, Written>();
+  const written = new Map<HTMLElement, Written>();
   const ids = new WeakMap<Element, number>();
-  const cardData = new WeakMap<Element, { data: CardData; content: Element | null }>();
+  const cardData = new WeakMap<Element, CachedCard>();
   const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
   const requested = new Set<string>();
@@ -96,15 +112,19 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   };
   addEventListener('pageshow', onPageShow);
 
+  const initial = loadSettings().catch(loadSettings);
   const unwatch = watchSettings((next) => {
     settings = next;
     run();
-  });
+  }, initial);
 
-  const loaded = loadSettings().then((value) => {
-    settings ??= value;
-    if (!settings.enabled) finishLoading();
-  });
+  const loaded = initial.then(
+    (value) => {
+      settings ??= value;
+      if (!settings.enabled) finishLoading();
+    },
+    finishLoading,
+  );
 
   void Promise.all([loaded, domReady]).then(() => {
     if (invalidated) return;
@@ -136,11 +156,24 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (on === observing) return;
     observing = on;
     if (on) {
-      mutations.observe(html, { childList: true, subtree: true });
+      mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
     } else {
       mutations.disconnect();
       clearTimeout(mutationTimer);
       mutationTimer = undefined;
+    }
+  }
+
+  // A result can miss settings changes while detached. Strip its marks so it gets a fresh pass on return.
+  function cleanMarks(slot: Element | null) {
+    for (const card of written.keys()) {
+      if (!slot || card.parentElement !== slot) write(card, UNMARKED);
+    }
+    // Clones copy our markup, but only the original nodes belong to the card.
+    for (const node of slot?.querySelectorAll(`[${RATING_BARS_ATTR}], [${LABEL}]`) ?? []) {
+      const card = node.closest<HTMLElement>(`[${ID}]`);
+      const mark = card && written.get(card);
+      if (mark?.barsElement !== node && mark?.labelElement !== node) node.remove();
     }
   }
 
@@ -149,7 +182,15 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (slot !== lastSlot || queryKey(location) !== lastKey) return true;
     if (!slot || mode === 'noslot') return false;
     if (!barMounted(slot)) return true;
-    return mode === 'active' && findResultCards(document).some((card) => !card.hasAttribute(ID));
+    cleanMarks(slot);
+    if (mode !== 'active') return false;
+    return findResultCards(document).some((card) => {
+      const cached = cardData.get(card);
+      if (!cached || !card.hasAttribute(ID) || parse(card) !== cached.data) return true;
+      const mark = written.get(card);
+      return mark?.labelElement?.isConnected === false ||
+        (mark?.barsElement && cached.count?.nextSibling !== mark.barsElement);
+    });
   }
 
   function barMounted(slot: Element) {
@@ -181,6 +222,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       return;
     }
     mode = 'active';
+    cleanMarks(slot);
 
     const reorder = reorders(slot);
     const children = Array.from(slot.children);
@@ -201,7 +243,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
-    if (filtering) loader ??= createBreakdownLoader({ origin: location.origin });
+    if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
     const result = sift(products, current, locked);
     if (!locked && result.thresholds && products.length > 0) writeLock(searchKeys(key), current, result.thresholds);
@@ -219,6 +261,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         state: placement,
         order: reorder ? String(ORDER_SHOWN + position) : '',
         label,
+        bars: result.ratingBars.get(id) ?? null,
       });
     });
     for (const { id, reasons } of result.hidden) {
@@ -228,6 +271,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         state: 'hidden',
         order: reorder && revealed ? String(ORDER_REVEALED + index) : '',
         label: revealed ? { kind: 'reason', text: reasonText(reasons) } : null,
+        bars: revealed ? (result.ratingBars.get(id) ?? null) : null,
       });
     }
     const hiddenWidgets = result.pageUnreadable ? [] : widgets;
@@ -267,11 +311,20 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   function parse(card: HTMLElement): CardData {
     const cached = cardData.get(card);
-    // Shortlister only prepends labels, so the last child is Amazon's and changes when Amazon replaces the card's content.
     const content = card.lastElementChild;
-    if (cached?.content === content && cached.data.asin === (card.getAttribute('data-asin') ?? '')) return cached.data;
-    const data = readCard(card, location.href);
-    cardData.set(card, { data, content });
+    const inputs = ratingInputs(card);
+    if (
+      cached?.content === content &&
+      cached.data.asin === card.dataset.asin &&
+      cached.count === inputs.count &&
+      cached.label === inputs.label &&
+      cached.text === inputs.text &&
+      cached.stars === inputs.stars
+    ) {
+      return cached.data;
+    }
+    const data = readCard(card, location.href, inputs);
+    cardData.set(card, { data, content, ...inputs });
     return data;
   }
 
@@ -327,8 +380,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function write(element: HTMLElement, mark: Mark) {
     const before = written.get(element);
     if (!before && mark === UNMARKED) return;
-    const prev = before ?? { ...UNMARKED, labelElement: null };
-    if (prev.id !== mark.id) setAttribute(element, ID, mark.id);
+    const prev = before ?? { ...UNMARKED, labelElement: null, barsElement: null };
+    if (element.getAttribute(ID) !== mark.id) setAttribute(element, ID, mark.id);
     if (prev.state !== mark.state) setAttribute(element, STATE, mark.state);
     if (prev.order !== mark.order) {
       if (mark.order) {
@@ -355,12 +408,27 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       if (!labelElement.isConnected) (element.querySelector(':scope > .sg-col-inner') ?? element).prepend(labelElement);
     }
 
+    let barsElement = prev.barsElement;
+    if (prev.bars !== mark.bars) {
+      barsElement?.remove();
+      barsElement = mark.bars?.middlePcts
+        ? createRatingBars([mark.bars.fiveStarPct, ...mark.bars.middlePcts, mark.bars.oneStarPct])
+        : null;
+    }
+    if (barsElement) {
+      const count = cardData.get(element)?.count;
+      if (count && count.nextSibling !== barsElement) count.after(barsElement);
+    }
+
     if (mark === UNMARKED) written.delete(element);
-    else written.set(element, { ...mark, labelElement });
+    else written.set(element, { ...mark, labelElement, barsElement });
   }
 
   function restore(slot: Element | null) {
-    if (slot) for (const child of slot.children) write(child as HTMLElement, UNMARKED);
+    cleanMarks(slot);
+    if (slot) {
+      for (const child of slot.children) write(child as HTMLElement, UNMARKED);
+    }
     html.removeAttribute(REVEAL);
     revealed = false;
   }
@@ -438,9 +506,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function onIntersect(entries: IntersectionObserverEntry[]) {
     for (const { isIntersecting, target } of entries) {
       const data = cardData.get(target)?.data;
-      if (!isIntersecting || !data || !loader) continue;
+      if (!isIntersecting || !data || !loader || !watched.delete(target)) continue;
       intersections?.unobserve(target);
-      watched.delete(target);
       if (requested.has(data.asin)) continue;
       requested.add(data.asin);
       void loader.request(data.asin, data.popoverUrl).then((breakdown) => {

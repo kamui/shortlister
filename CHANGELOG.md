@@ -4,6 +4,14 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Rating bars: a small copy of Amazon's 5★ to 1★ breakdown beside a result's number of ratings. They're on by default, with a "Show rating bars" switch under Rating breakdown.
+
+### Changed
+
+- Shortlister now requests Amazon's rating popups while the rating bars are on, even with both the 5★ and 1★ filters off. The same limits apply. Turn the filters and the bars all off to stop scheduling checks and delete the stored rating breakdowns. Checks already queued can still run.
+
 ## [0.2.1] - 2026-12-06
 
 Fixes and refinements: Amazon's page sees less of Shortlister, the settings menu on the page behaves better, and the 5★ and 1★ filters do less work and no longer leave stored ratings behind.

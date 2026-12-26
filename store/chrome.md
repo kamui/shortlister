@@ -35,11 +35,11 @@ Google requires disclosure of [data that is only handled locally](https://develo
 
 **`storage`**
 
-> Saves the user's settings in sync storage and applies changes to open search tabs. When a 5★ or 1★ filter is on, also keeps each checked breakdown (store, product ID, two percentages, time) in local storage, used for 24 hours and deleted when both filters are turned off, and the time until which checks are on hold after Amazon limits requests.
+> Saves the user's settings in sync storage and applies changes to open search tabs. Keeps each checked breakdown (store, product ID, percentages, time) in local storage for use over 24 hours. Turning off both filters and the rating bars clears the cache. If they stay off, the next browser start clears any entries added by queued checks. Also stores the time until which checks are on hold after Amazon limits requests.
 
 **Host access to Amazon**
 
-> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page. While a 5★ or 1★ filter is on (both are on by default), it also requests Amazon's rating popup for some results, from the same store, with the user's session. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
+> Lets Shortlister's content script run on Amazon search results pages. It reads each result (product ID, star rating, number of ratings, sponsored markers, rating popup address) and hides, reorders and labels results in the page, and draws small rating bars on them. While a 5★ or 1★ filter or the rating bars are on (all three are on by default), it schedules checks of Amazon's rating popup for some results, from the same store, with the user's session. Checks already queued can still send requests after all three are turned off. The popup uses the same list to check for this access and ask for it, since Firefox users can withhold it. No other sites are accessed.
 
 The hosts are the 23 stores in [`lib/amazon-domains.ts`](../lib/amazon-domains.ts), each with its subdomains: amazon.com, .ca, .com.mx, .com.br, .co.uk, .ie, .de, .fr, .it, .es, .nl, .com.be, .pl, .se, .com.tr, .ae, .sa, .eg, .in, .co.jp, .sg, .com.au and .co.za. Host access is granted per site; the content script is registered for paths matching `/s*` and `/*/s*`, and exits at once unless the path is a search path (`/s` or `/<locale>/s`).
 

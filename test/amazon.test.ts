@@ -146,6 +146,15 @@ describe('readCard', () => {
     });
   });
 
+  test.each(['component', 'bare'] as const)('ignores the bars after a %s count disappears', (countShape) => {
+    const html = mobileCard({ countShape, ratingLabel: '4.7 out of 5 stars', countLabel: '100 ratings' });
+    const [el] = findResultCards(mount(mobileSearchPage(html)));
+    expect(readCard(el!, BASE_URL).ratingsCount).toBe(100);
+    el!.querySelector('[aria-label="100 ratings"]')!.outerHTML =
+      '<span data-shortlister-rating-bars aria-label="5★ 81%, 4★ 9%, 3★ 4%, 2★ 1%, 1★ 5%"></span>';
+    expect(readCard(el!, BASE_URL).ratingsCount).toBeNull();
+  });
+
   test('reads a rating without a count', () => {
     expect(readOne(card({ ratingLabel: '5.0 out of 5 stars' }))).toMatchObject({ rating: 5, ratingsCount: null });
   });
@@ -248,11 +257,56 @@ const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html
 describe('parseBreakdown', () => {
   test('maps rows by filterByStar', () => {
     const shuffled = ['one_star', 'two_star', 'three_star', 'four_star', 'five_star'];
-    expect(parseBreakdown(parse(popover([4, 3, 5, 10, 78], { order: shuffled })))).toEqual({ fiveStarPct: 78, oneStarPct: 4 });
+    expect(parseBreakdown(parse(popover([4, 3, 5, 10, 78], { order: shuffled })))).toEqual({
+      fiveStarPct: 78,
+      oneStarPct: 4,
+      middlePcts: [10, 5, 3],
+    });
   });
 
   test('falls back to meter order without the mapping', () => {
-    expect(parseBreakdown(parse(popover([87, 8, 2, 1, 2], { mapped: false })))).toEqual({ fiveStarPct: 87, oneStarPct: 2 });
+    expect(parseBreakdown(parse(popover([87, 8, 2, 1, 2], { mapped: false })))).toEqual({
+      fiveStarPct: 87,
+      oneStarPct: 2,
+      middlePcts: [8, 2, 1],
+    });
+  });
+
+  test.each([
+    [[91, 5, 2, 0, 2]],
+    [[96, 0, 0, 0, 4]],
+    [[82, 18, 0, 0, 0]],
+    [[0, 0, 0, 0, 100]],
+  ])('reads every share when the rows at zero are unlinked: %j', ([five, four, three, two, one]) => {
+    expect(parseBreakdown(parse(popover([five!, four!, three!, two!, one!])))).toEqual({
+      fiveStarPct: five,
+      oneStarPct: one,
+      middlePcts: [four, three, two],
+    });
+  });
+
+  test('does not assign an unmapped 4★ link to an unlinked 1★ zero', () => {
+    const order = ['five_star', 'one_star', 'four_star', 'three_star', 'two_star'];
+    const doc = parse(popover([80, 0, 16, 3, 1], { order }));
+    doc.querySelector('[href*="four_star"]')!.removeAttribute('data-reviews-state-param');
+    expect(parseBreakdown(doc)).toBeNull();
+  });
+
+  test('skips the chart when an unlinked 3★ zero precedes an unmapped 4★ link', () => {
+    const order = ['five_star', 'three_star', 'four_star', 'two_star', 'one_star'];
+    const doc = parse(popover([80, 0, 16, 3, 1], { order }));
+    doc.querySelector('[href*="four_star"]')!.removeAttribute('data-reviews-state-param');
+    expect(parseBreakdown(doc)).toEqual({ fiveStarPct: 80, oneStarPct: 1, middlePcts: null });
+  });
+
+  test('a duplicate 4★ link cannot supply the missing 3★ percentage', () => {
+    const order = ['five_star', 'four_star', 'four_star', 'two_star', 'one_star'];
+    const doc = parse(popover([80, 8, 8, 3, 1], { order }));
+    expect(parseBreakdown(doc)).toEqual({ fiveStarPct: 80, oneStarPct: 1, middlePcts: null });
+  });
+
+  test('keeps the 5★ and 1★ shares when a middle one is unreadable', () => {
+    expect(parseBreakdown(parse(popover([87, 8, 2.5, 1, 2])))).toEqual({ fiveStarPct: 87, oneStarPct: 2, middlePcts: null });
   });
 
   test.each([

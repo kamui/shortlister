@@ -39,6 +39,8 @@ WHAT'S DIFFERENT
 
 • 5★ and 1★ filters. Ask for a minimum share of 5-star ratings, or limit the share of 1-star ratings. Both are on by default, and you can turn either off. A result Shortlister can't check stays, marked "Breakdown not checked".
 
+• Rating bars. A small copy of Amazon's star breakdown sits beside a result's number of ratings, so you can see the spread of ratings without hovering. You can turn it off.
+
 • Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
 
 YOU STAY IN CONTROL
@@ -54,7 +56,7 @@ PRIVACY
 • Shortlister collects no data. It has no account, no analytics and no servers of its own, and nothing is sent to its developer.
 • It reads the results on Amazon search pages to filter them, inside your browser.
 • Your settings are saved in your browser's sync storage.
-• While a 5★ or 1★ filter is on, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the two percentages for 24 hours. Both filters are on by default; turn both off to stop these requests.
+• While a 5★ or 1★ filter or the rating bars are on, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the percentages for 24 hours. All three are on by default. Turn them all off to stop new checks. Checks already queued can still send requests.
 
 WHERE IT WORKS
 
@@ -73,8 +75,8 @@ What the code does, behind every store's privacy answers:
 
 | Data | Handling | Leaves the browser? |
 |---|---|---|
-| Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter it | The popup address is requested from the same Amazon store, only with a 5★ or 1★ filter on |
-| 5★ and 1★ percentages, with store, product ID and time | Local extension storage, used for 24 hours | No |
+| Search results: product ID, rating, rating count, sponsored markers, rating popup address | Read in the page to filter it | Checks go to the same Amazon store. A 5★ or 1★ filter or the rating bars must be on to queue a check |
+| The percentage of ratings at each star level, with store, product ID and time | Local extension storage, used for 24 hours | No |
 | Thresholds, the settings they came from, and pause state, filed under the search page's address | The Amazon site's session storage in that tab, where the site's scripts can read it | Not sent by Shortlister |
 | Settings | Sync storage | Only through the browser's own sync, if the user has it on |
 
@@ -89,16 +91,16 @@ Paste into Chrome's test instructions, Edge's notes for certification and AMO's 
 ```text
 Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The gear at the end of the bar opens every setting in a menu on the page. That menu is the extension's own popup.html in a frame, the same page the toolbar icon opens, which is why popup.html is a web-accessible resource, limited to the Amazon hosts.
 
-Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. The share of 5★ and 1★ ratings is in the popup Amazon links from each result. Shortlister requests it only while a 5★ or 1★ filter is on (both are on by default; turning both off stops these requests):
-- the address comes from the result itself and must be on the same origin as the page;
+Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. Amazon's rating popup gives the share at each star level. The 5★ and 1★ filters use it, and the rating bars draw it beside the number of ratings. All three are on by default. Turning them all off stops new checks. Checks already queued can still send requests.
+- the address comes from the result's popup trigger. For a rated result without a trigger, as on mobile, Shortlister builds the address from the product ID. Either way, the address must be on the same origin as the page;
 - the request is sent with the user's session, as the page's own requests are;
 - only for results that pass the star and rating-count thresholds, as they near the viewport;
 - at most 20 per page load, 3 at a time;
-- results are cached for 24 hours, and the cache is deleted when both filters are turned off;
+- results are cached for 24 hours. Turning off both filters and the bars clears the cache. If they stay off, the next browser start clears any later entries from queued checks;
 - after a 429, a 503 or a captcha page, checks stop for 30 minutes.
-The response is parsed with DOMParser to read two numbers. It is not inserted into the page, and nothing in it runs.
+The response is parsed with DOMParser to read five numbers. It is not inserted into the page, and nothing in it runs.
 
-The background script only deletes that cache when both filters are off. There is no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
+The background script only deletes that cache when the filters and the bars are all off. There is no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
 ```
 
 ## Images

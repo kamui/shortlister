@@ -9,7 +9,7 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const BACKOFF = 30 * 60 * 1000;
 const POPOVER = popover([78, 10, 5, 3, 4]);
-const READY = { state: 'ready', fiveStarPct: 78, oneStarPct: 4 };
+const READY = { state: 'ready', fiveStarPct: 78, oneStarPct: 4, middlePcts: [10, 5, 3] };
 
 let clock: number;
 const now = () => clock;
@@ -71,7 +71,7 @@ test('fetches the given URL with credentials and caches the parsed breakdown', a
   expect(await request(loader(fetch), 'B1')).toEqual(READY);
   expect(fetch).toHaveBeenCalledExactlyOnceWith(urlFor('B1'), { credentials: 'include' });
   expect(await fakeBrowser.storage.local.get(cacheKey('B1'))).toEqual({
-    [cacheKey('B1')]: { at: T0, fiveStarPct: 78, oneStarPct: 4 },
+    [cacheKey('B1')]: { at: T0, fiveStarPct: 78, oneStarPct: 4, middlePcts: [10, 5, 3] },
   });
 });
 
@@ -130,7 +130,7 @@ describe('per-page cap', () => {
   test('does not count cache hits', async () => {
     const cached = asins(10, 'C');
     await fakeBrowser.storage.local.set(
-      Object.fromEntries(cached.map((asin) => [cacheKey(asin), { at: T0, fiveStarPct: 50, oneStarPct: 9 }])),
+      Object.fromEntries(cached.map((asin) => [cacheKey(asin), { at: T0, fiveStarPct: 50, oneStarPct: 9, middlePcts: null }])),
     );
     const fetch = respond();
     const l = loader(fetch);
@@ -139,7 +139,7 @@ describe('per-page cap', () => {
     const misses = await Promise.all(asins(20).map((asin) => request(l, asin)));
     const repeats = await Promise.all(asins(20).map((asin) => request(l, asin)));
 
-    expect(hits).toEqual(Array(10).fill({ state: 'ready', fiveStarPct: 50, oneStarPct: 9 }));
+    expect(hits).toEqual(Array(10).fill({ state: 'ready', fiveStarPct: 50, oneStarPct: 9, middlePcts: null }));
     expect(misses).toEqual(Array(20).fill(READY));
     expect(repeats).toEqual(Array(20).fill(READY));
     expect(fetch).toHaveBeenCalledTimes(20);
@@ -149,13 +149,13 @@ describe('per-page cap', () => {
 
 describe('cache', () => {
   beforeEach(async () => {
-    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0, fiveStarPct: 61, oneStarPct: 7 } });
+    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0, fiveStarPct: 61, oneStarPct: 7, middlePcts: null } });
   });
 
   test('a hit just inside 24 h resolves from storage without fetching', async () => {
     clock = T0 + DAY - 1;
     const fetch = respond();
-    expect(await request(loader(fetch), 'B1')).toEqual({ state: 'ready', fiveStarPct: 61, oneStarPct: 7 });
+    expect(await request(loader(fetch), 'B1')).toEqual({ state: 'ready', fiveStarPct: 61, oneStarPct: 7, middlePcts: null });
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -168,11 +168,12 @@ describe('cache', () => {
       at: T0 + DAY,
       fiveStarPct: 78,
       oneStarPct: 4,
+      middlePcts: [10, 5, 3],
     });
   });
 
   test('a future-dated entry is a miss', async () => {
-    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0 + 10 * DAY, fiveStarPct: 61, oneStarPct: 7 } });
+    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0 + 10 * DAY, fiveStarPct: 61, oneStarPct: 7, middlePcts: null } });
     const fetch = respond();
     expect(await request(loader(fetch), 'B1')).toEqual(READY);
     expect(fetch).toHaveBeenCalledOnce();
@@ -184,6 +185,19 @@ describe('cache', () => {
     expect(await request(loader(fetch), 'B1')).toEqual(READY);
     expect(fetch).toHaveBeenCalledOnce();
     expect(await fakeBrowser.storage.local.get(cacheKey('B2'))).toEqual({});
+  });
+
+  test.each([
+    ['stored before the rating bars', {}],
+    ['with malformed middle shares', { middlePcts: [10, 'x', 3] }],
+    ['over 100%', { middlePcts: [120, 3, 2] }],
+    ['with a negative share', { middlePcts: null, fiveStarPct: -1 }],
+    ['with a fractional share', { middlePcts: null, oneStarPct: 1.5 }],
+  ])('an entry %s is a miss', async (_, extra) => {
+    await fakeBrowser.storage.local.set({ [cacheKey('B1')]: { at: T0, fiveStarPct: 61, oneStarPct: 7, ...extra } });
+    const fetch = respond();
+    expect(await request(loader(fetch), 'B1')).toEqual(READY);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   test('a miss for another ASIN or store fetches', async () => {
@@ -200,10 +214,10 @@ describe('cache', () => {
 describe('pruning', () => {
   test('removes expired breakdown entries once per loader and leaves everything else', async () => {
     await fakeBrowser.storage.local.set({
-      [cacheKey('OLD1')]: { at: T0 - DAY, fiveStarPct: 1, oneStarPct: 1 },
-      'bd:www.amazon.co.jp:OLD2': { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1 },
+      [cacheKey('OLD1')]: { at: T0 - DAY, fiveStarPct: 1, oneStarPct: 1, middlePcts: null },
+      'bd:www.amazon.co.jp:OLD2': { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1, middlePcts: null },
       [cacheKey('BAD')]: 'corrupt',
-      [cacheKey('FRESH')]: { at: T0 - DAY + 1, fiveStarPct: 1, oneStarPct: 1 },
+      [cacheKey('FRESH')]: { at: T0 - DAY + 1, fiveStarPct: 1, oneStarPct: 1, middlePcts: null },
       'bd:backoffUntil': T0 - HOUR,
       'bd:prunedAt': T0 - 2 * HOUR,
       other: { at: 0 },
@@ -227,7 +241,7 @@ describe('pruning', () => {
   });
 
   test('prunes at most once an hour across loaders', async () => {
-    const expired = (asin: string) => ({ [cacheKey(asin)]: { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1 } });
+    const expired = (asin: string) => ({ [cacheKey(asin)]: { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1, middlePcts: null } });
     const get = vi.spyOn(fakeBrowser.storage.local, 'get');
     const fullReads = () => get.mock.calls.filter(([keys]) => keys === null).length;
     await fakeBrowser.storage.local.set(expired('OLD1'));
@@ -249,7 +263,7 @@ describe('pruning', () => {
   test('a future-dated prune time does not hold pruning off', async () => {
     await fakeBrowser.storage.local.set({
       'bd:prunedAt': T0 + DAY,
-      [cacheKey('OLD1')]: { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1 },
+      [cacheKey('OLD1')]: { at: T0 - 2 * DAY, fiveStarPct: 1, oneStarPct: 1, middlePcts: null },
     });
     await request(loader(respond()), 'B1');
     expect(await fakeBrowser.storage.local.get(cacheKey('OLD1'))).toEqual({});
@@ -257,7 +271,7 @@ describe('pruning', () => {
   });
 
   test('skips the remove call when nothing has expired', async () => {
-    await fakeBrowser.storage.local.set({ [cacheKey('FRESH')]: { at: T0, fiveStarPct: 1, oneStarPct: 1 } });
+    await fakeBrowser.storage.local.set({ [cacheKey('FRESH')]: { at: T0, fiveStarPct: 1, oneStarPct: 1, middlePcts: null } });
     const remove = vi.spyOn(fakeBrowser.storage.local, 'remove');
     await request(loader(respond()), 'B1');
     expect(remove).not.toHaveBeenCalled();
@@ -266,7 +280,7 @@ describe('pruning', () => {
   test('evicts the oldest entries so a page of new entries stays within 2,000', async () => {
     const seeded = asins(2000);
     await fakeBrowser.storage.local.set(
-      Object.fromEntries(seeded.map((asin, i) => [cacheKey(asin), { at: T0 - DAY + 1 + i, fiveStarPct: 1, oneStarPct: 1 }])),
+      Object.fromEntries(seeded.map((asin, i) => [cacheKey(asin), { at: T0 - DAY + 1 + i, fiveStarPct: 1, oneStarPct: 1, middlePcts: null }])),
     );
     await request(loader(respond()), 'NEW0000001');
 
@@ -281,8 +295,8 @@ describe('pruning', () => {
 
 test('clearing the cache deletes every breakdown and keeps the backoff', async () => {
   await fakeBrowser.storage.local.set({
-    [cacheKey('B1')]: { at: T0, fiveStarPct: 1, oneStarPct: 1 },
-    'bd:www.amazon.co.jp:B2': { at: T0, fiveStarPct: 1, oneStarPct: 1 },
+    [cacheKey('B1')]: { at: T0, fiveStarPct: 1, oneStarPct: 1, middlePcts: null },
+    'bd:www.amazon.co.jp:B2': { at: T0, fiveStarPct: 1, oneStarPct: 1, middlePcts: null },
     'bd:prunedAt': T0,
     'bd:backoffUntil': T0 + BACKOFF,
     other: 1,
@@ -405,10 +419,10 @@ describe('backoff', () => {
   test('cached breakdowns are still served during a backoff', async () => {
     await fakeBrowser.storage.local.set({
       'bd:backoffUntil': T0 + BACKOFF,
-      [cacheKey('B1')]: { at: T0, fiveStarPct: 61, oneStarPct: 7 },
+      [cacheKey('B1')]: { at: T0, fiveStarPct: 61, oneStarPct: 7, middlePcts: null },
     });
     const fetch = respond();
-    expect(await request(loader(fetch), 'B1')).toEqual({ state: 'ready', fiveStarPct: 61, oneStarPct: 7 });
+    expect(await request(loader(fetch), 'B1')).toEqual({ state: 'ready', fiveStarPct: 61, oneStarPct: 7, middlePcts: null });
     expect(fetch).not.toHaveBeenCalled();
   });
 });

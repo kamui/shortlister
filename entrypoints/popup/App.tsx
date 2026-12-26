@@ -137,10 +137,11 @@ function createSettings() {
     change();
   };
 
+  const initial = loadSettings();
   const unwatch = watchSettings((next) => {
     if (!dirty && !writing) accept(next);
     else if (JSON.stringify(next) !== sent) missedOutside = true;
-  });
+  }, initial);
   const flush = () => dirty && write(true);
   window.addEventListener('pagehide', flush);
   onCleanup(() => {
@@ -152,9 +153,10 @@ function createSettings() {
   });
 
   onMount(async () => {
-    const next = await loadSettings().catch(() => undefined);
-    if (next) accept(next);
-    else {
+    const next = await initial.catch(() => undefined);
+    // A change can arrive before this read, and is newer.
+    if (next && !synced) accept(next);
+    else if (!synced) {
       dirty = true;
       schedule();
     }
@@ -393,6 +395,16 @@ export function App() {
               onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
             />
+            <div class="row">
+              <Switch
+                id="ratingBars"
+                checked={settings.ratingBars}
+                onChange={toggle((checked) => setSettings('ratingBars', checked))}
+              />
+              <label class="label" for="ratingBars">
+                {t('popup_ratingBars')}
+              </label>
+            </div>
           </div>
           <p class="note">{t('popup_breakdown_note')}</p>
 

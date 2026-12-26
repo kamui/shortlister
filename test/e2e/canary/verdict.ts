@@ -1,6 +1,7 @@
 import type { BrowserName } from '../harness';
 import type { Simulation } from '../server';
-import { REQUIRED_SEARCHES, SEARCHES, type Store } from './searches';
+import type { BreakdownProbe } from './probe';
+import { POPOVER_SAMPLES, REQUIRED_SEARCHES, SEARCHES, type Store } from './searches';
 
 export type Target = 'live' | 'fixtures';
 
@@ -11,13 +12,32 @@ export type Verdict = 'pass' | 'fail' | 'inconclusive';
 /** The report job's verdict: `cancelled` when the browser jobs were cancelled and checked nothing. */
 export type RunVerdict = Verdict | 'cancelled';
 
-export const CHECKS = ['page', 'cards', 'rated', 'popoverUrl', 'popover', 'bar', 'states', 'shown', 'pause'] as const;
+export const CHECKS = ['page', 'cards', 'rated', 'popoverUrl', 'popover', 'ratingBars', 'bar', 'states', 'shown', 'pause'] as const;
 export type CheckName = (typeof CHECKS)[number];
 
 export interface Check {
   name: CheckName;
   ok: boolean;
   detail: string;
+}
+
+export function popoverChecks(samples: BreakdownProbe[]): Check[] {
+  const valid = samples.filter(
+    (b) => b.breakdown !== null && b.breakdown.fiveStarPct + b.breakdown.oneStarPct <= 100,
+  );
+  const complete = valid.filter((b) => b.breakdown?.middlePcts);
+  return [
+    {
+      name: 'popover',
+      ok: valid.length === POPOVER_SAMPLES,
+      detail: `${valid.length}/${POPOVER_SAMPLES} valid${samples.length < POPOVER_SAMPLES ? ` (${samples.length} sampled)` : ''}`,
+    },
+    {
+      name: 'ratingBars',
+      ok: complete.length > 0,
+      detail: `${complete.length}/${samples.length} with all five shares`,
+    },
+  ];
 }
 
 export interface Metrics {

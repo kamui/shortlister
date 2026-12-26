@@ -11,6 +11,7 @@ export interface Settings {
   minResults: number;
   fiveStar: { enabled: boolean; minPct: number };
   oneStar: { enabled: boolean; maxPct: number };
+  ratingBars: boolean;
   hideSponsored: boolean;
   showUnrated: boolean;
   sortByScore: boolean;
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   minResults: 3,
   fiveStar: { enabled: true, minPct: 70 },
   oneStar: { enabled: true, maxPct: 5 },
+  ratingBars: true,
   hideSponsored: true,
   showUnrated: true,
   sortByScore: true,
@@ -36,6 +38,11 @@ export const LIMITS = {
   minResults: { min: 0, max: 60 },
   pct: { min: 0, max: 100 },
 } as const;
+
+/** Whether anything that's on needs Amazon's rating popups. */
+export function usesBreakdowns({ fiveStar, oneStar, ratingBars }: Settings): boolean {
+  return fiveStar.enabled || oneStar.enabled || ratingBars;
+}
 
 function fields(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
@@ -85,6 +92,7 @@ export function normalizeSettings(raw: unknown): Settings {
       enabled: flag(oneStar.enabled, defaults.oneStar.enabled),
       maxPct: integer(oneStar.maxPct, defaults.oneStar.maxPct, LIMITS.pct),
     },
+    ratingBars: flag(input.ratingBars, defaults.ratingBars),
     hideSponsored: flag(input.hideSponsored, defaults.hideSponsored),
     showUnrated: flag(input.showUnrated, defaults.showUnrated),
     sortByScore: flag(input.sortByScore, defaults.sortByScore),

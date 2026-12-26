@@ -176,15 +176,17 @@ export const PLAIN_WIDGET = `
 
 const STARS = ['five_star', 'four_star', 'three_star', 'two_star', 'one_star'];
 
+/** Like Amazon's, a mapped popup links every row but those at 0%. */
 export function popover(percents: number[], { mapped = true, order = STARS } = {}): string {
   const rows = order.map((star, i) => {
-    const param = mapped ? ` data-reviews-state-param="${attr({ filterByStar: star, pageNumber: '1', nextPageToken: '' })}"` : '';
+    const tag = mapped && percents[i] === 0 ? 'span' : 'a';
+    const param = mapped && tag === 'a' ? ` data-reviews-state-param="${attr({ filterByStar: star, pageNumber: '1', nextPageToken: '' })}"` : '';
     return `
       <li class="a-align-center a-spacing-none"><span class="a-list-item">
-        <a${param} aria-label="row" class="a-link-normal histogram-row-container" href="/portal/customer-reviews/B000000001?filterByStar=${star}">
+        <${tag}${param} aria-label="row" class="a-link-normal histogram-row-container"${tag === 'a' ? ` href="/portal/customer-reviews/B000000001?filterByStar=${star}"` : ' role="link" aria-disabled="true"'}>
           <div class="a-section a-spacing-none"><span class="histogram-column-space">${5 - i} star</span></div>
           <div class="a-section a-spacing-none"><div class="a-meter" role="progressbar" aria-valuenow="${percents[i]}"><div class="a-meter-bar" style="width: ${percents[i]}%;"></div></div></div>
-        </a>
+        </${tag}>
       </span></li>`;
   });
   return `<!doctype html><html><body>

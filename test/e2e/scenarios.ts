@@ -708,6 +708,45 @@ export const SCENARIOS: Scenario[] = [
       Object.assign(details, { forged });
     },
   },
+  {
+    id: 13,
+    name: 'Rating bars',
+    async run({ browser, server, session, details }) {
+      const { page } = session;
+      const fixture = FIXTURES.breakdown;
+      const passing = passingAsins(fixture);
+      await presetSettings(page, { ratingBars: true });
+      server.reset();
+      await openSearch(page, urlOf(fixture, 'breakdown'));
+      const productBars = await page.waitForSelector('[data-asin="BD-P01"] [data-shortlister-rating-bars]');
+
+      const drawn = await productBars!.evaluate((bars) => {
+        const box = bars.getBoundingClientRect();
+        const count = bars.previousElementSibling!.getBoundingClientRect();
+        return {
+          asin: bars.closest('[data-asin]')!.getAttribute('data-asin')!,
+          label: bars.getAttribute('aria-label'),
+          size: [box.width, box.height],
+          fills: [...bars.querySelectorAll(':scope > span > span')].map(
+            (fill) => Math.round(fill.getBoundingClientRect().width * 10) / 10,
+          ),
+          afterCount: box.left >= count.right && box.top < count.bottom && box.bottom > count.top,
+        };
+      });
+      // BD-P01's popup says 82, 10, 3, 2 and 3%, of a 36 px track.
+      assert.deepEqual(drawn.size, [36, 14], 'size of the bars');
+      assert.deepEqual(drawn.fills, [29.5, 3.6, 1.1, 1, 1.1], 'bar widths');
+      assert.equal(drawn.label, '5★ 82%, 4★ 10%, 3★ 3%, 2★ 2%, 1★ 3%');
+      assert.equal(drawn.afterCount, true, 'the bars sit on the line of the ratings count, after it');
+      for (const asin of popoverAsins(server)) assert.ok(passing.has(asin), `${asin} passes the thresholds`);
+      assertSameOrigin(server, page);
+      assert.ok((await readCards(page)).every((card) => card.state !== 'pending'), 'the bars alone leave no card pending');
+
+      const via = await changeSettingInPopup(session, browser, 'Show rating bars', { ratingBars: false }, page);
+      await waitFor(page, 'the bars to go', () => document.querySelector('[data-shortlister-rating-bars]') === null);
+      Object.assign(details, { via, drawn });
+    },
+  },
 ];
 
 /** #1's median run budget for parse + sift + apply. A scaled median over it fails. */

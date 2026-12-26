@@ -20,7 +20,6 @@ import {
   MIN_POPOVER_PCT,
   MIN_RATED_PCT,
   MIN_RESULTS,
-  POPOVER_SAMPLES,
   POPOVER_SPACING_MS,
   RETRY_DELAY_MS,
   STORES,
@@ -30,6 +29,7 @@ import {
 import {
   expectedSearches,
   judgePage,
+  popoverChecks,
   summary,
   verdictOf,
   type Attempt,
@@ -295,14 +295,7 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
     const codes = breakdowns.map((b) => b.status).join(', ');
     return { status, kind: 'blocked', checks, metrics, warnings: [...warnings, `popover requests were blocked (${codes})`] };
   }
-  const valid = breakdowns.filter(
-    (b) => b.breakdown !== null && b.breakdown.fiveStarPct + b.breakdown.oneStarPct <= 100,
-  );
-  checks.push({
-    name: 'popover',
-    ok: valid.length === POPOVER_SAMPLES,
-    detail: `${valid.length}/${POPOVER_SAMPLES} valid${breakdowns.length < POPOVER_SAMPLES ? ` (${breakdowns.length} sampled)` : ''}`,
-  });
+  checks.push(...popoverChecks(breakdowns));
 
   checks.push(
     { name: 'bar', ok: bar, detail: bar ? '' : 'no status bar' },

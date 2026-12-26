@@ -4,7 +4,9 @@ import { CAPTCHA_FORM_PAGE, CHECKPOINT_PAGE } from '../../fixtures/amazon';
 import { decide, SCOPES, type OpenIssue, type PastRun, type Situation } from './decide';
 import { classify } from './probe';
 import {
+  CHECKS,
   isBlockStatus,
+  popoverChecks,
   judgePage,
   runWarnings,
   verdictOf,
@@ -18,11 +20,10 @@ import {
 const RESULTS = '<!doctype html><html><body><div class="s-main-slot"></div></body></html>';
 
 function results(failed: CheckName[] = [], layout = 'grid'): Attempt {
-  const names: CheckName[] = ['page', 'cards', 'rated', 'popoverUrl', 'popover', 'bar', 'states', 'shown', 'pause'];
   return {
     status: 200,
     kind: 'results',
-    checks: names.map((name) => ({ name, ok: !failed.includes(name), detail: '' })),
+    checks: CHECKS.map((name) => ({ name, ok: !failed.includes(name), detail: '' })),
     metrics: { cards: 16, ratedPct: 100, popoverPct: 100, sponsoredCards: 0, sponsoredWidgets: 1, layout },
     warnings: [],
   };
@@ -45,6 +46,17 @@ const error = (detail: string): Attempt => ({
 });
 
 const doc = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+test('the filters can still work when none of the sampled popups can draw bars', () => {
+  const endpoints = { fiveStarPct: 80, oneStarPct: 5, middlePcts: null };
+  const sample = { status: 200, blocked: false, breakdown: endpoints };
+  expect(popoverChecks([sample, sample, sample])).toMatchObject([
+    { name: 'popover', ok: true },
+    { name: 'ratingBars', ok: false },
+  ]);
+  const full = { ...sample, breakdown: { ...endpoints, middlePcts: [10, 3, 2] as [number, number, number] } };
+  expect(popoverChecks([sample, full, sample]).every((check) => check.ok)).toBe(true);
+});
 
 describe('isBlockStatus', () => {
   test('Amazon error and rate-limit statuses are blocks, not markup changes', () => {

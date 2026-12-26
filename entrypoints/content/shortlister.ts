@@ -24,6 +24,8 @@ const REVEAL = 'data-shortlister-reveal';
 const STATE = 'data-shortlister-state';
 const ID = 'data-shortlister-id';
 const LABEL = 'data-shortlister-label';
+const ORDER = '--shortlister-order';
+const SAVED_ORDER = 'data-shortlister-order';
 const FAILSAFE_MS = 1500;
 const FAILSAFE_CEILING_MS = 5000;
 const MUTATION_DEBOUNCE_MS = 150;
@@ -45,7 +47,8 @@ interface Mark {
   bars: RatingShares | null;
 }
 
-interface Written extends Mark {
+interface Written {
+  bars: Mark['bars'];
   labelElement: HTMLElement | null;
   barsElement: HTMLElement | null;
 }
@@ -195,8 +198,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (slot !== lastSlot || viewKey() !== lastView) return true;
     if (!slot || mode === 'noslot') return false;
     if (!barMounted(slot)) return true;
+    if (mode !== 'active') {
+      restore(slot);
+      return false;
+    }
     cleanMarks(slot);
-    if (mode !== 'active') return false;
     const cards = findResultCards(document);
     if (cards.length !== lastResults.length) return true;
     return cards.some((card, index) => {
@@ -391,21 +397,25 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function write(element: HTMLElement, mark: Mark) {
-    const before = written.get(element);
-    if (!before && mark === UNMARKED) return;
-    const prev = before ?? { ...UNMARKED, labelElement: null, barsElement: null };
-    if (element.getAttribute(ID) !== mark.id) setAttribute(element, ID, mark.id);
-    if (prev.state !== mark.state) setAttribute(element, STATE, mark.state);
-    if (prev.order !== mark.order) {
-      if (mark.order) {
-        element.style.setProperty('order', mark.order);
-      } else {
-        element.style.removeProperty('order');
-        if (element.getAttribute('style') === '') element.removeAttribute('style');
-      }
+    const prev = written.get(element);
+    // A copied row carries our marks but has no entry in written.
+    setAttribute(element, ID, mark.id);
+    setAttribute(element, STATE, mark.state);
+    const { style } = element;
+    // Drop inline !important while ranking. A copy can restore it unless the page has changed the order.
+    if (mark.order && style.getPropertyPriority('order')) {
+      element.setAttribute(SAVED_ORDER, style.order);
+      style.setProperty('order', style.order);
+    } else if (!mark.order && element.hasAttribute(SAVED_ORDER)) {
+      if (style.order === element.getAttribute(SAVED_ORDER)) style.setProperty('order', style.order, 'important');
+      element.removeAttribute(SAVED_ORDER);
+    }
+    if (style.getPropertyValue(ORDER) !== mark.order) {
+      style.setProperty(ORDER, mark.order);
+      if (element.getAttribute('style') === '') element.removeAttribute('style');
     }
 
-    let labelElement = prev.labelElement;
+    let labelElement = prev?.labelElement ?? null;
     if (!mark.label) {
       labelElement?.remove();
       labelElement = null;
@@ -414,15 +424,13 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
         labelElement = document.createElement('span');
         labelElement.dir = 'auto';
       }
-      if (prev.label?.kind !== mark.label.kind || !labelElement.hasAttribute(LABEL)) {
-        labelElement.setAttribute(LABEL, mark.label.kind);
-      }
+      setAttribute(labelElement, LABEL, mark.label.kind);
       if (labelElement.textContent !== mark.label.text) labelElement.textContent = mark.label.text;
       if (!labelElement.isConnected) (element.querySelector(':scope > .sg-col-inner') ?? element).prepend(labelElement);
     }
 
-    let barsElement = prev.barsElement;
-    if (prev.bars !== mark.bars) {
+    let barsElement = prev?.barsElement ?? null;
+    if (prev?.bars !== mark.bars) {
       barsElement?.remove();
       barsElement = mark.bars?.middlePcts
         ? createRatingBars([mark.bars.fiveStarPct, ...mark.bars.middlePcts, mark.bars.oneStarPct])
@@ -434,7 +442,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
 
     if (mark === UNMARKED) written.delete(element);
-    else written.set(element, { ...mark, labelElement, barsElement });
+    else written.set(element, { bars: mark.bars, labelElement, barsElement });
   }
 
   function restore(slot: Element | null) {
@@ -544,6 +552,7 @@ function searchKeys(key: string): string[] {
 }
 
 function setAttribute(element: Element, name: string, value: string | null) {
+  if (element.getAttribute(name) === value) return;
   if (value === null) element.removeAttribute(name);
   else element.setAttribute(name, value);
 }

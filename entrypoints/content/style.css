@@ -1,6 +1,9 @@
 html[data-shortlister-loading] [data-component-type='s-search-result'] {
   visibility: hidden !important;
 }
+.s-main-slot > [style*='--shortlister-order:'] {
+  order: var(--shortlister-order) !important;
+}
 html:not([data-shortlister-reveal]) [data-shortlister-state='hidden'] {
   display: none !important;
 }

@@ -363,7 +363,7 @@ export function pageMatchesOriginal(
     const live = document.querySelector('.s-main-slot');
     return {
       slot: live?.outerHTML === original.querySelector('.s-main-slot')?.outerHTML,
-      inlineOrders: [...(live?.children ?? [])].filter((child) => (child as HTMLElement).style.order !== '').length,
+      inlineOrders: live?.querySelectorAll(':scope > [style*="--shortlister-order:"]').length ?? 0,
       shortlisterAttributes: [...document.querySelectorAll('*')].flatMap((el) =>
         el.getAttributeNames().filter((attribute) => attribute.startsWith('data-shortlister')),
       ),

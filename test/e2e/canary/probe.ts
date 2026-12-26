@@ -104,7 +104,7 @@ const api = {
       shortlisterAttributes: [...document.querySelectorAll('*')].filter((el) =>
         el.getAttributeNames().some((name) => name.startsWith('data-shortlister')),
       ).length,
-      inlineOrders: [...(slot?.children ?? [])].filter((child) => (child as HTMLElement).style.order !== '').length,
+      inlineOrders: slot?.querySelectorAll(':scope > [style*="--shortlister-order:"]').length ?? 0,
       outOfOrder: visual.filter((box, position) => box.index !== boxes[position]!.index).length,
     };
   },

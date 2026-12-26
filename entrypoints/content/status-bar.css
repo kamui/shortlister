@@ -1,0 +1,36 @@
+/* A page rule matching the host beats an unimportant :host rule. */
+:host { all: initial !important; display: block !important; }
+.bar {
+  position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  margin-bottom: 8px; padding: 6px 8px; padding-inline-start: 12px;
+  border: 1px solid #e1e1e5; border-radius: 10px; background: #f7f7f8; color: #1d1d20;
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+.text { display: flex; flex: 1 1 20em; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+strong { color: #b8404a; }
+[role='status'] { font-weight: 600; }
+.warning { padding: 1px 8px; border: 1px solid #ffd15c; border-radius: 6px; background: #fff3dc; color: #5c3b00; }
+.actions { display: flex; gap: 8px; margin-inline-start: auto; }
+button {
+  padding: 3px 10px; border: 1px solid #8a8a93; border-radius: 8px; background: #fff;
+  color: inherit; font: inherit; cursor: pointer;
+}
+.reveal { min-width: 11em; }
+.gear { padding-inline: 6px; }
+.gear svg {
+  width: 16px; height: 16px; vertical-align: -4px;
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.menu { position: absolute; z-index: 2147483647; top: calc(100% + 4px); inset-inline-end: 0; width: min(360px, 100%); }
+iframe {
+  display: block; box-sizing: content-box; width: calc(100% - 2px); height: 0; max-height: calc(100dvh - 18px);
+  border: 1px solid #c9c9cf; border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.2);
+}
+button:hover { border-color: #b8404a; color: #b8404a; }
+button:focus-visible { outline: 2px solid #5f7891; outline-offset: 2px; }
+[hidden] { display: none !important; }
+@media (forced-colors: active) {
+  .bar, .warning, iframe { border-color: CanvasText; }
+  button, button:hover { border-color: ButtonText; color: ButtonText; }
+  button:focus-visible { outline-color: Highlight; }
+}

@@ -1833,3 +1833,75 @@ test('a locally reversed enable can land after the restarted worker finishes rep
   expect(await loadSettings()).toEqual(filtersOff);
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });
+
+test('a synced opt-out after replay still wins when the interrupted enable lands', async () => {
+  const { save, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  await restartWriter();
+  expect((await loadSettings()).ratingBars).toBe(true);
+  await save({ ratingBars: false, ...barsStamp });
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a fresh local opt-out after replay replaces the correction for an interrupted disable', async () => {
+  const { release } = await holdSave({ ...filtersOff, ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  cleanup();
+  await restartWriter();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(true);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('startup preserves an edit based on the very stamp whose notification arrives late', async () => {
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  await fakeBrowser.storage.sync.set({ ...saved(filtersOff), ratingBars: true, ...barsStamp });
+  await renderPopup();
+  vi.useFakeTimers();
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  listenForSettingsEdits();
+  await fakeBrowser.storage.sync.onChanged.trigger({
+    ratingBars: { oldValue: false, newValue: true },
+    'settingsWrite:ratingBars': { newValue: barsStamp['settingsWrite:ratingBars'] },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a local opt-out saved after a successful replay supersedes the original enable', async () => {
+  const { release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  closePopup();
+  cleanup();
+  await restartWriter();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(true);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});

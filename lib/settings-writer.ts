@@ -31,7 +31,7 @@ export function listenForSettingsEdits() {
   const startup: { changes: Changes; time: number }[] = [];
   let checkpoint = Promise.resolve();
   let raw: Record<string, unknown> = {};
-  const revisions: Partial<Record<Field, number>> = {};
+  const revisions: Partial<Record<Field, { time: number; stamp?: string }>> = {};
 
   const persist = () => {
     const sending = flight && { id: flight.id, sent: flight.sent };
@@ -47,8 +47,11 @@ export function listenForSettingsEdits() {
     batches.add(id);
     for (const key of fields) {
       const edit = batch.changes[key];
-      if (!edit || (revisions[key] ?? 0) > batch.time) continue;
-      revisions[key] = batch.time;
+      if (!edit) continue;
+      // A notification may arrive after an edit which already saw that exact write.
+      const revision = revisions[key];
+      if (revision && revision.time > batch.time && (!revision.stamp || edit.baseId !== revision.stamp)) continue;
+      revisions[key] = { time: batch.time };
       const previous = pending[key];
       const stamp = stampFor(key);
       const earlier = stamp?.owner === batch.owner && stamp.sequence < batch.sequence;
@@ -64,6 +67,11 @@ export function listenForSettingsEdits() {
     for (const key of fields) {
       const edit = sent[key];
       if (!edit || stampFor(key)?.id !== id) continue;
+      const older = interrupted?.sent[key];
+      if (interrupted && interrupted.id !== id && older && guard[key]?.id !== id) {
+        if (older.to === edit.to) delete guard[key];
+        else guard[key] = { id: interrupted.id, written: older.to, value: edit.to };
+      }
       const newer = pending[key];
       const synced = guard[key]?.id === id ? guard[key].value : undefined;
       if (newer && (newer.owner !== edit.owner || newer.sequence !== edit.sequence)) {
@@ -101,7 +109,8 @@ export function listenForSettingsEdits() {
       }
       // A new write can confirm the raw value while superseding a correction that hid it.
       if (!synced[key] && !changedId) continue;
-      revisions[key] = time;
+      if (changedId && pending[key]?.baseId === id && pending[key]?.from === flatten(after)[key]) continue;
+      revisions[key] = { time, stamp: changedId ? id : undefined };
       const sending = flight?.sent[key] ? flight : interrupted;
       const sent = sending?.sent[key];
       if (sending && sent) {
@@ -118,7 +127,8 @@ export function listenForSettingsEdits() {
       flight.confirm();
       flight = undefined;
     }
-    if (!ready || (!batches.size && !late && !interrupted && !busy && !retry)) return;
+    if (!ready) return;
+    if (!batches.size && !late && !busy && !retry && !Object.keys(guard).length) return;
     if (late && !batches.size && !hasEdits(pending) && !busy) {
       guard = {};
       void browser.storage.local.remove(PROGRESS).catch(() => {});
@@ -201,7 +211,8 @@ export function listenForSettingsEdits() {
         await checkpoint;
         await browser.storage.local.remove(done);
       } else {
-        interrupted = undefined;
+        // A successful replay doesn't acknowledge the original write. Remember its ID for
+        // later notifications even if there is currently no correction to keep on disk.
         await browser.storage.local.remove([...done, PROGRESS]);
       }
       for (const id of done) batches.delete(id);

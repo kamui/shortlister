@@ -2,11 +2,11 @@
 
 ![An Amazon search for cutting boards with Shortlister's popup open. Its bar shows 2 of 48 results at 4.7 stars and 7,836 ratings or more, and with Show hidden on, two kept results sit beside greyed-out removed ones, one labelled "4.5★, under 4.7★ · Ratings: 4,236, under 7,836"](.github/readme.png)
 
-Amazon search, cut to the best. Shortlister is a browser extension for Chrome, Edge, Firefox and Safari that hides poorly rated and sponsored Amazon search results. Its thresholds adapt to each search, and it always shows at least a few results.
+Amazon search, cut to the best. Shortlister hides poorly rated and sponsored Amazon search results in Chrome, Edge and Firefox. It uses the first page of each search to set cutoffs for stars and number of ratings. By default, it keeps at least 3 rated results when available. Hidden sponsored results don't count.
 
-Work in progress; see [#1](https://github.com/kamui/shortlister/issues/1) for the v1 spec.
+The extension is a work in progress. See [#1](https://github.com/kamui/shortlister/issues/1) for the v1 spec.
 
-Shortlister collects no data; see the [privacy policy](PRIVACY.md). It is not affiliated with or endorsed by Amazon.
+Shortlister collects no data. See the [privacy policy](PRIVACY.md). It is not affiliated with or endorsed by Amazon.
 
 ## Install
 

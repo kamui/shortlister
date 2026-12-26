@@ -19,9 +19,9 @@ Upload `release/shortlister-<version>-chrome.zip`. Text shared with the other st
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
 
-The summary is 90 characters. Chrome limits it to [132](https://developer.chrome.com/docs/extensions/reference/manifest/description):
+The summary is 127 characters. Chrome limits it to [132](https://developer.chrome.com/docs/extensions/reference/manifest/description):
 
-> Hide poorly rated and sponsored Amazon results, with thresholds that adapt to each search.
+> Hide poorly rated and sponsored Amazon results. Rating cutoffs adapt to each search. Sort by score, price or number of ratings.
 
 ## Privacy
 

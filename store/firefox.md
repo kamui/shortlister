@@ -19,9 +19,9 @@ Upload `release/shortlister-<version>-firefox.zip`, with `release/shortlister-<v
 | Website | `https://github.com/kamui/shortlister` |
 | Support | `https://github.com/kamui/shortlister/issues` |
 
-The summary is 237 characters. AMO limits it to [250](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/):
+The summary is 238 characters. AMO limits it to [250](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/):
 
-> Hides poorly rated and sponsored Amazon search results. Star and rating-count thresholds adapt to each search, a minimum number of results stays visible, and filters, on by default, check the share of 5★ and 1★ ratings. Collects no data.
+> Hide poorly rated and sponsored Amazon results. Cutoffs for stars and number of ratings adapt to each search. Set a minimum number of results to keep. By default, filters check the share of 5★ and 1★ ratings. Shortlister collects no data.
 
 ## Privacy
 
@@ -34,18 +34,18 @@ For the version after 0.2.1:
 
 ```text
 New
-• Rating bars: a small copy of Amazon's 5★ to 1★ breakdown beside each result's number of ratings. Turn them off with "Show rating bars".
-• Sort the results on a page from the Shortlister bar: by score, lowest price or most ratings, or in Amazon's order. "Sort each page by" in the settings sets your default and replaces "Sort by score".
+• Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings. To hide them, turn off "Show rating bars".
+• Use the Shortlister bar to sort one page by score, lowest price or most ratings, or keep Amazon's order. To set your default, use "Sort each page by" in the settings. It replaces "Sort by score".
 
 Changed
-• When two results score about the same, the one with a smaller share of 1★ ratings than is usual for its rating now comes first.
-• If "Sort by score" was off, your default is now "Amazon order", which leaves every result where Amazon put it.
-• The rating bars are on by default and use Amazon's rating popups. If you had turned both the 5★ and 1★ filters off to avoid those requests, turn the bars off too.
+• When scores are close, a product can move up if its share of 1★ ratings is lower than usual for its star rating.
+• If you had "Sort by score" off, your default is now "Amazon order". It leaves every result where Amazon put it.
+• Rating bars are on by default and use Amazon's rating popups. If you turned off both the 5★ and 1★ filters to avoid those requests, turn off "Show rating bars" too.
 
 Fixed
-• Picking another sort on Amazon, such as "Price: Low to High", now keeps Amazon's order.
-• Cutoffs now update after you change the sort or a filter on Amazon.
-• Editing a setting no longer undoes changes synced from another browser. Update Shortlister on all your browsers, since 0.2.1 can't see changes made in this version.
+• Shortlister now keeps Amazon's order when you choose a sort other than Featured, such as "Price: Low to High".
+• Cutoffs now update as results arrive after you change the sort or a filter on Amazon.
+• Editing a setting no longer undoes changes synced from another browser. Update Shortlister on all your browsers. Version 0.2.1 can't read changes you make in this version.
 ```
 
 ## Notes to reviewers

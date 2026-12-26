@@ -29,44 +29,47 @@ Change `extName` in `public/_locales/en/messages.json`, rebuild and upload again
 Use it in all three stores. Edge requires [250 to 10,000 characters](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension); the [Chrome](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) and [AMO](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) listing guides state no limit.
 
 ```text
-Shortlister hides the poorly rated and sponsored results on Amazon search pages, so the tried-and-true ones are easier to find.
+Shortlister hides poorly rated and sponsored Amazon search results. It adjusts the rating cutoffs for each search. You can sort what's left by score, price or number of ratings.
 
 WHAT'S DIFFERENT
 
-• Thresholds that adapt to each search. A fixed rule such as "4.5 stars and 1,000 ratings" is too strict for a niche search and too loose for a popular one. On the first page of each search, Shortlister ranks the results by stars and number of ratings together, then raises the cutoffs until a shortlist of the best ones pass, about 10 by default. The cutoffs never drop below the minimums you set, and they stay the same as you page through that search. Turn Shortlist off to see everything that meets your minimums.
+• A fixed cutoff of 4.5 stars and 1,000 ratings can be too strict for a niche search and too loose for a popular one. Shortlister ranks the first page of results by star rating and number of ratings together. By default, it raises the cutoffs so about 10 results pass. It uses the same cutoffs on later pages of that search.
 
-• A guaranteed minimum. If fewer than 3 results pass, Shortlister adds the best of the rest and marks them "Best available". You choose the minimum. It holds whenever the page has that many rated results to pick from; hidden sponsored results don't count.
+• The cutoffs never go below the minimums you set. Turn off "Shortlist" to use your minimums on every search. Your other filters still apply.
 
-• 5★ and 1★ filters. Ask for a minimum share of 5-star ratings, or limit the share of 1-star ratings. Both are on by default, and you can turn either off. A result Shortlister can't check stays, marked "Breakdown not checked".
+• By default, Shortlister keeps at least 3 rated results whenever the page has that many. Hidden sponsored results don't count. If too few results pass, Shortlister adds back the best of the rest and marks them "Best available". You can change the minimum.
 
-• Rating bars. A small copy of Amazon's star breakdown sits beside a result's number of ratings, so you can see the spread of ratings without hovering. You can turn it off.
+• Set a minimum percentage of 5★ ratings or a maximum percentage of 1★ ratings. Both filters are on by default. You can turn either off. If Shortlister can't check a result's rating breakdown, it keeps the result and marks it "Breakdown not checked".
 
-• The good ones in the order you want. Sort the results that pass by score, lowest price or most ratings, or keep Amazon's order. Change one page from the bar, or set a default for every search. If you pick another sort on Amazon, such as "Price: Low to High", Shortlister keeps it.
+• Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings, so you don't have to hover. To hide the bars, turn off "Show rating bars".
 
-• Sponsored results hidden. Sponsored listings and sponsored brand rows are folded away. You can turn this off.
+• When Amazon's sort is Featured, use the Shortlister bar to change the order for one page. Choose "Score", "Lowest price", "Most ratings" or "Amazon order". If you pick another sort on Amazon, such as "Price: Low to High", Shortlister keeps Amazon's order.
+
+• Shortlister hides sponsored listings and sponsored brand rows. You can turn off "Hide sponsored results".
 
 YOU STAY IN CONTROL
 
-• A bar above the results shows how many you're seeing and the thresholds in use.
-• "Show hidden" brings hidden results back, each labelled with why it was hidden, such as "4.3★, under 4.5★" or "Sponsored".
+• The bar above the results shows how many results you're seeing and the cutoffs for this search.
+• Select "Show hidden" to see what Shortlister hid and why. Labels include "4.3★, under 4.5★" and "Sponsored".
 • Pause Shortlister for one search in one tab, or switch it off in the settings.
 • The gear in the bar opens the settings on the page, so you don't need to pin Shortlister to the toolbar. The toolbar icon opens the same settings.
-• Set the minimum star rating and number of ratings, the shortlist size (or no shortlist), the minimum number of results, whether unrated results show, and the default order. Changes apply right away.
+• Set the minimum star rating and number of ratings, the shortlist size and the minimum number of results. Choose whether to show unrated results and set the default order with "Sort each page by". Changes apply right away.
 
 PRIVACY
 
-• Shortlister collects no data. It has no account, no analytics and no servers of its own, and nothing is sent to its developer.
-• It reads the results on Amazon search pages to filter and sort them, inside your browser.
-• Your settings are saved in your browser's sync storage.
-• While a 5★ or 1★ filter or the rating bars are on, Shortlister requests Amazon's rating popup for some results, from the Amazon store you're on and with your Amazon session, and keeps the percentages for 24 hours. All three are on by default. Turn them all off to stop new checks. Checks already queued can still send requests.
+• Shortlister collects no data. It has no accounts, analytics or servers of its own and sends nothing to its developer.
+• Shortlister reads, filters and sorts Amazon search results in your browser.
+• Shortlister saves your settings in your browser's sync storage.
+• The 5★ and 1★ filters and the rating bars are on by default. While any of them is on, Shortlister requests Amazon's rating popup for some results. Requests go to the store you're browsing and use your Amazon session. Shortlister saves the rating percentages for use over the next 24 hours. Turn all three off to stop scheduling new checks. Checks already queued can still send requests.
 
 WHERE IT WORKS
 
-• Search results pages on 23 Amazon stores, including amazon.com, amazon.ca, amazon.co.uk, amazon.de and amazon.co.jp.
-• Pages in any language. Shortlister's own text is in English.
-• Desktop Chrome, Edge and Firefox 140 or later.
+• Shortlister works on search results pages in 23 Amazon stores, including amazon.com, amazon.ca, amazon.co.uk, amazon.de and amazon.co.jp.
+• The page can be in any language. Shortlister's own text is in English.
+• On desktop, you can use Chrome, Edge or Firefox 140 or later.
 
-Free and open source (MIT) by Jack Chu, with no ads and no affiliate links: https://github.com/kamui/shortlister
+Shortlister is a free, open source extension by Jack Chu. It has no ads or affiliate links. The source code is available under the MIT license.
+https://github.com/kamui/shortlister
 
 Shortlister is not affiliated with or endorsed by Amazon.
 ```
@@ -116,11 +119,11 @@ The background script saves settings edits from the menu to sync storage, so a s
 
 | File | Shows | Caption | Source |
 |---|---|---|---|
-| `shortlister-1-overview.png` | A "cutting board" search with "Show hidden" on: two kept results beside greyed-out removed ones, one labelled "4.5★, under 4.7★ · Ratings: 4,236, under 7,836", under the bar, with the toolbar popup open | Keep the best results, and see what was hidden and why | Popup capture placed where Chrome opens it, over the filtered page cropped to the results and zoomed to 125% |
-| `shortlister-2-adapts.png` | The bar on a popular search ("cast iron skillet", ≥4.7★ · 4,976+ ratings) above a niche one ("bread lame", ≥4.6★ · 159+ ratings) | Cutoffs that adapt to each search | The top of two filtered pages, on a plain canvas |
-| `shortlister-3-sort.png` | A "colander" search with "This page" set to "Lowest price": the results that pass, cheapest first, with their rating bars | See the best-rated results from the cheapest up | The filtered page, cropped to the results and zoomed to 125% |
-| `shortlister-4-settings.png` | The popup, light and dark, with one explanation open | Set your cutoffs, filters and default order | Popup capture on a plain canvas |
-| `shortlister-5-paused.png` | Paused, with Amazon's own page back | Pause for one search whenever you like | Extra capture after "Pause" |
+| `shortlister-1-overview.png` | A "cutting board" search with "Show hidden" on: two kept results beside greyed-out removed ones, one labelled "4.5★, under 4.7★ · Ratings: 4,236, under 7,836", under the bar, with the toolbar popup open | Use "Show hidden" to see why Shortlister hid each result | Popup capture placed where Chrome opens it, over the filtered page cropped to the results and zoomed to 125% |
+| `shortlister-2-adapts.png` | The bar on a popular search ("cast iron skillet", ≥4.7★ · 4,976+ ratings) above a niche one ("bread lame", ≥4.6★ · 159+ ratings) | See how the cutoffs change between searches | The top of two filtered pages, on a plain canvas |
+| `shortlister-3-sort.png` | A "colander" search with "This page" set to "Lowest price": the results that pass, cheapest first, with their rating bars | Sort the filtered results by lowest price | The filtered page, cropped to the results and zoomed to 125% |
+| `shortlister-4-settings.png` | The popup, light and dark, with one explanation open | Set your minimums, filters and default order | Popup capture on a plain canvas |
+| `shortlister-5-paused.png` | Paused, with Amazon's own page back | Pause Shortlister for one search in this tab | Extra capture after "Pause" |
 
 The first shot shows what Shortlister does, the second what sets it apart, the third how to order what's left, the fourth how to tune it and the fifth how to step out of it. Five is Chrome's limit.
 

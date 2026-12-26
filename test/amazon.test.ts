@@ -272,6 +272,19 @@ describe('parseBreakdown', () => {
     });
   });
 
+  test.each([
+    [[91, 5, 2, 0, 2]],
+    [[96, 0, 0, 0, 4]],
+    [[82, 18, 0, 0, 0]],
+    [[0, 0, 0, 0, 100]],
+  ])('reads every share when the rows at zero are unlinked: %j', ([five, four, three, two, one]) => {
+    expect(parseBreakdown(parse(popover([five!, four!, three!, two!, one!])))).toEqual({
+      fiveStarPct: five,
+      oneStarPct: one,
+      middlePcts: [four, three, two],
+    });
+  });
+
   test('keeps the 5★ and 1★ shares when a middle one is unreadable', () => {
     expect(parseBreakdown(parse(popover([87, 8, 2.5, 1, 2])))).toEqual({ fiveStarPct: 87, oneStarPct: 2, middlePcts: null });
   });

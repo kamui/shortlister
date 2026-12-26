@@ -80,14 +80,11 @@ export function parseBreakdown(doc: Document): RatingShares | null {
     const meter = row.querySelector('.a-meter');
     if (meter && !byStar.has(star)) byStar.set(star, meter);
   }
-  const meters = doc.querySelectorAll('.a-meter');
-  const rows =
-    byStar.has('five_star') && byStar.has('one_star')
-      ? STARS.map((star) => byStar.get(star))
-      : meters.length === 5
-        ? [...meters]
-        : [];
-  const [five, four, three, two, one] = [0, 1, 2, 3, 4].map((index) => meterPct(rows[index]));
+  const linked = STARS.map((star) => byStar.get(star));
+  const meters = [...doc.querySelectorAll('.a-meter')];
+  // Amazon doesn't link a row at 0%, so in a full popup the unlinked meters are the missing stars, in order.
+  const unlinked = meters.length === 5 ? meters.filter((meter) => !linked.includes(meter)) : [];
+  const [five, four, three, two, one] = linked.map((meter) => meterPct(meter ?? unlinked.shift()));
   if (five == null || one == null) return null;
   return {
     fiveStarPct: five,

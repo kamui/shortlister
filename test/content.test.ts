@@ -653,6 +653,16 @@ describe('pause and locked thresholds across pages', () => {
       expect(lockArg()).toEqual({ stars: 4.8, ratings: 5000 });
     });
 
+    test('showing hidden results leaves the save deadline alone', async () => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', PAGE_ONE, 2);
+      await vi.advanceTimersByTimeAsync(350);
+      barButton('Show hidden').click();
+      await vi.advanceTimersByTimeAsync(250);
+      await change('/s?k=cable&page=2', HIGH_RATED_PAGE, 1, 3);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
     test('a batch added a minute later leaves the settled cutoffs alone', async () => {
       await load('/s?k=charger', PAGE_TWO);
       await change('/s?k=cable', PAGE_ONE);
@@ -929,6 +939,20 @@ describe('breakdowns', () => {
     expect(observed).toHaveLength(0);
     expect(disconnected).toBe(1);
     expect(createBreakdownLoader).toHaveBeenCalledTimes(1);
+  });
+
+  test('a breakdown arriving while results settle leaves the save deadline alone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(popover([80, 10, 5, 3, 2]))));
+    await saveSettings({ ratingBars: true });
+    await load('/s?k=charger', PAGE_TWO);
+    history.replaceState(null, '', '/s?k=cable');
+    slot().innerHTML = cardContent(PAGE_ONE);
+    await vi.advanceTimersByTimeAsync(400);
+    intersect!([cardEl('A')]);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(cardEl('A').querySelector('[data-shortlister-rating-bars]')).not.toBeNull();
+    await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+    expect(barLines()).toContain('≥4.6★ · 800+ ratings');
   });
 
   test("a breakdown that arrives leaves Amazon's sort alone", async () => {

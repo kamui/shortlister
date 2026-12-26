@@ -77,8 +77,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let mode: Mode = 'off';
   let lastSlot: Element | null = null;
   let lastView = viewKey();
-  let changedInPage = false;
-  let lastCount = 0;
+  let lastResults: CardData[] = [];
+  let settleAt = 0;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
   let observing = false;
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -191,13 +191,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     cleanMarks(slot);
     if (mode !== 'active') return false;
     const cards = findResultCards(document);
-    if (cards.length !== lastCount) return true;
-    return cards.some((card) => {
-      const cached = cardData.get(card);
-      if (!cached || !card.hasAttribute(ID) || parse(card) !== cached.data) return true;
+    if (cards.length !== lastResults.length) return true;
+    return cards.some((card, index) => {
+      if (!card.hasAttribute(ID) || parse(card) !== lastResults[index]) return true;
       const mark = written.get(card);
       return mark?.labelElement?.isConnected === false ||
-        (mark?.barsElement && cached.count?.nextSibling !== mark.barsElement);
+        (mark?.barsElement && cardData.get(card)!.count?.nextSibling !== mark.barsElement);
     });
   }
 
@@ -215,8 +214,9 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const key = queryKey();
     lastSlot = slot;
     clearTimeout(lockTimer);
+    const now = Date.now();
     const next = viewKey(key);
-    if (next !== lastView) changedInPage = true;
+    if (next !== lastView) settleAt = now + SETTLE_MS;
     lastView = next;
     // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
     setObserving(true);
@@ -239,31 +239,28 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const children = Array.from(slot.children);
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
-    const products: Product[] = cards.map((card) => {
-      const data = parse(card);
+    // parse reuses the same object until the rating inputs change. A reveal or breakdown doesn't restart the wait.
+    const results = cards.map(parse);
+    if (settleAt && (results.length !== lastResults.length || results.some((data, i) => data !== lastResults[i]))) {
+      settleAt = now + SETTLE_MS;
+    }
+    lastResults = results;
+    const products: Product[] = cards.map((card, i) => {
+      const data = results[i]!;
       let id = ids.get(card);
-      if (id === undefined) ids.set(card, (id = nextId++));
-      return {
-        id,
-        asin: data.asin,
-        rating: data.rating,
-        ratingsCount: data.ratingsCount,
-        sponsored: data.sponsored,
-        breakdown: breakdowns.get(data.asin),
-      };
+      if (!id) ids.set(card, (id = nextId++));
+      return { id, ...data, breakdown: breakdowns.get(data.asin) };
     });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
-    lastCount = cards.length;
     const locked = readLock(key, current);
     const result = sift(products, current, locked);
     const { thresholds } = result;
     if (!locked && thresholds && cards.length) {
       const save = () => writeLock(searchKeys(key), current, thresholds);
-      // After in-page navigation, wait for a half-second gap between runs before saving.
       // Recheck the DOM in case the last batch is still waiting for the mutation debounce.
-      if (changedInPage) lockTimer = setTimeout(() => (needsRun() ? run() : save()), SETTLE_MS);
+      if (settleAt > now) lockTimer = setTimeout(() => (needsRun() ? run() : save()), settleAt - now);
       else save();
     }
 

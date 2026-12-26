@@ -625,6 +625,7 @@ describe('pause and locked thresholds across pages', () => {
       await vi.advanceTimersByTimeAsync(100);
       document.body.append(document.createElement('aside'));
       slot().insertAdjacentHTML('beforeend', PLAIN_WIDGET);
+      slot().querySelector('[data-component-type="s-messaging-widget-results-header"] span')!.textContent = '1–48 of 100';
       await vi.advanceTimersByTimeAsync(450);
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
       if (how === 'reload') await load('/s?k=cable&page=2', HIGH_RATED_PAGE);

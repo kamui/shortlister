@@ -108,8 +108,12 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     // Ignore unrelated page updates while waiting to process the current batch.
     const slot = document.querySelector(SLOT);
     const touchesResults = ({ target, addedNodes, removedNodes }: MutationRecord) => {
-      if (target !== slot) return slot?.contains(target);
-      return [...addedNodes, ...removedNodes].some((node) => node instanceof HTMLElement && node.dataset.asin);
+      const nodes = target === slot ? [...addedNodes, ...removedNodes] : [target];
+      return nodes.some((node) => {
+        // A nested edit belongs to its row. Removed rows are already detached.
+        while (node.parentNode && node.parentNode !== slot) node = node.parentNode;
+        return node instanceof HTMLElement && node.dataset.asin;
+      });
     };
     if (!mutationAt || slot !== pendingSlot || records.some(touchesResults)) mutationAt = Date.now();
     pendingSlot = slot;
@@ -159,7 +163,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     stopBreakdowns();
     clearTimeout(lockTimer);
     clearTimeout(breakdownTimer);
-    clearTimeout(barTimer);
+    cancelBarUpdate();
     restore(document.querySelector(SLOT));
     bar?.destroy();
     finishLoading();
@@ -445,16 +449,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     revealed = false;
   }
 
+  function cancelBarUpdate() {
+    clearTimeout(barTimer);
+    barTimer = undefined;
+    barQueued = undefined;
+  }
+
   function showBar(slot: Element, state: StatusBarState, throttle: boolean) {
     bar ??= createStatusBar({ onToggleReveal: toggleReveal, onTogglePause: togglePause });
     if (!barMounted(slot)) bar.mount(slot);
     const json = JSON.stringify(state);
-    if (json === barRendered) {
-      clearTimeout(barTimer);
-      barTimer = undefined;
-      barQueued = undefined;
-      return;
-    }
+    if (json === barRendered) return cancelBarUpdate();
     const wait = barAt + BAR_INTERVAL_MS - performance.now();
     if (throttle && wait > 0) {
       barQueued = state;
@@ -468,18 +473,14 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function renderBar(state: StatusBarState) {
-    clearTimeout(barTimer);
-    barTimer = undefined;
-    barQueued = undefined;
+    cancelBarUpdate();
     bar?.update(state);
     barRendered = JSON.stringify(state);
     barAt = performance.now();
   }
 
   function hideBar() {
-    clearTimeout(barTimer);
-    barTimer = undefined;
-    barQueued = undefined;
+    cancelBarUpdate();
     barRendered = '';
     bar?.destroy();
   }

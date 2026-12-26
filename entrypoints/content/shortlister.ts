@@ -206,7 +206,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     lastKey = key;
     // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
     setObserving(true);
-    if (slot) removeCopiedBars(slot);
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
@@ -220,6 +219,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       return;
     }
     mode = 'active';
+    removeCopiedBars(slot);
 
     const reorder = reorders(slot);
     const children = Array.from(slot.children);
@@ -419,7 +419,10 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   }
 
   function restore(slot: Element | null) {
-    if (slot) for (const child of slot.children) write(child as HTMLElement, UNMARKED);
+    if (slot) {
+      removeCopiedBars(slot);
+      for (const child of slot.children) write(child as HTMLElement, UNMARKED);
+    }
     html.removeAttribute(REVEAL);
     revealed = false;
   }

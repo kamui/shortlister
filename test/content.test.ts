@@ -914,6 +914,14 @@ describe('breakdowns', () => {
       expect(bars('A')).toBeNull();
     });
 
+    test('unloading before the mutation timer removes the bars from a copied row', async () => {
+      await loadBars();
+      const row = bars('A')!.parentElement!;
+      row.innerHTML = row.innerHTML;
+      invalidate?.();
+      expect(bars('A')).toBeNull();
+    });
+
     test('a copied ratings row has one chart while on and none while off', async () => {
       await loadBars();
       const row = bars('A')!.parentElement!;

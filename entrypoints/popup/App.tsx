@@ -145,10 +145,19 @@ function createSettings() {
     if (previous) replace(previous);
   };
 
-  const setRatingBars = (checked: boolean) => {
-    // After sync supersedes a save, choosing the same switch value again is a new edit.
-    if (observed?.ratingBars !== sent?.ratingBars) explicit.add('ratingBars');
-    setSettings('ratingBars', checked);
+  type SwitchName = 'enabled' | 'shortlist' | 'fiveStar' | 'oneStar' | 'ratingBars'
+    | 'hideSponsored' | 'showUnrated' | 'sortByScore';
+  const toggle = (name: SwitchName) => (checked: boolean) => {
+    endUndo();
+    // A repeated choice matters if sync changed this switch while the popup was busy.
+    const nested = name === 'shortlist' || name === 'fiveStar' || name === 'oneStar';
+    const value = (source: Settings) => (nested ? source[name].enabled : source[name]);
+    if (observed && sent && value(observed) !== value(sent)) {
+      explicit.add(name === 'ratingBars' ? 'ratingBars' : 'settings');
+    }
+    if (nested) setSettings(name, 'enabled', checked);
+    else setSettings(name, checked);
+    commit();
   };
 
   const edited = (change: () => void) => () => {
@@ -189,7 +198,7 @@ function createSettings() {
   return {
     settings,
     setSettings,
-    setRatingBars,
+    toggle,
     loaded,
     commit: edited(commit),
     type: edited(type),
@@ -296,7 +305,7 @@ function HelpRow(props: Explained & { children: JSX.Element }) {
 }
 
 export function App() {
-  const { settings, setSettings, setRatingBars, loaded, commit, type, reset, undo, undoable } = createSettings();
+  const { settings, setSettings, toggle, loaded, commit, type, reset, undo, undoable } = createSettings();
   const access = createHostAccess();
   const starFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const countFormat = new Intl.NumberFormat();
@@ -312,10 +321,6 @@ export function App() {
     if (done) commit();
     else type();
   };
-  const toggle = (apply: (checked: boolean) => void) => (checked: boolean) => {
-    apply(checked);
-    commit();
-  };
 
   return (
     <>
@@ -326,11 +331,7 @@ export function App() {
           <p>{t('popup_tagline')}</p>
         </div>
         <Show when={loaded()}>
-          <Switch
-            label={t('popup_enabled')}
-            checked={settings.enabled}
-            onChange={toggle((checked) => setSettings('enabled', checked))}
-          />
+          <Switch label={t('popup_enabled')} checked={settings.enabled} onChange={toggle('enabled')} />
         </Show>
       </header>
 
@@ -382,7 +383,7 @@ export function App() {
               value={settings.shortlist.size}
               limits={LIMITS.shortlist}
               explainers={explainers}
-              onToggle={toggle((checked) => setSettings('shortlist', 'enabled', checked))}
+              onToggle={toggle('shortlist')}
               onValue={edit((value) => setSettings('shortlist', 'size', value))}
             />
             <HelpRow id="minResults" explainers={explainers}>
@@ -405,7 +406,7 @@ export function App() {
               enabled={settings.fiveStar.enabled}
               value={settings.fiveStar.minPct}
               limits={LIMITS.pct}
-              onToggle={toggle((checked) => setSettings('fiveStar', 'enabled', checked))}
+              onToggle={toggle('fiveStar')}
               onValue={edit((value) => setSettings('fiveStar', 'minPct', value))}
             />
             <Rule
@@ -416,11 +417,11 @@ export function App() {
               enabled={settings.oneStar.enabled}
               value={settings.oneStar.maxPct}
               limits={LIMITS.pct}
-              onToggle={toggle((checked) => setSettings('oneStar', 'enabled', checked))}
+              onToggle={toggle('oneStar')}
               onValue={edit((value) => setSettings('oneStar', 'maxPct', value))}
             />
             <div class="row">
-              <Switch id="ratingBars" checked={settings.ratingBars} onChange={toggle(setRatingBars)} />
+              <Switch id="ratingBars" checked={settings.ratingBars} onChange={toggle('ratingBars')} />
               <label class="label" for="ratingBars">
                 {t('popup_ratingBars')}
               </label>
@@ -432,21 +433,14 @@ export function App() {
           <div class="card">
             <label class="row">
               <span class="label">{t('popup_hideSponsored')}</span>
-              <Switch
-                checked={settings.hideSponsored}
-                onChange={toggle((checked) => setSettings('hideSponsored', checked))}
-              />
+              <Switch checked={settings.hideSponsored} onChange={toggle('hideSponsored')} />
             </label>
             <label class="row">
               <span class="label">{t('popup_showUnrated')}</span>
-              <Switch checked={settings.showUnrated} onChange={toggle((checked) => setSettings('showUnrated', checked))} />
+              <Switch checked={settings.showUnrated} onChange={toggle('showUnrated')} />
             </label>
             <HelpRow id="sortByScore" explainers={explainers}>
-              <Switch
-                id="sortByScore"
-                checked={settings.sortByScore}
-                onChange={toggle((checked) => setSettings('sortByScore', checked))}
-              />
+              <Switch id="sortByScore" checked={settings.sortByScore} onChange={toggle('sortByScore')} />
             </HelpRow>
           </div>
         </fieldset>

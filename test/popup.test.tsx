@@ -678,12 +678,17 @@ test.each(['switch', 'reset'])('pagehide preserves an opt-out synced during a %s
   expect((await loadSettings()).ratingBars).toBe(false);
 });
 
-test('pagehide saves a fresh opt-out even when it matches the switch value sent before sync', async () => {
-  const { set, persist, pending } = await holdFirstSave({ ...breakdownsOff, ratingBars: true });
-  fireEvent.click(toggle('Show rating bars'));
-  await persist({ ratingBars: true });
-  fireEvent.click(toggle('Show rating bars'));
-  fireEvent.click(toggle('Show rating bars'));
+test.each([
+  ['Show rating bars', { ...breakdownsOff, ratingBars: true }],
+  ['5★ ratings at least', { ...breakdownsOff, fiveStar: DEFAULT_SETTINGS.fiveStar }],
+  ['1★ ratings at most', { ...breakdownsOff, oneStar: DEFAULT_SETTINGS.oneStar }],
+] as const)('pagehide saves a fresh opt-out for %s even when it matches the value sent before sync', async (name, initial) => {
+  const { set, persist, pending } = await holdFirstSave(initial);
+  fireEvent.click(toggle(name));
+  if (name === 'Show rating bars') await persist({ ratingBars: true });
+  else await persist(saved(initial));
+  fireEvent.click(toggle(name));
+  fireEvent.click(toggle(name));
   window.dispatchEvent(new Event('pagehide'));
   pending.resolve();
   expect(await loadSettings()).toEqual(breakdownsOff);

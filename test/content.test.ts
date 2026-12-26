@@ -3,7 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { createStatusBar } from '../entrypoints/content/status-bar';
 import { queryKey } from '../entrypoints/content/session';
 import { startShortlister } from '../entrypoints/content/shortlister';
-import { readCard } from '../lib/amazon';
+import { findResultCards, readCard } from '../lib/amazon';
 import { createBreakdownLoader } from '../lib/breakdown';
 import { saveSettings as persistSettings, watchSettings } from '../lib/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
@@ -25,7 +25,7 @@ vi.mock('../lib/sift', async (importOriginal) => {
 });
 vi.mock('../lib/amazon', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/amazon')>();
-  return { ...actual, readCard: vi.fn(actual.readCard) };
+  return { ...actual, findResultCards: vi.fn(actual.findResultCards), readCard: vi.fn(actual.readCard) };
 });
 vi.mock('../lib/breakdown', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/breakdown')>();
@@ -622,7 +622,12 @@ describe('pause and locked thresholds across pages', () => {
       await load('/s?k=charger', PAGE_TWO);
       history.replaceState(null, '', '/s?k=cable');
       slot().innerHTML = cardContent(PAGE_ONE);
+      const count = cardEl('A').querySelector('[href*="#customerReviews"] span')!;
+      count.textContent = '(5,000)';
       await vi.advanceTimersByTimeAsync(100);
+      count.textContent = '(5K)';
+      cardEl('B').querySelector('[href*="#customerReviews"]')!.setAttribute('aria-label', '3000 ratings');
+      cardEl('C').querySelector('.a-icon-alt')!.textContent = '4.60 out of 5 stars';
       document.body.append(document.createElement('aside'));
       slot().insertAdjacentHTML('beforeend', PLAIN_WIDGET);
       slot().querySelector('[data-component-type="s-messaging-widget-results-header"] span')!.textContent = '1–48 of 100';
@@ -634,6 +639,33 @@ describe('pause and locked thresholds across pages', () => {
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
       await vi.advanceTimersByTimeAsync(500);
       await load('/s?k=cable', PAGE_ONE);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
+    test.each(['one batch', 'two batches'])('unreadable results batch sidebar edits and recover in %s', async (how) => {
+      await load('/s?k=charger', PAGE_TWO);
+      await change('/s?k=cable', searchPage(card({ asin: 'A', ratingLabel: '4.8 out of 5 stars' })));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(barText()).toBe("Couldn't read this page's ratings, so nothing is filtered");
+
+      vi.mocked(findResultCards).mockClear();
+      const aside = document.body.appendChild(document.createElement('aside'));
+      for (let i = 0; i < 5; i++) {
+        aside.textContent = String(i);
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect(findResultCards).not.toHaveBeenCalled();
+      await flush();
+      expect(findResultCards).toHaveBeenCalledTimes(1);
+
+      if (how === 'two batches') {
+        slot().innerHTML = cardContent(searchPage(rated('A', 4.8, 5000)));
+        await flush();
+        expect(cutoffs()).toBe('≥4.8★ · 5,000+ ratings');
+      }
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(550);
+      await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
     });
 

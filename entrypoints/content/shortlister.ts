@@ -4,6 +4,7 @@ import {
   findSponsoredWidgets,
   isFeaturedSort,
   isSponsored,
+  parseRatings,
   ratingInputs,
   readCard,
   type CardData,
@@ -108,20 +109,17 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   // While Amazon streams results, time the last change to the inputs used for filtering.
   // The 150 ms delay still batches DOM writes. A price or title edit leaves the deadline alone.
   function trackResults(view: string, cards: HTMLElement[]) {
-    const inputs = JSON.stringify(
-      cards.map((card) => {
-        const { stars, label, text } = ratingInputs(card);
-        return [card.dataset.asin, stars, label, text, isSponsored(card)];
-      }),
-    );
+    const inputs = JSON.stringify(cards.map((card) => [card.dataset.asin, parseRatings(ratingInputs(card)), isSponsored(card)]));
     if (view !== pendingView || inputs !== pendingInputs) settleAt = Date.now() + SETTLE_MS;
     pendingView = view;
     pendingInputs = inputs;
   }
 
-  const mutations = new MutationObserver(() => {
+  const mutations = new MutationObserver((records) => {
     const view = viewKey();
-    if (settings?.enabled && (view !== lastView || (settleAt && mode !== 'paused'))) {
+    // Unreadable results may never lock. Only time edits to the slot so a late recovery still gets the full wait.
+    const resultsChanged = () => !lastSlot?.isConnected || records.some(({ target }) => lastSlot?.contains(target));
+    if (settings?.enabled && (view !== lastView || (settleAt && mode !== 'paused' && resultsChanged()))) {
       trackResults(view, findResultCards(document));
     }
     mutationTimer ??= setTimeout(() => {
@@ -334,7 +332,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
       (!settleAt || cached.data.sponsored === isSponsored(card)) &&
       cached.count === inputs.count &&
       cached.label === inputs.label &&
-      cached.text === inputs.text &&
       cached.stars === inputs.stars
     ) {
       return cached.data;

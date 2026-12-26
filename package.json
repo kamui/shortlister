@@ -44,9 +44,7 @@
     "wxt": "^0.21.5"
   },
   "overrides": {
-    "addons-linter": {
-      "semver": "7.8.6"
-    },
+    "addons-linter": "^10.16.0",
     "css-what": "^8.1.0",
     "parse5": "^8.1.1"
   }

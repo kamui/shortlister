@@ -24,7 +24,7 @@ function results(failed: CheckName[] = [], layout = 'grid'): Attempt {
     status: 200,
     kind: 'results',
     checks: CHECKS.map((name) => ({ name, ok: !failed.includes(name), detail: '' })),
-    metrics: { cards: 16, ratedPct: 100, popoverPct: 100, sponsoredCards: 0, sponsoredWidgets: 1, layout },
+    metrics: { cards: 16, ratedPct: 100, popoverPct: 100, pricedPct: 100, sponsoredCards: 0, sponsoredWidgets: 1, layout },
     warnings: [],
   };
 }

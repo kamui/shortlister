@@ -93,7 +93,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let lastResults: PricedCard[] = [];
   /** The order picked in the bar, for this page only. */
   let pageSort: Sort | undefined;
-  let byPrice = false;
+  /** The order of the last run, or null if the page kept Amazon's whatever is picked here. */
+  let lastSort: Sort | null | undefined;
   let settleAt = 0;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingView = lastView;
@@ -145,7 +146,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   });
 
   const onPageShow = (event: PageTransitionEvent) => {
-    if (event.persisted) run();
+    // This also fires once the page has loaded. By then a late stylesheet may have made the results a grid.
+    if (event.persisted || lastSort === null) run();
   };
   addEventListener('pageshow', onPageShow);
 
@@ -283,7 +285,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const sort = isFeaturedSort(location.search) && reorders(slot) ? (pageSort ?? current.sortBy) : null;
     current = { ...current, sortBy: sort ?? 'amazon' };
     const reorder = current.sortBy !== 'amazon';
-    byPrice = sort === 'price';
+    lastSort = sort;
     const children = [...slot.children];
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
@@ -390,7 +392,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const cached = cardData.get(card);
     const content = card.lastElementChild;
     const inputs = ratingInputs(card);
-    const price = byPrice ? readPrice(card) : null;
+    const price = lastSort === 'price' ? readPrice(card) : null;
     if (
       cached?.content === content &&
       cached.data.asin === card.dataset.asin &&

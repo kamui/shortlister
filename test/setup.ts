@@ -16,19 +16,3 @@ const attachShadow = Element.prototype.attachShadow;
 Element.prototype.attachShadow = function (init) {
   return attachShadow.call(this, { ...init, mode: 'open' });
 };
-
-// happy-dom has no reflected ARIA properties besides `role`.
-for (const [property, attribute] of [
-  ['ariaLabel', 'aria-label'],
-  ['ariaExpanded', 'aria-expanded'],
-  ['ariaHasPopup', 'aria-haspopup'],
-] as const) {
-  Object.defineProperty(Element.prototype, property, {
-    get(this: Element) {
-      return this.getAttribute(attribute);
-    },
-    set(this: Element, value: string) {
-      this.setAttribute(attribute, value);
-    },
-  });
-}

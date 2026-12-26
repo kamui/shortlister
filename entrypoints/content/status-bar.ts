@@ -86,7 +86,7 @@ export function createStatusBar(opts: { onSort(sort: Sort): void; onToggleReveal
   const sort = appendElement(actions, 'label', true);
   sort.textContent = t('bar_this_page');
   const select = sort.appendChild(document.createElement('select'));
-  select.ariaLabel = t('bar_sort');
+  select.setAttribute('aria-label', t('bar_sort'));
   for (const value of SORTS) {
     const option = appendElement(select, 'option');
     option.value = value;
@@ -106,7 +106,7 @@ export function createStatusBar(opts: { onSort(sort: Sort): void; onToggleReveal
   const gear = appendElement(actions, 'button');
   gear.type = 'button';
   gear.className = 'gear';
-  gear.ariaLabel = t('bar_settings');
+  gear.setAttribute('aria-label', t('bar_settings'));
   gear.append(new DOMParser().parseFromString(GEAR_ICON, 'image/svg+xml').documentElement);
   const panel = bar.appendChild(document.createElement('div'));
   panel.className = 'menu';

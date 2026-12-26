@@ -519,7 +519,11 @@ export const SCENARIOS: Scenario[] = [
       // Alternating loads with the base commit's build on the same runner cancels out the runner's speed.
       const builds = [{ page: session.page, loads: [] as Load[] }];
       if (newBaselineSession) builds.push({ page: (await newBaselineSession()).page, loads: [] });
-      for (const { page } of builds) await page.evaluateOnNewDocument(observeLongTasks);
+      for (const { page } of builds) {
+        // The default, and the only order which ranks and places every card.
+        await presetSettings(page, { sortBy: 'score' });
+        await page.evaluateOnNewDocument(observeLongTasks);
+      }
       for (let i = 0; i < 20; i++) {
         // Swapping which build loads first in each pair keeps either from always running after the other.
         for (const build of i % 2 === 0 ? builds : builds.toReversed()) {

@@ -12,10 +12,10 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
   let sentBack = false;
   panel.id = 'shortlister-settings';
   panel.role = 'dialog';
-  panel.ariaLabel = t('bar_settings_menu');
-  gear.ariaHasPopup = 'dialog';
+  panel.setAttribute('aria-label', t('bar_settings_menu'));
+  gear.setAttribute('aria-haspopup', 'dialog');
   gear.setAttribute('aria-controls', panel.id);
-  gear.ariaExpanded = 'false';
+  gear.setAttribute('aria-expanded', 'false');
   panel.hidden = true;
 
   const onMessage = (event: MessageEvent) => {
@@ -72,7 +72,7 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
       frame.addEventListener('load', onLoad);
     }
     panel.hidden = false;
-    gear.ariaExpanded = 'true';
+    gear.setAttribute('aria-expanded', 'true');
     for (const [type, listener] of outside) document.addEventListener(type, listener, true);
     frame.focus();
   }
@@ -80,7 +80,7 @@ export function attachSettingsMenu(host: Element, gear: HTMLButtonElement, panel
   function close() {
     if (panel.hidden) return;
     panel.hidden = true;
-    gear.ariaExpanded = 'false';
+    gear.setAttribute('aria-expanded', 'false');
     for (const [type, listener] of outside) document.removeEventListener(type, listener, true);
   }
 

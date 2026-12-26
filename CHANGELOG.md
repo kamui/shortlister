@@ -7,7 +7,7 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 ### Added
 
 - Rating bars: a small copy of Amazon's 5★ to 1★ breakdown beside a result's number of ratings. They're on by default, with a "Show rating bars" switch under Rating breakdown.
-- A page order menu in the Shortlister bar: Score, Lowest price, Most ratings or Amazon order. It reorders the results on that page at once and leaves your settings, the cutoffs and what's shown alone. "Best available" and then unrated results still follow the ones that pass, except in Amazon order. Results without one clear price go last under Lowest price. On any Amazon sort but Featured, the bar says "Using Amazon's order" instead ([#88](https://github.com/kamui/shortlister/issues/88)).
+- A page order menu in the Shortlister bar: Score, Lowest price, Most ratings or Amazon order. It reorders the results on that page at once and leaves your settings and the cutoffs alone. Results it brings near the screen have their rating breakdowns checked as usual, within the same limit, and can then be hidden. "Best available" and then unrated results still follow the ones that pass, except in Amazon order. Results without one clear price go last under Lowest price. On any Amazon sort but Featured, the bar says "Using Amazon's order" instead ([#88](https://github.com/kamui/shortlister/issues/88)).
 
 ### Changed
 

@@ -126,7 +126,7 @@
     "message": "Sort each page by"
   },
   "popup_sortBy_help": {
-    "message": "This is your default for every search. You can change the order of an individual page from the Shortlister bar without changing this setting. Score weights a star rating less when few people rated it, so 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000. When scores are close, a smaller share of 1★ ratings helps. This needs a 5★ or 1★ filter or the rating bars on."
+    "message": "This is your default for every search. You can change the order of an individual page from the Shortlister bar without changing this setting. Score weights a star rating less when few people rated it, so 4.8 stars from 40 ratings usually ranks below 4.7 from 3,000. When scores are close, a smaller share of 1★ ratings helps. This needs a 5★ or 1★ filter or the rating bars on. New checks count the next time you load or re-sort the page."
   },
   "popup_sortBy_note": {
     "message": "Applies only to Amazon's Featured sort. Other Amazon sorts take priority."

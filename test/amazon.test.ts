@@ -219,6 +219,12 @@ describe('readPrice', () => {
     return readPrice(document.querySelector('#card')!);
   };
 
+  // A line under the price is the only thing which tells these apart on live pages.
+  const freeWith = (condition: string | null) =>
+    `<div data-cy="price-recipe"><div class="a-row a-size-base a-color-base">${priceBlock('$0.00')}<span class="a-size-base a-color-secondary">Digital List Price: </span>${textPrice('$20.24', true)}</div>${
+      condition === null ? '' : `<div class="a-row a-size-base a-color-secondary"><span>${condition}</span></div>`
+    }</div>`;
+
   test.each([
     ['$13.99', 13.99],
     ['$1,234.56', 1234.56],
@@ -239,6 +245,10 @@ describe('readPrice', () => {
     expect(priceOf(others + priceBlock('$13.99'))).toBe(13.99);
   });
 
+  test('reads a product which is simply free as 0', () => {
+    expect(priceOf(freeWith(null))).toBe(0);
+  });
+
   test('takes the one-time price over the ones for other offers', () => {
     expect(priceOf(priceBlock('$10.15') + priceBlock('$12.59'))).toBe(10.15);
   });
@@ -247,7 +257,7 @@ describe('readPrice', () => {
     ['a card without a price', priceBlock(null)],
     ['a unit price alone', textPrice('$0.14')],
     ['a range', `<span class="a-price-range">${priceBlock('$10.00')}<span class="a-price-dash">-</span>${priceBlock('$20.00')}</span>`],
-    ['an audiobook which is only free with a trial', priceBlock('$0.00') + textPrice('$20.24', true)],
+    ['a book which is only free with a trial or membership', freeWith('Free with Audible trial')],
   ])('has none for %s', (_, html) => {
     expect(priceOf(html)).toBeNull();
   });

@@ -2233,7 +2233,8 @@ test('a remote enable clearing the queue leaves the earlier in-flight save ident
 });
 
 // What 0.2.1 writes: the whole legacy object, and none of the separate keys.
-const saveOlder = ({ ratingBars, ...settings }: Settings) => fakeBrowser.storage.sync.set({ settings });
+const older = ({ ratingBars, sortBy, ...rest }: Settings) => ({ settings: { ...rest, sortByScore: sortBy === 'score' } });
+const saveOlder = (settings: Settings) => fakeBrowser.storage.sync.set(older(settings));
 
 test('an opt-out from 0.2.1 wins after this browser has changed the switch', async () => {
   await renderPopup({ ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar });
@@ -2419,9 +2420,8 @@ test.each(['together', 'settings first', 'keys first'])('a choice made after a 0
 test('the first sync to a new browser keeps the newer separate choices', async () => {
   await renderPopup();
   vi.useFakeTimers();
-  const { ratingBars, ...settings } = { ...DEFAULT_SETTINGS, minRatings: 100, sortBy: 'amazon' };
   await fakeBrowser.storage.sync.set({
-    settings,
+    ...older({ ...DEFAULT_SETTINGS, minRatings: 100, sortBy: 'amazon' }),
     minRatings: 500, 'settingsWrite:minRatings': { id: 'a', owner: 'other', sequence: 1, legacy: 100 },
     sortBy: 'score', 'settingsWrite:sortBy': { id: 'b', owner: 'other', sequence: 2, legacy: 'amazon' },
   });

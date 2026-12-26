@@ -2040,6 +2040,18 @@ describe('the slot display', () => {
     pageShow(true);
     expect(slotReads(read)).toBe(2);
   });
+
+  test('a stylesheet which makes the results a grid after the first run brings the page menu and order', async () => {
+    await saveSettings({ sortBy: 'ratings' });
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    await load('/s?k=cable', PAGE_ONE, '');
+    expect(sortMenu().closest('[hidden]')).not.toBeNull();
+    document.head.innerHTML = GRID;
+    readyState.mockReturnValue('complete');
+    pageShow(false);
+    expect(sortMenu().closest('[hidden]')).toBeNull();
+    expect(order(cardEl('A'))).toBe('-1000000');
+  });
 });
 
 describe('the mobile layout', () => {

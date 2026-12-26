@@ -533,6 +533,26 @@ describe('re-runs', () => {
 describe('pause and locked thresholds across pages', () => {
   const lockArg = () => vi.mocked(sift).mock.calls.at(-1)![2];
 
+  async function appendLateBatch() {
+    slot().insertAdjacentHTML('beforeend', rated('Z1', 4.9, 90000) + rated('Z2', 4.9, 80000) + rated('Z3', 4.9, 70000));
+    await flush();
+  }
+
+  test('a stale Resume click refreshes the bar without pausing the new sort', async () => {
+    await load('/s?k=cable', PAGE_ONE);
+    barButton('Pause').click();
+    history.replaceState(null, '', '/s?k=cable&s=price-asc-rank');
+    slot().replaceChildren();
+    await vi.advanceTimersByTimeAsync(50);
+    barButton('Resume').click();
+    slot().innerHTML = cardContent(PAGE_ONE);
+    await flush();
+    expect(state('A')).toBe('pass');
+    expect(barButton('Pause')).toBeDefined();
+    await load('/s?k=cable', PAGE_ONE);
+    expect(barText()).toBe('Paused for this search');
+  });
+
   test('page 2 of the same query keeps the pause', async () => {
     await load('/s?k=cable', PAGE_ONE);
     barButton('Pause').click();
@@ -598,6 +618,20 @@ describe('pause and locked thresholds across pages', () => {
       expect(['A', 'B', 'C', 'D'].map(state)).toEqual(['pass', 'pass', 'pass', 'hidden']);
     });
 
+    test.each(['reload', 'in-page'])('page 2 keeps cutoffs after 550 ms of stable results (%s)', async (how) => {
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(PAGE_ONE);
+      await vi.advanceTimersByTimeAsync(550);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      if (how === 'reload') await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      else await change('/s?k=cable&page=2', HIGH_RATED_PAGE);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+      await vi.advanceTimersByTimeAsync(500);
+      await load('/s?k=cable', PAGE_ONE);
+      expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
+    });
+
     test('page 2 keeps the cutoffs from page 1, and so does going back', async () => {
       await load('/s?k=charger', PAGE_TWO);
       await change('/s?k=cable', PAGE_ONE, 2);
@@ -637,7 +671,8 @@ describe('pause and locked thresholds across pages', () => {
     test('the last batch can land while its mutation is still waiting to run', async () => {
       await load('/s?k=charger', PAGE_TWO);
       await change('/s?k=cable', searchPage(rated('A', 4.8, 5000)));
-      await vi.advanceTimersByTimeAsync(400);
+      // change() already waited 200 ms. The next batch arrives at 450 ms, before the first save.
+      await vi.advanceTimersByTimeAsync(250);
       slot().innerHTML = cardContent(PAGE_ONE);
       await vi.advanceTimersByTimeAsync(700);
       await load('/s?k=cable&page=2', PAGE_TWO);
@@ -656,7 +691,7 @@ describe('pause and locked thresholds across pages', () => {
     test('showing hidden results leaves the save deadline alone', async () => {
       await load('/s?k=charger', PAGE_TWO);
       await change('/s?k=cable', PAGE_ONE, 2);
-      await vi.advanceTimersByTimeAsync(350);
+      await vi.advanceTimersByTimeAsync(200);
       barButton('Show hidden').click();
       await vi.advanceTimersByTimeAsync(250);
       await change('/s?k=cable&page=2', HIGH_RATED_PAGE, 1, 3);
@@ -667,8 +702,7 @@ describe('pause and locked thresholds across pages', () => {
       await load('/s?k=charger', PAGE_TWO);
       await change('/s?k=cable', PAGE_ONE);
       await vi.advanceTimersByTimeAsync(60000);
-      slot().insertAdjacentHTML('beforeend', rated('Z1', 4.9, 90000) + rated('Z2', 4.9, 80000) + rated('Z3', 4.9, 70000));
-      await flush();
+      await appendLateBatch();
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
     });
 
@@ -691,8 +725,7 @@ describe('pause and locked thresholds across pages', () => {
 
   test('a result added after a full page load does not move the cutoffs', async () => {
     await load('/s?k=cable', PAGE_ONE);
-    slot().insertAdjacentHTML('beforeend', rated('Z1', 4.9, 90000) + rated('Z2', 4.9, 80000) + rated('Z3', 4.9, 70000));
-    await flush();
+    await appendLateBatch();
     expect(state('Z1')).toBe('pass');
     expect(barLines()).toContain('≥4.6★ · 800+ ratings');
   });

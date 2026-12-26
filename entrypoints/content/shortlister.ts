@@ -80,7 +80,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let lastResults: CardData[] = [];
   let settleAt = 0;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
-  let observing = false;
+  let mutationAt = 0;
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
   let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
   let loader: ReturnType<typeof createBreakdownLoader> | undefined;
@@ -106,9 +106,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   });
 
   const mutations = new MutationObserver(() => {
+    mutationAt = Date.now();
     mutationTimer ??= setTimeout(() => {
       mutationTimer = undefined;
       if (needsRun()) run();
+      mutationAt = 0;
     }, MUTATION_DEBOUNCE_MS);
   });
 
@@ -135,6 +137,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (invalidated) return;
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    // Keep observing even while off so the settings gear survives a replacement of the results.
+    mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
     started = true;
     run();
   });
@@ -143,7 +147,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     invalidated = true;
     unwatch();
     removeEventListener('pageshow', onPageShow);
-    setObserving(false);
+    mutations.disconnect();
+    clearTimeout(mutationTimer);
     stopBreakdowns();
     clearTimeout(lockTimer);
     clearTimeout(breakdownTimer);
@@ -156,18 +161,6 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function finishLoading() {
     clearTimeout(failsafe);
     html.removeAttribute(LOADING);
-  }
-
-  function setObserving(on: boolean) {
-    if (on === observing) return;
-    observing = on;
-    if (on) {
-      mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
-    } else {
-      mutations.disconnect();
-      clearTimeout(mutationTimer);
-      mutationTimer = undefined;
-    }
   }
 
   // A result can miss settings changes while detached. Strip its marks so it gets a fresh pass on return.
@@ -215,11 +208,14 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     lastSlot = slot;
     clearTimeout(lockTimer);
     const now = Date.now();
+    // The 150 ms mutation delay counts toward the half-second wait.
+    const deadline = (mutationAt || now) + SETTLE_MS;
     const next = viewKey(key);
-    if (next !== lastView) settleAt = now + SETTLE_MS;
+    if (next !== lastView) {
+      settleAt = deadline;
+      throttleBar = false;
+    }
     lastView = next;
-    // Observing while off keeps the off bar, and the settings gear in it, on a page that swaps or removes it.
-    setObserving(true);
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
@@ -242,7 +238,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     // parse reuses the same object until the rating inputs change. A reveal or breakdown doesn't restart the wait.
     const results = cards.map(parse);
     if (settleAt && (results.length !== lastResults.length || results.some((data, i) => data !== lastResults[i]))) {
-      settleAt = now + SETTLE_MS;
+      settleAt = deadline;
     }
     lastResults = results;
     const products: Product[] = cards.map((card, i) => {
@@ -496,7 +492,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
 
   function togglePause() {
     const key = queryKey();
-    setPaused(searchKeys(key), !isPaused(key));
+    // The button can still belong to the previous search while a mutation is pending.
+    if (viewKey(key) === lastView) setPaused(searchKeys(key), !isPaused(key));
     run();
   }
 

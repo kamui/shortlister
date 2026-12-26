@@ -10,7 +10,7 @@ import {
   type CardData,
 } from '../../lib/amazon';
 import { createBreakdownLoader, type BreakdownResult } from '../../lib/breakdown';
-import { t } from '../../lib/i18n';
+import { countFormat, starFormat, t } from '../../lib/i18n';
 import { fromStorage, readSettings, watchSettings } from '../../lib/settings';
 import { usesBreakdowns, type Settings } from '../../lib/settings-model';
 import { sift, type HiddenReason, type Product, type RatingShares, type SiftResult } from '../../lib/sift';
@@ -64,12 +64,12 @@ const UNMARKED: Mark = { id: null, state: null, order: '', label: null, bars: nu
 
 export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): void {
   const html = document.documentElement;
-  const count = new Intl.NumberFormat();
-  const stars = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const written = new Map<HTMLElement, Written>();
   const cardData = new WeakMap<Element, CachedCard>();
   const slotReorders = new WeakMap<Element, boolean>();
   const breakdowns = new Map<string, BreakdownResult>();
+  // The 1★ shares the current order uses. A reply waits for the next sort, so it can't move a card under the pointer.
+  const rankedShares = new Map<string, number | undefined>();
   const requested = new Set<string>();
   const watched = new Set<Element>();
   const reasonTexts = new Map<string, string>();
@@ -127,7 +127,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     }
     mutationTimer ??= setTimeout(() => {
       mutationTimer = undefined;
-      if (needsRun()) run();
+      if (needsRun()) void readCached().then(() => run());
     }, MUTATION_DEBOUNCE_MS);
   });
 
@@ -150,12 +150,15 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     finishLoading,
   );
 
-  void Promise.all([loaded, domReady]).then(() => {
+  void Promise.all([loaded, domReady]).then(async () => {
     if (invalidated) return;
-    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    if (__SHORTLISTER_E2E__) {
+      const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      firstApplyFrom = navigation?.domContentLoadedEventStart || performance.now();
+    }
     // Keep observing even while off so the settings gear survives a replacement of the results.
     mutations.observe(html, { childList: true, subtree: true, characterData: true, attributeFilter: ['aria-label'] });
+    await readCached();
     started = true;
     run();
   });
@@ -217,24 +220,36 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     return slot.previousElementSibling?.hasAttribute(STATUS_BAR_ATTR) ?? false;
   }
 
+  /** Lets new results use cached breakdowns from their first sort, instead of once they near the viewport. */
+  async function readCached() {
+    if (!settings || !usesBreakdowns(settings)) return;
+    loader ??= createBreakdownLoader({ origin: location.origin });
+    const asins = findResultCards(document).map((card) => card.dataset.asin!).filter((asin) => !breakdowns.has(asin));
+    for (const [asin, breakdown] of await loader.cached(asins).catch(() => [])) if (breakdown) breakdowns.set(asin, breakdown);
+  }
+
   function run(throttleBar = false) {
     if (!started || invalidated || !settings) return;
     if (__SHORTLISTER_E2E__ && document.querySelector('meta[name="shortlister:e2e-throw"]'))
       throw new Error('shortlister:e2e-throw');
-    const begin = performance.now();
+    const begin = __SHORTLISTER_E2E__ ? performance.now() : 0;
     const current = settings;
     const slot = document.querySelector<HTMLElement>(SLOT);
     const key = queryKey();
     lastSlot = slot;
     clearTimeout(lockTimer);
     const next = viewKey(key);
-    if (next !== lastView) throttleBar = false;
+    if (next !== lastView) {
+      throttleBar = false;
+      rankedShares.clear();
+    }
     lastView = next;
 
     const paused = isPaused(key);
     if (!current.enabled || paused || !slot) {
       mode = !current.enabled ? 'off' : paused && slot ? 'paused' : 'noslot';
       stopBreakdowns();
+      rankedShares.clear();
       restore(slot);
       if (mode !== 'noslot' && slot) showBar(slot, { mode }, false);
       else hideBar();
@@ -246,16 +261,23 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     cleanMarks(slot);
 
     const reorder = isFeaturedSort(location.search) && reorders(slot);
-    const children = Array.from(slot.children);
+    const children = [...slot.children];
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
     if (settleAt || next !== pendingView) trackResults(next, cards);
     lastResults = cards.map(parse);
     // sift returns IDs for this run only. Async lookups use the element and ASIN.
-    const products: Product[] = lastResults.map((data, id) => ({ id, ...data, breakdown: breakdowns.get(data.asin) }));
+    const checking = usesBreakdowns(current);
+    if (!reorder || !current.sortByScore || !checking) rankedShares.clear();
+    const products: Product[] = lastResults.map((data, id) => {
+      const { asin } = data;
+      const breakdown = breakdowns.get(asin);
+      if (!rankedShares.has(asin)) rankedShares.set(asin, breakdown?.state === 'ready' ? breakdown.oneStarPct : undefined);
+      return { id, ...data, breakdown, rankingOneStarPct: checking ? rankedShares.get(asin) : undefined };
+    });
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
-    if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
+    if (checking) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
     if (locked) settleAt = 0;
     const result = sift(products, current, locked);
@@ -380,18 +402,11 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   function formatReasons(reasons: HiddenReason[]): string {
     return reasons
       .map((reason) => {
-        switch (reason.kind) {
-          case 'stars':
-            return t('card_hidden_stars', stars.format(reason.value), stars.format(reason.threshold));
-          case 'ratings':
-            return t('card_hidden_ratings', count.format(reason.value), count.format(reason.threshold));
-          case 'fiveStar':
-            return t('card_hidden_five_star', count.format(reason.value), count.format(reason.threshold));
-          case 'oneStar':
-            return t('card_hidden_one_star', count.format(reason.value), count.format(reason.threshold));
-          default:
-            return t(`card_hidden_${reason.kind}`);
-        }
+        // The messages for `fiveStar` and `oneStar` are `card_hidden_five_star` and `card_hidden_one_star`.
+        const name = `card_hidden_${reason.kind.replace('Star', '_star')}`;
+        if (!('value' in reason)) return t(name);
+        const { format } = reason.kind === 'stars' ? starFormat : countFormat;
+        return t(name, format(reason.value), format(reason.threshold));
       })
       .join(' · ');
   }

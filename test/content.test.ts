@@ -1116,6 +1116,120 @@ describe('breakdowns', () => {
     expect(ordered()).toHaveLength(0);
   });
 
+  describe('1★ shares in the score order', () => {
+    // The same rating and number of ratings, so only the 1★ share can separate them.
+    const TIED = searchPage(...['A', 'B', 'C'].map((asin) => rated(asin, 4.6, 2000)));
+    const PCTS: Record<string, number[]> = { A: [83, 9, 2, 1, 5], B: [80, 12, 4, 1, 3], C: [76, 16, 5, 2, 1] };
+    const settings = { ratingBars: true, sortByScore: true, minResults: 0 };
+    const cache = (...asins: string[]) =>
+      fakeBrowser.storage.local.set(
+        Object.fromEntries(
+          asins.map((asin) => {
+            const [fiveStarPct, four, three, two, oneStarPct] = PCTS[asin]!;
+            return [`bd:${location.hostname}:${asin}`, { at: Date.now(), fiveStarPct, oneStarPct, middlePcts: [four, three, two] }];
+          }),
+        ),
+      );
+    const byOrder = () =>
+      [...slot().querySelectorAll<HTMLElement>('[data-shortlister-state="pass"]')]
+        .sort((a, b) => Number(order(a)) - Number(order(b)))
+        .map((element) => element.dataset.asin);
+    let fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+
+    beforeEach(async () => {
+      fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+        new Response(popover(PCTS[new URL(String(input)).searchParams.get('asin')!]!)),
+      );
+      vi.stubGlobal('fetch', fetch);
+      await saveSettings(settings);
+    });
+
+    const resort = {
+      'turning Sort by score off and on': async () => {
+        await saveSettings({ ...settings, sortByScore: false });
+        await saveSettings(settings);
+      },
+      'pausing and resuming': async () => {
+        barButton('Pause').click();
+        barButton('Resume').click();
+      },
+      'picking another sort and coming back to Featured': async () => {
+        for (const path of ['/s?k=cable&s=price-asc-rank', '/s?k=cable']) {
+          history.replaceState(null, '', path);
+          document.body.append(document.createElement('div'));
+          await flush();
+        }
+      },
+    };
+
+    test('cached shares count from the first sort, without a request', async () => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      expect(observed).toHaveLength(0);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    test('a result without a cached share counts as average', async () => {
+      await cache('A', 'C');
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      await cache('B', 'C');
+      await fakeBrowser.storage.local.remove(`bd:${location.hostname}:A`);
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['C', 'A', 'B']);
+    });
+
+    test.each(Object.keys(resort) as (keyof typeof resort)[])('replies move nothing until %s', async (how) => {
+      await load('/s?k=cable', TIED);
+      for (const asin of ['C', 'A', 'B']) {
+        intersect!([cardEl(asin)]);
+        await flush();
+        expect(byOrder()).toEqual(['A', 'B', 'C']);
+      }
+      await saveSettings({ ...settings, hideSponsored: false });
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      await saveSettings(settings);
+      await resort[how]();
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    test('new results in the same page use cached shares', async () => {
+      await cache('A', 'B', 'C');
+      await load('/s?k=charger', PAGE_TWO);
+      history.replaceState(null, '', '/s?k=cable');
+      slot().innerHTML = cardContent(TIED);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(byOrder()).toEqual(['C', 'B', 'A']);
+    });
+
+    test('with the filters and bars off, the score alone decides and the cache is not read', async () => {
+      await cache('A', 'B', 'C');
+      await saveSettings({ sortByScore: true, minResults: 0 });
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      expect(createBreakdownLoader).not.toHaveBeenCalled();
+      await saveSettings(settings);
+      await saveSettings({ sortByScore: true, minResults: 0 });
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    test('a failed cache read still shows the results by score', async () => {
+      await cache('A', 'B', 'C');
+      const get: (keys?: null | string | string[]) => Promise<Record<string, unknown>> =
+        fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local);
+      const read = vi.spyOn(fakeBrowser.storage.local, 'get') as unknown as ReturnType<typeof vi.fn<typeof get>>;
+      read.mockImplementation(async (keys) => {
+        if (Array.isArray(keys) && keys.length > 2) throw new Error('storage unavailable');
+        return get(keys);
+      });
+      await load('/s?k=cable', TIED);
+      expect(byOrder()).toEqual(['A', 'B', 'C']);
+    });
+  });
+
   describe('rating bars', () => {
     const bars = (asin: string) => cardEl(asin).querySelector<HTMLElement>('[data-shortlister-rating-bars]');
     const widths = (asin: string) =>

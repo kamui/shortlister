@@ -389,6 +389,61 @@ describe('order', () => {
   });
 });
 
+describe('1★ shares in the score order', () => {
+  const sorted = settings({ minResults: 0, sortByScore: true });
+  const open = { stars: 1, ratings: 0 };
+  const share = (rating: number, count: number, rankingOneStarPct?: number) => card(rating, count, { rankingOneStarPct });
+  const order = (cards: Product[], overrides: Partial<Settings> = {}) =>
+    shownIds(sift(cards, { ...sorted, ...overrides }, open)).map((id) => cards.findIndex((c) => c.id === id));
+
+  test('fewer 1★ ratings come first when the rating and number of ratings match', () => {
+    // The pair from #87: B has more 5★ ratings, but 5% of its ratings are 1★ and only 1% of A's are.
+    expect(order([share(4.6, 2000, 5), share(4.6, 2000, 1)])).toEqual([1, 0]);
+    expect(order([share(4.6, 2000, 1), share(4.6, 2000, 5)])).toEqual([0, 1]);
+  });
+
+  test('a clear winner stays first however many 1★ ratings it has', () => {
+    expect(order([share(4.8, 5000, 100), share(4.6, 5000, 0), share(4.5, 5000, 0)])).toEqual([0, 1, 2]);
+  });
+
+  test('a small sample gains little from having no 1★ ratings', () => {
+    const cards = [share(4.6, 20000, 3), share(4.6, 25, 0), share(4.4, 3000, 3)];
+    expect(order(cards)).toEqual([0, 1, 2]);
+  });
+
+  test('a big seller with a typical share does not fall behind one with few ratings', () => {
+    const cards = [share(4.5, 20000, 3), share(4.5, 30, 3), share(4.4, 900, 3), share(4.6, 900, 3)];
+    expect(order(cards)).toEqual(order(cards.map(({ rating, ratingsCount }) => card(rating, ratingsCount))));
+  });
+
+  test('an unchecked result counts as average', () => {
+    const cards = [share(4.6, 2000, 5), share(4.6, 2000), share(4.6, 2000, 1), share(4.6, 2000)];
+    expect(order(cards)).toEqual([2, 1, 3, 0]);
+    // Nothing to compare one checked result with.
+    expect(order([share(4.6, 2000, 5), share(4.6, 2000)])).toEqual([0, 1]);
+    expect(order([share(4.6, 2000), share(4.6, 2000, 0)])).toEqual([0, 1]);
+  });
+
+  test('a result falling back cannot lift a third one past an unchecked one', () => {
+    const cards = [share(4.4, 300, 9), share(4.5, 5), share(4.3, 5, 0), share(4.3, 2000, 0), share(4.4, 2000)];
+    expect(order(cards.map(({ rating, ratingsCount }) => card(rating, ratingsCount)))).toEqual([4, 0, 1, 2, 3]);
+    // Swapping only the checked ones would put the 4.3★ above the unchecked 4.5★, with 5 ratings each.
+    expect(order(cards)).toEqual([4, 1, 2, 0, 3]);
+  });
+
+  test('equal shares keep the input order', () => {
+    expect(order([share(4.6, 2000, 2), share(4.6, 2000, 2), share(4.6, 2000, 2)])).toEqual([0, 1, 2]);
+  });
+
+  test('only the score order uses them', () => {
+    const cards = [share(4.6, 2000, 5), share(4.6, 2000, 1)];
+    expect(order(cards, { sortByScore: false })).toEqual([0, 1]);
+    const result = sift(cards, { ...sorted, minResults: 2 }, { stars: 4.7, ratings: 0 });
+    expect(placements(result)).toEqual(['fallback', 'fallback']);
+    expect(shownIds(result)).toEqual(ids(cards));
+  });
+});
+
 describe('breakdown filters', () => {
   const filters = settings({ minResults: 0, ...bothFilters });
   const locked = { stars: 4.0, ratings: 10 };
@@ -679,6 +734,36 @@ describe('properties', () => {
       }
     });
     expect(resolved).toBeGreaterThan(1000);
+  });
+
+  test('1★ shares only swap close scores and never change what is shown', () => {
+    forAllPages(({ products, settings, locked, random }, before) => {
+      const shares = new Map(products.map((p) => [p.id, random() < 0.6 ? Math.floor(random() * 101) : undefined]));
+      const ranked = products.map((p) => ({ ...p, rankingOneStarPct: shares.get(p.id) }));
+      const after = sift(ranked, settings, locked);
+      const { shown: was, ...rest } = before;
+      const { shown: now, ...others } = after;
+      check(JSON.stringify(rest) === JSON.stringify(others), 'something besides the order changed');
+      const sortKey = (entry: SiftResult['shown'][number]) => entry.id;
+      const sorted = (shown: SiftResult['shown']) => JSON.stringify([...shown].sort((a, b) => sortKey(a) - sortKey(b)));
+      check(sorted(was) === sorted(now), 'a different set is shown');
+      now.forEach((entry, i) => {
+        if (entry.id === was[i]!.id) return;
+        check(settings.sortByScore, 'moved a card in page order');
+        check(entry.placement === 'pass' || entry.placement === 'pending', `moved a ${entry.placement} card`);
+      });
+      const unchecked = (shown: SiftResult['shown']) => shown.filter(({ id }) => shares.get(id) === undefined).map(({ id }) => id);
+      check(unchecked(now).join() === unchecked(was).join(), 'reordered cards with no share');
+      // The shares can't outweigh a tenth of a star.
+      const position = new Map(now.map((entry, i) => [entry.id, i]));
+      const kept = was.filter(({ placement }) => placement === 'pass' || placement === 'pending').map(({ id }) => products[id]!);
+      for (const a of kept) {
+        for (const b of kept) {
+          if (!settings.sortByScore || after.pageUnreadable || t(a.rating!) <= t(b.rating!) || a.ratingsCount !== b.ratingsCount) continue;
+          check(position.get(a.id)! < position.get(b.id)!, `${b.rating}★ passed ${a.rating}★ with the same number of ratings`);
+        }
+      }
+    });
   });
 
   test('computed thresholds match the top k by score, and every top-k entry passes them', () => {

@@ -19,6 +19,8 @@ export interface Product {
   ratingsCount: number | null;
   sponsored: boolean;
   breakdown?: Breakdown;
+  /** The 1★ share the score order may use. The caller fixes it at each sort, so a reply can't move a card. */
+  rankingOneStarPct?: number;
 }
 
 export type Placement = 'pass' | 'pending' | 'fallback' | 'unrated';
@@ -63,6 +65,11 @@ const tenths = (stars: number): number => Math.round(stars * 10);
 
 const byScore = (a: Card, b: Card): number => b.score - a.score;
 
+// Each point of 1★ share above or below the page's average moves a rating by 0.005★, up to 0.025★. That's a quarter of
+// the smallest step Amazon shows, so it only settles results which already score about the same.
+const STARS_PER_ONE_STAR_POINT = 0.005;
+const MAX_ONE_STAR_POINTS = 5;
+
 export function sift(products: Product[], settings: Settings, locked?: Thresholds): SiftResult {
   const cards: Card[] = [];
   const rated: Card[] = [];
@@ -89,7 +96,11 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     cards.push(card);
   }
 
-  if (unreadable * 2 > products.length - sponsoredHidden) return unreadablePage(products);
+  if (unreadable * 2 > products.length - sponsoredHidden) {
+    // Show everything, with the counters of an empty page.
+    const shown = products.map(({ id }) => ({ id, placement: 'pass' as const, unchecked: false }));
+    return { ...sift([], settings), shown, thresholds: null, pageUnreadable: true };
+  }
 
   const pool = uniquePool(rated);
   const score = scorer(pool, settings);
@@ -145,15 +156,18 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
   }
 
   const kept = rated.filter((card) => card.status === 'pass' || card.status === 'pending');
-  if (settings.sortByScore) kept.sort(byScore);
+  if (settings.sortByScore) {
+    scoreOneStars(kept, score);
+    kept.sort(byScore);
+  }
   const fallback = rated.filter((card) => card.status === 'fallback').sort(byScore);
 
-  const shown: SiftResult['shown'] = [];
-  for (const card of kept) shown.push(shownEntry(card, card.status === 'pending' ? 'pending' : 'pass'));
-  for (const card of fallback) shown.push(shownEntry(card, 'fallback'));
-  if (settings.showUnrated) {
-    for (const card of cards) if (card.status === 'unrated') shown.push(shownEntry(card, 'unrated'));
-  }
+  const unrated = settings.showUnrated ? cards.filter((card) => card.status === 'unrated') : [];
+  const shown = [...kept, ...fallback, ...unrated].map(({ product, status, unchecked }) => ({
+    id: product.id,
+    placement: status as Placement,
+    unchecked,
+  }));
 
   const hidden: SiftResult['hidden'] = [];
   for (const card of cards) {
@@ -172,21 +186,6 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     ratingBars,
     breakdownUnavailable,
     pageUnreadable: false,
-  };
-}
-
-function unreadablePage(products: Product[]): SiftResult {
-  return {
-    shown: products.map(({ id }) => ({ id, placement: 'pass', unchecked: false })),
-    hidden: [],
-    thresholds: null,
-    fallbackStep: 0,
-    fallbackAdded: 0,
-    sponsoredHidden: 0,
-    awaitingBreakdown: [],
-    ratingBars: new Map(),
-    breakdownUnavailable: 0,
-    pageUnreadable: true,
   };
 }
 
@@ -222,6 +221,18 @@ function scorer(pool: PoolEntry[], { minRatings }: Settings): Score {
   const weight = Math.max(minRatings, median);
 
   return (stars, count) => (weight * mean + count * stars) / (weight + count);
+}
+
+/** Lets the 1★ share settle close calls. A result without one counts as average, so its score stays as it is. */
+function scoreOneStars(cards: Card[], score: Score) {
+  const known = cards.filter((card) => card.product.rankingOneStarPct !== undefined);
+  const average = known.reduce((sum, card) => sum + card.product.rankingOneStarPct!, 0) / known.length;
+  for (const card of known) {
+    const points = card.product.rankingOneStarPct! - average;
+    const bounded = Math.max(-MAX_ONE_STAR_POINTS, Math.min(MAX_ONE_STAR_POINTS, points));
+    // Going through the score gives a share from few ratings little say, as it does for the rating itself.
+    card.score = score(card.rating - bounded * STARS_PER_ONE_STAR_POINT, card.count);
+  }
 }
 
 function chooseThresholds(pool: PoolEntry[], score: Score, { minStars, minRatings, shortlist }: Settings): Thresholds {
@@ -279,8 +290,4 @@ function hiddenReasons(
     default:
       return null;
   }
-}
-
-function shownEntry(card: Card, placement: Placement): SiftResult['shown'][number] {
-  return { id: card.product.id, placement, unchecked: card.unchecked };
 }

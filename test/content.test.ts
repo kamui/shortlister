@@ -367,6 +367,24 @@ describe('first apply', () => {
       expect([sortMenu().value, byOrder()]).toEqual(['ratings', BY_RATINGS]);
     });
 
+    test('reads prices only while the page is sorted by price', async () => {
+      const prices = () => vi.mocked(sift).mock.lastCall![0].map(({ price }) => price);
+      const none = [null, null, null, null];
+      await load('/s?k=filters', FILTERS);
+      for (const sort of ['score', 'ratings', 'amazon'] as const) {
+        pickSort(sort);
+        expect(prices()).toEqual(none);
+      }
+      pickSort('price');
+      expect(prices()).toEqual([19.99, 13.99, 2.99, 16.49]);
+      pickSort('score');
+      expect(prices()).toEqual(none);
+
+      await saveSettings({ ...settings, sortBy: 'price' });
+      await load('/s?k=filters&s=price-asc-rank', FILTERS);
+      expect(prices()).toEqual(none);
+    });
+
     test('a new default reorders a page with no pick', async () => {
       await load('/s?k=filters', FILTERS);
       await saveSettings({ ...settings, sortBy: 'price' });

@@ -1,4 +1,4 @@
-import type { Settings } from './settings-model';
+import type { Settings, Sort } from './settings-model';
 
 export interface RatingShares {
   fiveStarPct: number;
@@ -71,9 +71,12 @@ interface Card {
 const tenths = (stars: number): number => Math.round(stars * 10);
 
 const byScore = (a: Card, b: Card): number => b.score - a.score;
-const byRatings = (a: Card, b: Card): number => b.count - a.count;
-// Two missing prices subtract to NaN, and count as equal.
-const byPrice = (a: Card, b: Card): number => (a.product.price ?? Infinity) - (b.product.price ?? Infinity) || 0;
+// Score also weighs 1★ shares, and Amazon order needs no comparison.
+const BY_SORT: Record<Exclude<Sort, 'score' | 'amazon'>, (a: Card, b: Card) => number> = {
+  // Two missing prices subtract to NaN, and count as equal.
+  price: (a, b) => (a.product.price ?? Infinity) - (b.product.price ?? Infinity) || 0,
+  ratings: (a, b) => b.count - a.count,
+};
 
 // Each point of 1★ share above or below what's typical moves a rating by about 0.005★, levelling off below 0.025★.
 // That's a quarter of the smallest step Amazon shows, so it only settles results which already score about the same.
@@ -173,7 +176,7 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
     oneStarLevel = scoreOneStars(rated, score, oneStarLevel);
     kept.sort(byScore);
   } else if (settings.sortBy !== 'amazon') {
-    for (const group of [kept, fallback, unrated]) group.sort(settings.sortBy === 'price' ? byPrice : byRatings);
+    for (const group of [kept, fallback, unrated]) group.sort(BY_SORT[settings.sortBy]);
   }
 
   const shown = [...kept, ...fallback, ...unrated].map(({ product, status, unchecked }) => ({

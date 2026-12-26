@@ -3,7 +3,7 @@ export interface Range {
   max: number;
 }
 
-/** The orders both menus offer, in the order they list them. The first is the default. */
+/** The orders both menus offer, in the order they list them. */
 export const SORTS = ['score', 'price', 'ratings', 'amazon'] as const;
 export type Sort = (typeof SORTS)[number];
 

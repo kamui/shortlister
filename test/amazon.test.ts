@@ -249,6 +249,11 @@ describe('readPrice', () => {
     expect(priceOf(freeWith(null))).toBe(0);
   });
 
+  test('a line under a price above zero changes nothing', () => {
+    const promotion = '<div class="a-row a-size-base a-color-secondary"><span>Save 5% on 2 select items</span></div>';
+    expect(priceOf(`<div data-cy="price-recipe">${priceBlock('$13.99')}${promotion}</div>`)).toBe(13.99);
+  });
+
   test('takes the one-time price over the ones for other offers', () => {
     expect(priceOf(priceBlock('$10.15') + priceBlock('$12.59'))).toBe(10.15);
   });

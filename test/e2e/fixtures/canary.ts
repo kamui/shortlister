@@ -8,7 +8,7 @@ const LOCALES: Record<string, Fixture['locale']> = {
   'www.amazon.co.jp': 'ja',
 };
 
-/** 30 cards: 27 organic and 2 sponsored rated cards, and 1 unrated card, so each parse rate is 29/30. */
+/** 30 cards: 27 organic and 2 sponsored rated cards, and 1 unrated card, so the rating and popover rates are 29/30. All have a price. */
 function cards(prefix: string): Fixture['cards'] {
   return Array.from({ length: 30 }, (_, i) => {
     const asin = `${prefix}-${String(i + 1).padStart(2, '0')}`;

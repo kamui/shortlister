@@ -60,7 +60,7 @@ export type Batch = { owner: string; changes: Edits; time: number; sequence: num
 export const stampKey = (field: string) => 'settingsWrite:' + field;
 export const requestSwitches: readonly Field[] = ['enabled', 'ratingBars', 'fiveStar', 'oneStar'];
 export const offKey = (field: string) => 'settingsOff:' + field;
-/** `legacy` is what the 0.2.1 settings object held for this field at the time of the write. */
+/** `legacy` is the value the 0.2.1 settings object gave this field at the time of the write, in today's format. */
 export type Stamp = { id: string; owner: string; sequence: number; legacy?: Value; afterOff?: string | null };
 
 // The worker picks a fresh write ID on each retry. The popup submission stays the same.

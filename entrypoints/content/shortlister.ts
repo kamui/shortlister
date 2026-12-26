@@ -285,6 +285,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const sort = isFeaturedSort(location.search) && reorders(slot) ? (pageSort ?? current.sortBy) : null;
     current = { ...current, sortBy: sort ?? 'amazon' };
     const reorder = current.sortBy !== 'amazon';
+    // Set before the cards are parsed, which reads prices only for this order.
     lastSort = sort;
     const children = [...slot.children];
     const cards = findResultCards(document);

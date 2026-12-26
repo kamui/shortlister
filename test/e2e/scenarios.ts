@@ -926,8 +926,28 @@ export const SCENARIOS: Scenario[] = [
           return root.querySelector('select')!.value === 'ratings';
         });
       }
-      assert.equal(server.popovers.length, 0, 'sorting sends no requests');
-      Object.assign(details, { bar: before });
+      assert.equal(server.popovers.length, 0, 'sorting sends no requests of its own');
+
+      // A pick can bring unchecked results near the screen. They're checked like any others there, within the same limit.
+      const checked = FIXTURES.breakdown;
+      await presetSettings(page, { fiveStar: { enabled: true, minPct: 70 } });
+      await page.setViewport({ width: 1280, height: 420 });
+      server.reset();
+      await openSearch(page, urlOf(checked, 'breakdown'));
+      await settleBreakdowns(page);
+      const onLoad = server.popovers.length;
+      await pickSort(page, 'ratings');
+      await settleBreakdowns(page);
+      const afterPick = server.popovers.length;
+      assert.ok(onLoad < afterPick, `results a pick brings near the screen are checked (${onLoad}, then ${afterPick})`);
+      for (const sort of ['score', 'amazon', 'ratings'] as const) {
+        await pickSort(page, sort);
+        await settleBreakdowns(page);
+      }
+      const requested = popoverAsins(server);
+      assert.ok(requested.length <= 20, `picks stay within the limit of 20 (${requested.length})`);
+      assert.equal(new Set(requested).size, requested.length, 'no result is checked twice');
+      Object.assign(details, { bar: before, requests: { onLoad, afterPick, afterMorePicks: requested.length } });
     },
   },
 ];

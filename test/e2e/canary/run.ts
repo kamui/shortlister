@@ -4,7 +4,6 @@ import { parseArgs } from 'node:util';
 import type { HTTPResponse, Page } from 'puppeteer-core';
 import {
   browserVersion,
-  clickBarButton,
   close,
   launch,
   resolveExecutable,
@@ -57,12 +56,13 @@ const { values } = parseArgs({
     simulate: { type: 'string', default: 'none' },
     stores: { type: 'string', default: STORES.join(',') },
     headed: { type: 'boolean', default: false },
+    strict: { type: 'boolean', default: false },
     screenshots: { type: 'string' },
     out: { type: 'string', default: join(ROOT, '.canary') },
   },
 });
 
-const usage = `Usage: bun run canary [--browser chrome,firefox] [--target live|fixtures] [--simulate ${SIMULATIONS.join('|')}] [--stores ${STORES.join(',')}] [--headed] [--screenshots <dir>] [--out <dir>]`;
+const usage = `Usage: bun run canary [--browser chrome,firefox] [--target live|fixtures] [--simulate ${SIMULATIONS.join('|')}] [--stores ${STORES.join(',')}] [--headed] [--strict] [--screenshots <dir>] [--out <dir>]`;
 const browsers = values.browser.split(',') as BrowserName[];
 const target = values.target as Target;
 const simulate = values.simulate as Simulation;
@@ -123,8 +123,16 @@ console.log(`\n${summary(reports, verdict)}`);
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `debug=${allPages.some((page) => page.outcome !== 'pass')}\n`);
 }
-// In Actions the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
-process.exit(verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true' ? 1 : 0);
+// In canary.yml the report job owns the verdict across both browser jobs; a browser job fails only when the harness does.
+let failed = verdict === 'fail' && process.env.GITHUB_ACTIONS !== 'true';
+// --strict is for a run nothing else judges, such as ci.yml's, so a page which couldn't be checked fails it too.
+if (values.strict) {
+  const unpassed = allPages.filter((page) => page.outcome !== 'pass');
+  failed = allPages.length === 0 || unpassed.length > 0;
+  const names = unpassed.map((page) => `${page.browser} ${page.search} (${page.outcome})`);
+  if (failed) console.error(`--strict: ${names.length ? `these pages didn't pass: ${names.join(', ')}` : 'no pages were checked'}`);
+}
+process.exit(failed ? 1 : 0);
 
 async function checkPage(name: BrowserName, executable: string, extensionDir: string, search: Search): Promise<PageResult> {
   const url = searchUrl(search.host, search.query, `${search.params}&language=${search.lang.replace('-', '_')}`);
@@ -139,15 +147,16 @@ async function checkPage(name: BrowserName, executable: string, extensionDir: st
   return { ...base, ...judgePage(first, second), attempts: [first, second] };
 }
 
-/** Waits until the last page load is at least LOAD_SPACING_MS old, then claims the next slot. */
+/** On live Amazon, waits until the last page load is at least LOAD_SPACING_MS old. Then claims the next slot. */
 async function spaced(): Promise<void> {
-  await sleepUntil(lastLoadAt + LOAD_SPACING_MS);
+  await waitForAmazon(lastLoadAt + LOAD_SPACING_MS);
   lastLoadAt = Date.now();
 }
 
-async function sleepUntil(time: number) {
+/** Waits until `time`, but only on live Amazon. The fixture server needs no spacing. */
+async function waitForAmazon(time: number) {
   const wait = time - Date.now();
-  if (wait > 0) await Bun.sleep(wait);
+  if (wait > 0 && !server) await Bun.sleep(wait);
 }
 
 type Api = { shortlisterCanary: ProbeApi };
@@ -162,7 +171,7 @@ async function attempt(
   notBefore: number,
 ): Promise<Attempt> {
   const stem = `${name}-${search.id}-${n}`;
-  await sleepUntil(notBefore);
+  await waitForAmazon(notBefore);
   let session: Session | undefined;
   let page: Page | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -322,11 +331,9 @@ async function checkResults(page: Page, status: number | null, stem: string): Pr
 
 async function checkPause(page: Page): Promise<Check> {
   try {
-    await clickBarButton(page, 'pause');
-    await page.waitForFunction(() => document.querySelector('[data-shortlister-state]') === null, {
-      timeout: WAIT_MS,
-      polling: 50,
-    });
+    await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.pause());
+    // The bar is back once Shortlister has run again.
+    await page.waitForSelector('[shortlister-status-bar]', { timeout: WAIT_MS });
     const restored = await page.evaluate(() => (globalThis as unknown as Api).shortlisterCanary.restored());
     const problems = [
       restored.shortlisterAttributes > 0 ? `${restored.shortlisterAttributes} elements keep data-shortlister-*` : '',

@@ -45,6 +45,7 @@ export function listenForSettingsEdits() {
   const enqueue = (id: string, batch: Batch) => {
     if (batches.has(id)) return;
     batches.add(id);
+    const stored = flatten(fromStorage(raw));
     for (const key of fields) {
       const edit = batch.changes[key];
       if (!edit) continue;
@@ -52,8 +53,10 @@ export function listenForSettingsEdits() {
       const revision = revisions[key];
       if (revision && revision.time > batch.time && (!revision.stamp || edit.baseId !== revision.stamp)) continue;
       revisions[key] = { time: batch.time };
-      const previous = pending[key];
       const stamp = stampFor(key);
+      // A popup opened after sync may already have a newer starting point than the checkpoint.
+      const current = edit.from === stored[key] && edit.baseId === (stamp?.id ?? null);
+      const previous = current ? undefined : pending[key];
       const earlier = stamp?.owner === batch.owner && stamp.sequence < batch.sequence;
       pending[key] = {
         owner: batch.owner, sequence: batch.sequence,

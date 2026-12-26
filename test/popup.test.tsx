@@ -1905,3 +1905,26 @@ test('a local opt-out saved after a successful replay supersedes the original en
   expect(await loadSettings()).toEqual(filtersOff);
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });
+
+test.each([false, true])('a new opt-out after sync replaces an older failed enable on restart (stamped %s)', async (stamped) => {
+  const set = await renderPopup(filtersOff);
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  cleanup();
+  vi.clearAllTimers();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  await fakeBrowser.storage.sync.set({ ratingBars: true, ...(stamped ? barsStamp : {}) });
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(true);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  await restartWriter();
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});

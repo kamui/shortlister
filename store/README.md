@@ -79,7 +79,7 @@ What the code does, behind every store's privacy answers:
 | The percentage of ratings at each star level, with store, product ID and time | Local extension storage, used for 24 hours | No |
 | Thresholds, the settings they came from, and pause state, filed under the search page's address | The Amazon site's session storage in that tab, where the site's scripts can read it | Not sent by Shortlister |
 | Settings, with random labels for the last writes and opt-outs | Sync storage | Only through the browser's own sync, if the user has it on |
-| Settings edits waiting to save, and a short-lived record of an interrupted save | Local extension storage, until the edits save or are replaced. The record expires after five minutes and is removed when the extension next runs | No |
+| Settings edits waiting to save, with their times and a random label for the popup, and a short-lived record of an interrupted save | Local extension storage, until the edits save or are replaced. The record expires after five minutes and is removed when the extension next runs | No |
 
 Shortlister sends nothing to its developer, and has no analytics, ads or servers.
 

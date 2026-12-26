@@ -1,65 +1,74 @@
 import { browser } from '#imports';
-import { DEFAULT_SETTINGS, normalizeSettings, type Settings } from './settings-model';
+import { fields, flatten } from './settings-edits';
+import { normalizeSettings, type Settings } from './settings-model';
 
-// Older versions replace the whole settings object on every save. Keep the opt-out where they can't erase it.
-const KEY = 'settings';
-const BARS = 'ratingBars';
+type Stored = Record<string, unknown>;
+export const readSettings = () => browser.storage.sync.get(null);
 
-export function fromStorage(raw: unknown, ratingBars: unknown): Settings {
-  const settings = normalizeSettings(raw);
-  settings.ratingBars = typeof ratingBars === 'boolean' ? ratingBars : DEFAULT_SETTINGS.ratingBars;
-  return settings;
+// Existing installs have one settings object. Each field gets its own sync key on its first edit.
+// The bars switch has always had its own key, even if a preview build also put it in settings.
+export function fromStorage(stored: Stored): Settings {
+  return normalizeSettings(stored.settings, stored);
 }
 
 export async function loadSettings(): Promise<Settings> {
-  const stored = await browser.storage.sync.get([KEY, BARS]);
-  return fromStorage(stored[KEY], stored[BARS]);
+  return fromStorage(await readSettings());
 }
 
-/** Writes immediately; `storage.sync` allows 120 writes a minute, so frequent callers must batch. */
-export async function saveSettings(settings: Settings, keys = { settings: true, ratingBars: true }): Promise<void> {
-  const { ratingBars, ...rest } = normalizeSettings(settings);
-  await browser.storage.sync.set({ ...(keys.settings && { [KEY]: rest }), ...(keys.ratingBars && { [BARS]: ratingBars }) });
+/** Replace all settings, including any fields already stored separately. */
+export async function saveSettings(settings: Settings): Promise<void> {
+  const next = normalizeSettings(settings);
+  const { ratingBars, ...rest } = next;
+  const values = flatten(next);
+  const stored = await readSettings();
+  const replacement: Stored = { settings: rest, ratingBars };
+  for (const key of fields) {
+    if (key in stored) replacement[key] = values[key];
+  }
+  await browser.storage.sync.set(replacement);
 }
 
-type Changes = Record<string, { newValue?: unknown }>;
+type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
 
-export function watchSettings(cb: (settings: Settings) => void, initial?: Promise<Settings>): () => void {
-  let snapshot: Settings | undefined;
+export function watchSettings(cb: (settings: Settings) => void, initial?: Promise<Stored>): () => void {
+  return watchChanges((next) => cb(next), initial);
+}
+
+export function watchChanges(cb: (settings: Settings, changes: Changes) => void, initial?: Promise<Stored>): () => void {
+  let snapshot: Stored | undefined;
   let pending: Changes | undefined;
   let reading = false;
   let stopped = false;
 
   const apply = (changes: Changes) => {
-    const raw = KEY in changes ? changes[KEY]?.newValue : snapshot;
-    const bars = BARS in changes ? changes[BARS]?.newValue : snapshot?.ratingBars;
-    snapshot = fromStorage(raw, bars);
-    cb(snapshot);
+    for (const key in changes) {
+      const value = changes[key]?.newValue;
+      if (value == null) delete snapshot![key];
+      else snapshot![key] = value;
+    }
+    cb(fromStorage(snapshot!), changes);
   };
 
-  // A change can arrive before the initial read. Keep it even if the read returns an older value.
-  const seed = (read: Promise<Settings>, retry = true) => {
+  const seed = (read: Promise<Stored>, retry = true) => {
     reading = true;
     void read.then(
-      (settings) => {
-        if (stopped || snapshot) return;
-        snapshot = settings;
+      (stored) => {
+        if (stopped) return;
+        snapshot = { ...stored };
         if (pending) apply(pending);
         pending = undefined;
       },
       () => {
         reading = false;
-        if (!stopped && !snapshot && pending && retry) seed(loadSettings(), false);
+        if (!stopped && pending && retry) seed(readSettings(), false);
       },
     );
   };
 
   const listener = (changes: Changes) => {
-    if (!(KEY in changes || BARS in changes)) return;
     if (snapshot) return apply(changes);
     pending = { ...pending, ...changes };
-    if (KEY in pending && BARS in pending) apply(pending);
-    else if (!reading) seed(loadSettings());
+    if (!reading) seed(readSettings());
   };
   browser.storage.sync.onChanged.addListener(listener);
   if (initial) seed(initial);

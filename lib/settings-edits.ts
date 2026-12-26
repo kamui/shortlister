@@ -10,7 +10,7 @@ export function retryDelay(failures: number) {
 }
 
 // A rule's switch and its number can be edited independently.
-function flatten({ shortlist, fiveStar, oneStar, ...rest }: Settings) {
+export function flatten({ shortlist, fiveStar, oneStar, ...rest }: Settings) {
   return {
     ...rest,
     shortlist: shortlist.enabled,
@@ -23,9 +23,10 @@ function flatten({ shortlist, fiveStar, oneStar, ...rest }: Settings) {
 }
 
 type Values = ReturnType<typeof flatten>;
-type Field = keyof Values;
-export const fields = Object.keys(flatten(DEFAULT_SETTINGS)) as Field[];
-type Edit = { from: number | boolean; to: number | boolean };
+export type Field = keyof Values;
+// Readers in the content script don't need the writer's field list.
+export const fields = /* @__PURE__ */ Object.keys(/* @__PURE__ */ flatten(DEFAULT_SETTINGS)) as Field[];
+export type Edit = { from: number | boolean; to: number | boolean };
 export type Edits = Partial<Record<Field, Edit>>;
 
 export function edits(before: Settings, after: Settings): Edits {
@@ -53,8 +54,14 @@ export function apply(settings: Settings, changes: Edits): Settings {
   };
 }
 
-export async function sendEdits(changes: Edits): Promise<void> {
-  await browser.runtime.sendMessage({ type: 'save-settings', changes });
+export const QUEUE_PREFIX = 'settings-edit:';
+export type Batch = { owner: string; changes: Edits; time: number };
+export type Stamp = { id: string; owners: Partial<Record<Field, string>> };
+
+export function queueEdits(owner: string, changes: Edits) {
+  const batch: Batch = { owner, changes, time: Date.now() };
+  const id = QUEUE_PREFIX + crypto.randomUUID();
+  return () => browser.storage.local.set({ [id]: batch });
 }
 
 export function hasEdits(changes: Edits) {

@@ -6,8 +6,8 @@ import { HOLD_DELAY_MS, HOLD_REPEAT_MS, TYPING_DEBOUNCE_MS } from '../entrypoint
 import { hostPermissions } from '../lib/amazon-domains';
 import { MAX_RETRY_MS, WRITE_INTERVAL_MS } from '../lib/settings-edits';
 import { listenForSettingsEdits } from '../lib/settings-writer';
-import { loadSettings } from '../lib/settings';
-import { DEFAULT_SETTINGS, type Settings } from '../lib/settings-model';
+import { loadSettings, readSettings, watchSettings } from '../lib/settings';
+import { DEFAULT_SETTINGS, usesBreakdowns, type Settings } from '../lib/settings-model';
 
 type PermissionCheck = (permissions: { origins: string[] }) => Promise<boolean>;
 let contains: ReturnType<typeof vi.fn<PermissionCheck>>;
@@ -53,7 +53,7 @@ const toggle = (name: string) => screen.getByRole<HTMLInputElement>('switch', { 
 const stepper = (name: string, direction: 'up' | 'down') =>
   field(name).parentElement!.querySelector<HTMLButtonElement>(`.${direction}`)!;
 const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
-const settingsOnly = (next: Settings) => ({ settings: saved(next).settings });
+const written = (values: Record<string, number | boolean>) => ({ ...values, settingsWrite: expect.any(Object) });
 const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
 const info = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: `About ${name}` });
 const expanded = (name: string) => info(name).getAttribute('aria-expanded');
@@ -66,7 +66,7 @@ test('a switch persists immediately', async () => {
   fireEvent.click(toggle('Hide sponsored results'));
 
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, hideSponsored: false }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ hideSponsored: false }));
 });
 
 test('typing persists once after 400 ms', async () => {
@@ -79,7 +79,7 @@ test('typing persists once after 400 ms', async () => {
   expect(set).not.toHaveBeenCalled();
 
   await vi.advanceTimersByTimeAsync(1);
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ size: 25 }));
 });
 
 test('a change event persists immediately and shows the normalised value', async () => {
@@ -88,7 +88,7 @@ test('a change event persists immediately and shows the normalised value', async
   fireEvent.change(field('Shortlist size'), { target: { value: '99' } });
 
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 60 } }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ size: 60 }));
   expect(field('Shortlist size').value).toBe('60');
 });
 
@@ -99,7 +99,7 @@ test('pagehide flushes a pending write', async () => {
   fireEvent.input(field('Minimum results'), { target: { value: '5' } });
   window.dispatchEvent(new Event('pagehide'));
   await vi.advanceTimersByTimeAsync(0);
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, minResults: 5 }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ minResults: 5 }));
 
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
   expect(set).toHaveBeenCalledOnce();
@@ -117,7 +117,7 @@ test('pagehide flushes a commit that is waiting out the write interval', async (
   window.dispatchEvent(new Event('pagehide'));
   await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false }));
+  expect(set).toHaveBeenLastCalledWith(written({ hideSponsored: false }));
 });
 
 test('a trailing write waits while a field is being typed in', async () => {
@@ -135,7 +135,7 @@ test('a trailing write waits while a field is being typed in', async () => {
   await vi.advanceTimersByTimeAsync(1);
   expect(set).toHaveBeenCalledTimes(2);
   expect(set).toHaveBeenLastCalledWith(
-    settingsOnly({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false, shortlist: { enabled: true, size: 2 } }),
+    written({ hideSponsored: false, size: 2 }),
   );
 });
 
@@ -176,7 +176,7 @@ test('clearing a field after its typed value was saved restores the saved value'
   fireEvent.input(field('Shortlist size'), { target: { value: '2' } });
   fireEvent.input(field('Shortlist size'), { target: { value: '25' } });
   await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 25 } }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ size: 25 }));
 
   fireEvent.input(field('Shortlist size'), { target: { value: '' } });
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
@@ -223,7 +223,7 @@ test('commits within the write interval coalesce into one trailing write', async
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
 
   expect(writes.map((time) => time - start)).toEqual([0, 1000, 2000]);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 60 } }));
+  expect(set).toHaveBeenLastCalledWith(written({ size: 60 }));
 });
 
 test('rejected writes are retried after a delay that doubles up to a cap and resets on success', async () => {
@@ -264,7 +264,7 @@ test('a commit while a write is in flight waits for it to settle', async () => {
   write.resolve();
   await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly({ ...DEFAULT_SETTINGS, sortByScore: false, hideSponsored: false }));
+  expect(set).toHaveBeenLastCalledWith(written({ hideSponsored: false }));
 });
 
 test('an outside change during a write updates only the changed controls', async () => {
@@ -284,7 +284,7 @@ test('an outside change during a write updates only the changed controls', async
 
   pending.resolve();
   await settle();
-  await save(saved({ ...DEFAULT_SETTINGS, minResults: 9 }));
+  await save({ sortByScore: true, minResults: 9 });
   expect(field('Minimum results').value).toBe('9');
   expect(toggle('Sort by score').checked).toBe(true);
 });
@@ -334,7 +334,7 @@ test('an echo needs no further read and leaves a later edit alone', async () => 
   expect(get).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(get).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenLastCalledWith(written({ sortByScore: true }));
 });
 
 test('an outside change during an edit that ends unchanged applies immediately', async () => {
@@ -361,7 +361,7 @@ test('a stepper press steps by one, holding repeats, and writes stay one per int
   fireEvent.pointerDown(up, { button: 0 });
   expect(field('Shortlist size').value).toBe('11');
   await vi.advanceTimersByTimeAsync(0);
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 11 } }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ size: 11 }));
 
   await vi.advanceTimersByTimeAsync(HOLD_DELAY_MS);
   expect(field('Shortlist size').value).toBe('12');
@@ -372,7 +372,7 @@ test('a stepper press steps by one, holding repeats, and writes stay one per int
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
   expect(field('Shortlist size').value).toBe('15');
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 15 } }));
+  expect(set).toHaveBeenLastCalledWith(written({ size: 15 }));
 });
 
 test.each(['pointerUp', 'pointerLeave', 'pointerCancel'] as const)('%s stops a held stepper', async (end) => {
@@ -508,7 +508,7 @@ test('the shortlist size and its steppers are disabled while the Shortlist switc
   fireEvent.click(toggle('Shortlist'));
 
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: false, size: 10 } }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ shortlist: false }));
   expect(field('Shortlist size').disabled).toBe(true);
   expect(stepper('Shortlist size', 'up').disabled).toBe(true);
   expect(stepper('Shortlist size', 'down').disabled).toBe(true);
@@ -543,7 +543,7 @@ test('each minimum has one slider that shows its value and writes on release', a
   fireEvent.change(slider('Stars: at least'), { target: { value: '6' } });
 
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, minStars: 4.2 }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ minStars: 4.2 }));
   expect(screen.getByText('At least 4.2★')).toBeTruthy();
 });
 
@@ -582,7 +582,7 @@ test('an off-ladder star rating shows exactly and stays until its own slider mov
 
   fireEvent.change(slider('Ratings: at least'), { target: { value: '4' } });
   await settle();
-  expect(set).toHaveBeenLastCalledWith(settingsOnly({ ...DEFAULT_SETTINGS, minStars: 2.7, minRatings: 50 }));
+  expect(set).toHaveBeenLastCalledWith(written({ minRatings: 50 }));
 });
 
 test('the ratings slider snaps to the ladder', async () => {
@@ -594,7 +594,7 @@ test('the ratings slider snaps to the ladder', async () => {
   fireEvent.change(slider('Ratings: at least'), { target: { value: '9' } });
 
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, minRatings: 2500 }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ minRatings: 2500 }));
   expect(screen.getByText('At least 2,500')).toBeTruthy();
   expect(slider('Ratings: at least').getAttribute('aria-valuetext')).toBe('2,500 ratings');
 });
@@ -608,7 +608,7 @@ test('an off-ladder rating shows exactly and stays until its own slider moves', 
 
   fireEvent.change(slider('Stars: at least'), { target: { value: '11' } });
   await settle();
-  expect(set).toHaveBeenLastCalledWith(settingsOnly({ ...DEFAULT_SETTINGS, minStars: 4.7, minRatings: 30 }));
+  expect(set).toHaveBeenLastCalledWith(written({ minStars: 4.7 }));
 });
 
 test('reset writes DEFAULT_SETTINGS', async () => {
@@ -619,7 +619,7 @@ test('reset writes DEFAULT_SETTINGS', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
 
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ enabled: true, size: 10 }));
   expect(toggle('Filter Amazon searches').checked).toBe(true);
   expect(field('Shortlist size').value).toBe('10');
 });
@@ -629,7 +629,7 @@ test('Show rating bars is on by default, and Undo restores an opt-out after a re
   expect(toggle('Show rating bars').checked).toBe(true);
   fireEvent.click(toggle('Show rating bars'));
   await settle();
-  expect(set).toHaveBeenCalledExactlyOnceWith({ ratingBars: false });
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ ratingBars: false }));
   await settle();
 
   fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
@@ -671,7 +671,7 @@ test('undo after a reset restores and saves the previous settings', async () => 
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
 
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly(previous));
+  expect(set).toHaveBeenLastCalledWith(written({ enabled: false, size: 40, minStars: 4.8 }));
   expect(toggle('Filter Amazon searches').checked).toBe(false);
   expect(field('Shortlist size').value).toBe('40');
   expect(resetStatus()).toBe('');
@@ -691,7 +691,7 @@ test('the undo offer ends after its timeout and the reset stays', async () => {
   expect(resetStatus()).toBe('');
   expect(button('Reset to defaults')).toBeTruthy();
   await vi.advanceTimersByTimeAsync(0);
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ size: 10 }));
 });
 
 test('another edit ends the undo offer', async () => {
@@ -727,7 +727,7 @@ test('closing the popup while undo is offered keeps the reset', async () => {
   await vi.advanceTimersByTimeAsync(UNDO_MS);
 
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(settingsOnly(DEFAULT_SETTINGS));
+  expect(set).toHaveBeenLastCalledWith(written({ size: 10, sortByScore: true }));
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
@@ -782,7 +782,7 @@ test('a queued Reset and its Undo both preserve a newer opt-out', async () => {
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(button('Reset to defaults')!);
-  await fakeBrowser.storage.sync.set(saved({ ...filtersOff, minResults: 9, sortByScore: false }));
+  await fakeBrowser.storage.sync.set({ fiveStar: false, oneStar: false, ratingBars: false });
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(await loadSettings()).toEqual(filtersOff);
 
@@ -876,7 +876,7 @@ test('sync after Reset reaches storage wins while its promise is pending', async
   fireEvent.click(button('Reset to defaults')!);
   await vi.advanceTimersByTimeAsync(0);
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
-  await save(saved(filtersOff));
+  await save({ fiveStar: false, oneStar: false, ratingBars: false });
   fireEvent.input(field('Minimum results'), { target: { value: '5' } });
   closePopup();
   first.resolve();
@@ -895,7 +895,7 @@ test('a fresh choice of a previously submitted number after sync survives close'
   });
   fireEvent.change(field('Minimum results'), { target: { value: '5' } });
   await vi.advanceTimersByTimeAsync(0);
-  await save(saved({ ...DEFAULT_SETTINGS, minResults: 7 }));
+  await save({ minResults: 7 });
   expect(field('Minimum results').value).toBe('7');
   for (const direction of ['up', 'down', 'down', 'down'] as const) {
     fireEvent.pointerDown(stepper('Minimum results', direction), { button: 0 });
@@ -939,7 +939,7 @@ test('a sync that lands between the read and the write survives the whole-object
   await vi.advanceTimersByTimeAsync(0);
   expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 5 });
   expect(toggle('5★ ratings at least').checked).toBe(false);
-  expect(set).toHaveBeenCalledTimes(2);
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ minResults: 5 }));
 });
 
 test('a sync to a failed field cancels its retry even if it changes back', async () => {
@@ -954,6 +954,162 @@ test('a sync to a failed field cancels its retry even if it changes back', async
   expect(set).toHaveBeenCalledTimes(3);
   expect(field('Minimum results').value).toBe('3');
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
+});
+
+test.each([true, false])('a synced opt-out that matches a failed write wins over a reversal (close %s)', async (close) => {
+  const set = await renderPopup({ ...filtersOff, ratingBars: true });
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  await fakeBrowser.storage.sync.set({ ratingBars: false });
+  expect(toggle('Show rating bars').checked).toBe(false);
+  if (close) closePopup();
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(set).toHaveBeenCalledTimes(2);
+});
+
+async function holdSave(initial: Settings) {
+  const save = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup(initial);
+  const gate = deferred<void>();
+  vi.useFakeTimers();
+  set.mockImplementationOnce(async (items) => {
+    await gate.promise;
+    await save(items);
+  });
+  return { set, save, release: gate.resolve };
+}
+
+test('a matching remote number cannot make a stale save turn either filter back on', async () => {
+  const { set, save, release } = await holdSave({ ...DEFAULT_SETTINGS, ratingBars: false });
+  const observed: Settings[] = [];
+  const stop = watchSettings((next) => observed.push(next), readSettings());
+  fireEvent.change(field('Minimum results'), { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ minResults: 5 }));
+  await save({ minResults: 5 });
+  await save({ fiveStar: false, oneStar: false });
+  observed.length = 0;
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  stop();
+  expect(observed.length).toBeGreaterThan(0);
+  expect(observed.some(usesBreakdowns)).toBe(false);
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 5 });
+});
+
+test('a matching remote update after a different one cannot trigger a spurious repair', async () => {
+  const { save, release } = await holdSave(filtersOff);
+  fireEvent.change(field('Minimum results'), { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ fiveStar: true, minResults: 7 });
+  await save({ fiveStar: false, minResults: 5 });
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 5 });
+});
+
+test('a newer bars opt-out survives an older enable that lands last', async () => {
+  const { save, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: true });
+  await save({ ratingBars: false });
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(toggle('Show rating bars').checked).toBe(false);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test.each(['input', 'change'] as const)('an old write and repair leave a new %s after sync alone', async (event) => {
+  const { save, release } = await holdSave(DEFAULT_SETTINGS);
+  const input = field('Minimum results');
+  fireEvent.change(input, { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ minResults: 7 });
+  fireEvent[event](input, { target: { value: '6' } });
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(input.value).toBe('6');
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minResults: 6 });
+});
+
+test('another edit waits for a delayed change event even when set has already resolved', async () => {
+  const save = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  const echo = deferred<void>();
+  set.mockImplementationOnce(async (items) => {
+    void echo.promise.then(() => save(items));
+  });
+  fireEvent.click(toggle('Sort by score'));
+  await vi.advanceTimersByTimeAsync(0);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledOnce();
+  echo.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, ratingBars: false });
+});
+
+test.each([true, false])('a fresh background resumes a failed save unless superseded (sync %s)', async (sync) => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.change(field('Minimum results'), { target: { value: '8' } });
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).toHaveBeenCalledOnce();
+  expect(Object.keys(await fakeBrowser.storage.local.get(null))).toHaveLength(1);
+
+  vi.clearAllTimers();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  if (sync) await fakeBrowser.storage.sync.set({ minResults: 7 });
+  listenForSettingsEdits();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await loadSettings()).minResults).toBe(sync ? 7 : 8);
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a popup can close with messaging unavailable before a background has started', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockRejectedValue(new Error('no receiver'));
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(set).not.toHaveBeenCalled();
+  listenForSettingsEdits();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, ratingBars: false });
+});
+
+test.each([true, false])('restoring the page resumes an interrupted initial load (rejection %s)', async (reject) => {
+  await fakeBrowser.storage.sync.set({ minResults: 7 });
+  const retry = deferred<Record<string, unknown>>();
+  vi.spyOn(fakeBrowser.storage.sync, 'get')
+    .mockRejectedValueOnce(new Error('storage unavailable'))
+    .mockImplementationOnce(() => retry.promise);
+  vi.useFakeTimers();
+  render(() => <App />);
+  await vi.advanceTimersByTimeAsync(0);
+  window.dispatchEvent(new Event('pagehide'));
+  if (reject) retry.reject(new Error('storage unavailable'));
+  else retry.resolve({ minResults: 7 });
+  await vi.advanceTimersByTimeAsync(0);
+  window.dispatchEvent(new Event('pageshow'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(field('Minimum results').value).toBe('7');
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await loadSettings()).ratingBars).toBe(false);
 });
 
 test('the controls wait for the stored settings', async () => {
@@ -1002,7 +1158,7 @@ test('a failed load retries the read with backoff, and edits made before it succ
 
   fireEvent.click(toggle('Sort by score'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(set).toHaveBeenCalledExactlyOnceWith(settingsOnly({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 }, sortByScore: false }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ sortByScore: false }));
 });
 
 test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
@@ -1166,4 +1322,18 @@ test('an info button sits between its label and control and leaves the control a
 
   fireEvent.click(label);
   expect(toggle('Sort by score').checked).toBe(false);
+});
+
+test('closing during an unconfirmed handoff repeats the same batch if the first local write fails', async () => {
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  const first = deferred<void>();
+  const local = vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(() => first.promise);
+  fireEvent.click(toggle('Show rating bars'));
+  closePopup();
+  first.reject(new Error('storage unavailable'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(local.mock.calls[0]).toEqual(local.mock.calls[1]);
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ ratingBars: false }));
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });

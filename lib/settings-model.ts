@@ -66,11 +66,12 @@ function stars(value: unknown, fallback: number): number {
   return Math.round(clamp(value, fallback, LIMITS.stars) * stepsPerStar) / stepsPerStar;
 }
 
-export function normalizeSettings(raw: unknown): Settings {
-  const input = fields(raw);
-  const fiveStar = fields(input.fiveStar);
-  const oneStar = fields(input.oneStar);
-  const shortlist = fields(input.shortlist);
+export function normalizeSettings(raw: unknown, overrides?: Record<string, unknown>): Settings {
+  const legacy = fields(raw);
+  const input = { ...legacy, ...overrides };
+  const fiveStar = fields(legacy.fiveStar);
+  const oneStar = fields(legacy.oneStar);
+  const shortlist = fields(legacy.shortlist);
   const defaults = DEFAULT_SETTINGS;
 
   return {
@@ -80,19 +81,19 @@ export function normalizeSettings(raw: unknown): Settings {
     minRatings: integer(input.minRatings ?? fields(input.ratings).min, defaults.minRatings, LIMITS.ratings),
     // Settings stored before #46 hold the shortlist size as `targetResults`, with no way to turn it off.
     shortlist: {
-      enabled: flag(shortlist.enabled, defaults.shortlist.enabled),
-      size: integer(shortlist.size ?? input.targetResults, defaults.shortlist.size, LIMITS.shortlist),
+      enabled: flag(overrides?.shortlist ?? shortlist.enabled, defaults.shortlist.enabled),
+      size: integer(overrides?.size ?? shortlist.size ?? input.targetResults, defaults.shortlist.size, LIMITS.shortlist),
     },
     minResults: integer(input.minResults, defaults.minResults, LIMITS.minResults),
     fiveStar: {
-      enabled: flag(fiveStar.enabled, defaults.fiveStar.enabled),
-      minPct: integer(fiveStar.minPct, defaults.fiveStar.minPct, LIMITS.pct),
+      enabled: flag(overrides?.fiveStar ?? fiveStar.enabled, defaults.fiveStar.enabled),
+      minPct: integer(overrides?.minPct ?? fiveStar.minPct, defaults.fiveStar.minPct, LIMITS.pct),
     },
     oneStar: {
-      enabled: flag(oneStar.enabled, defaults.oneStar.enabled),
-      maxPct: integer(oneStar.maxPct, defaults.oneStar.maxPct, LIMITS.pct),
+      enabled: flag(overrides?.oneStar ?? oneStar.enabled, defaults.oneStar.enabled),
+      maxPct: integer(overrides?.maxPct ?? oneStar.maxPct, defaults.oneStar.maxPct, LIMITS.pct),
     },
-    ratingBars: flag(input.ratingBars, defaults.ratingBars),
+    ratingBars: flag(overrides ? overrides.ratingBars : input.ratingBars, defaults.ratingBars),
     hideSponsored: flag(input.hideSponsored, defaults.hideSponsored),
     showUnrated: flag(input.showUnrated, defaults.showUnrated),
     sortByScore: flag(input.sortByScore, defaults.sortByScore),

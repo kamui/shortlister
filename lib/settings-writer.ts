@@ -1,110 +1,142 @@
 import { browser } from '#imports';
-import { fromStorage, loadSettings, saveSettings } from './settings';
-import type { Settings } from './settings-model';
-import { apply, edits, fields, hasEdits, retryDelay, type Edits } from './settings-edits';
+import { fromStorage, loadSettings } from './settings';
+import {
+  edits, fields, flatten, hasEdits, QUEUE_PREFIX, retryDelay, type Batch, type Edit, type Field, type Stamp,
+} from './settings-edits';
 
-// Keep writes and their retries alive when a toolbar popup goes away. All open menus share this queue.
+type Pending = Edit & { owner: string };
+type Queue = Partial<Record<Field, Pending>>;
+
+// The popup journals each batch under a fresh key so it can close immediately. Only remove those
+// keys once the edits have reached sync storage or a newer change has superseded them.
 export function listenForSettingsEdits() {
-  const pending: Edits = {};
-  let writing: Edits | undefined;
-  let expected: { before: Settings; after: Settings } | undefined;
+  const arrivals = new Map<string, Batch>();
+  const pending: Queue = {};
+  const batches = new Set<string>();
+  let ready = false;
   let busy = false;
   let changedDuringRead = false;
   let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let flight: { id: string; sent: Queue; superseded: Queue; confirm: () => void } | undefined;
 
-  const resetBackoff = () => {
-    clearTimeout(retry);
-    retry = undefined;
-    failures = 0;
+  const enqueue = (id: string, batch: Batch) => {
+    if (batches.has(id)) return;
+    batches.add(id);
+    for (const key of fields) {
+      const edit = batch.changes[key];
+      if (edit) pending[key] = { owner: batch.owner, from: pending[key]?.from ?? edit.from, to: edit.to };
+    }
   };
 
   browser.storage.sync.onChanged.addListener((changes) => {
-    if ((!busy && !expected && !hasEdits(pending)) || (!changes.settings && !changes.ratingBars)) return;
+    if (!batches.size) return;
     changedDuringRead = true;
-    const before = fromStorage(changes.settings?.oldValue, changes.ratingBars?.oldValue);
-    const after = fromStorage(changes.settings?.newValue, changes.ratingBars?.newValue);
-    const synced = edits(before, after);
-    // The settings key is a single object. If sync landed between get and set, our echo's oldValue
-    // contains the edits the write just displaced. Reapply those fields against a fresh read.
-    let displaced: Edits = {};
-    if (expected && changes.settings) {
-      const difference = edits(expected.after, after);
-      delete difference.ratingBars;
-      if (!hasEdits(difference)) {
-        displaced = edits(expected.before, before);
-        delete displaced.ratingBars;
-        expected = undefined;
+    const stamp = changes.settingsWrite?.newValue as Stamp | undefined;
+    if (flight && stamp?.id === flight.id) {
+      // Even an identical value can come from another device. Only this write's stamp confirms it.
+      for (const key of fields) {
+        const sent = flight.sent[key];
+        if (!sent) continue;
+        const newer = pending[key];
+        const synced = flight.superseded[key];
+        if (newer && newer !== sent) newer.from = sent.to;
+        else if (synced) pending[key] = { ...synced, from: sent.to };
+        else delete pending[key];
       }
+      flight.confirm();
+      flight = undefined;
+      return;
     }
+
+    const legacy = edits(fromStorage({ settings: changes.settings?.oldValue }), fromStorage({ settings: changes.settings?.newValue }));
     for (const key of fields) {
-      const change = synced[key];
-      const queued = pending[key];
-      if (!change) continue;
-      const sent = writing?.[key];
-      if (writing) delete writing[key];
-      if (displaced[key]) {
-        pending[key] = { from: change.to, to: queued && queued !== sent ? queued.to : change.from };
-        continue;
-      }
-      if (!queued || queued.from === change.to) continue;
-      // An echo confirms only the submitted value. A reversal may already be queued behind it.
-      if (sent?.to === change.to && queued !== sent) queued.from = change.to;
-      else delete pending[key];
+      const change = changes[key];
+      const value = change ? change.newValue : legacy[key]?.to;
+      if ((typeof value !== 'boolean' && typeof value !== 'number') || (change && change.oldValue === value)) continue;
+      const sent = flight?.sent[key];
+      if (flight && sent) flight.superseded[key] = { ...sent, to: value };
+      delete pending[key];
     }
-    if (!hasEdits(pending)) resetBackoff();
-    else if (hasEdits(displaced)) void write();
+    if (!hasEdits(pending)) {
+      clearTimeout(retry);
+      retry = undefined;
+      void drain();
+    }
   });
 
-  const write = async () => {
-    if (busy || retry !== undefined || !hasEdits(pending)) return;
+  const backoff = (task: () => void) => {
+    retry = setTimeout(() => {
+      retry = undefined;
+      task();
+    }, retryDelay(++failures));
+  };
+
+  const drain = async () => {
+    if (!ready || busy || retry !== undefined || !batches.size) return;
     busy = true;
-    changedDuringRead = false;
     try {
-      const stored = await loadSettings();
-      if (changedDuringRead) return;
-      // A sync can beat the message here. Discard edits based on a stale value and skip no-ops.
-      const current = edits(stored, apply(stored, pending));
-      for (const key of fields) {
-        if (current[key]?.from !== pending[key]?.from) delete pending[key];
+      while (hasEdits(pending)) {
+        changedDuringRead = false;
+        const stored = flatten(await loadSettings());
+        if (changedDuringRead) continue;
+        const stamp: Stamp = { id: crypto.randomUUID(), owners: {} };
+        const values: Record<string, number | boolean> = {};
+        for (const key of fields) {
+          const edit = pending[key];
+          if (!edit) continue;
+          if (stored[key] !== edit.from || stored[key] === edit.to) {
+            delete pending[key];
+            continue;
+          }
+          values[key] = edit.to;
+          stamp.owners[key] = edit.owner;
+        }
+        if (!hasEdits(pending)) break;
+        // Wait for both signals. Their order varies between browsers.
+        let confirm!: () => void;
+        const echoed = new Promise<void>((resolve) => { confirm = resolve; });
+        flight = { id: stamp.id, sent: { ...pending }, superseded: {}, confirm };
+        await browser.storage.sync.set({ ...values, settingsWrite: stamp });
+        await echoed;
+        flight = undefined;
+        failures = 0;
       }
-      if (!hasEdits(pending)) return;
-      const next = apply(stored, pending);
-      const settings = fields.some((key) => key !== 'ratingBars' && pending[key]);
-      if (settings) expected = { before: stored, after: next };
-      writing = { ...pending };
-      await saveSettings(next, { settings, ratingBars: !!pending.ratingBars });
+      const done = [...batches];
+      await browser.storage.local.remove(done);
+      for (const id of done) batches.delete(id);
       failures = 0;
-      // Some browsers resolve set() before delivering onChanged.
-      for (const key of fields) {
-        const sent = writing[key];
-        const queued = pending[key];
-        if (!sent || !queued) continue;
-        if (sent === queued) delete pending[key];
-        else queued.from = sent.to;
-      }
     } catch {
-      expected = undefined;
-      retry = setTimeout(() => {
-        retry = undefined;
-        void write();
-      }, retryDelay(++failures));
+      backoff(drain);
     } finally {
+      flight = undefined;
       busy = false;
-      writing = undefined;
-      if (!hasEdits(pending)) resetBackoff();
-      else if (retry === undefined) void write();
+      if (batches.size && !retry) void drain();
     }
   };
 
-  browser.runtime.onMessage.addListener((message, _sender, respond) => {
-    if (message?.type !== 'save-settings') return;
-    const changes: Edits = message.changes;
-    for (const key of fields) {
-      const change = changes[key];
-      if (change) pending[key] = { from: pending[key]?.from ?? change.from, to: change.to };
+  browser.storage.local.onChanged.addListener((changes) => {
+    for (const [id, change] of Object.entries(changes)) {
+      if (!id.startsWith(QUEUE_PREFIX) || !change.newValue) continue;
+      const batch = change.newValue as Batch;
+      if (ready) enqueue(id, batch);
+      else arrivals.set(id, batch);
     }
-    void write().then(() => respond(true));
-    return true;
+    void drain();
   });
+
+  const recover = async () => {
+    try {
+      const local = await browser.storage.local.get(null);
+      const entries = Object.entries(local).filter(([id]) => id.startsWith(QUEUE_PREFIX)) as [string, Batch][];
+      for (const [id, batch] of entries.sort((a, b) => a[1].time - b[1].time)) enqueue(id, batch);
+      for (const [id, batch] of arrivals) enqueue(id, batch);
+      arrivals.clear();
+      ready = true;
+      void drain();
+    } catch {
+      backoff(recover);
+    }
+  };
+  void recover();
 }

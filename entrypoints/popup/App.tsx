@@ -3,8 +3,8 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { loadSettings, watchSettings } from '../../lib/settings';
-import { apply, edits, fields, hasEdits, retryDelay, sendEdits, WRITE_INTERVAL_MS } from '../../lib/settings-edits';
+import { fromStorage, loadSettings, readSettings, watchChanges } from '../../lib/settings';
+import { apply, edits, fields, hasEdits, queueEdits, retryDelay, WRITE_INTERVAL_MS, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -19,16 +19,17 @@ function createSettings() {
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   let typing: ReturnType<typeof setTimeout> | undefined;
   let trailing: ReturnType<typeof setTimeout> | undefined;
+  const owner = crypto.randomUUID();
   // Clearing a field restores its last commit. The draft can also be ahead of both storage and the writer.
   let committed = DEFAULT_SETTINGS;
   let stored: Settings | undefined;
   let submitted: Settings | undefined;
   let failures = 0;
-  let sending = false;
+  let sending: ReturnType<typeof queueEdits> | undefined;
   let closed = false;
   let lastWrite = Number.NEGATIVE_INFINITY;
 
-  const accept = (next: Settings) => {
+  const accept = (next: Settings, stamp?: Stamp) => {
     if (!stored || !submitted) {
       clearTimeout(trailing);
       trailing = undefined;
@@ -38,9 +39,8 @@ function createSettings() {
     } else {
       // Only an actual change to this field supersedes a draft. Our own echo can arrive after a newer edit.
       const synced = edits(stored, next);
-      const local = edits(stored, submitted);
       for (const key of fields) {
-        if (synced[key]?.to === local[key]?.to) delete synced[key];
+        if (stamp?.owners?.[key] === owner) delete synced[key];
       }
       submitted = apply(submitted, synced);
       committed = apply(committed, synced);
@@ -71,13 +71,15 @@ function createSettings() {
     if (!hasEdits(changes)) return;
     submitted = next;
     lastWrite = Date.now();
-    sending = true;
-    void sendEdits(changes)
+    const enqueue = queueEdits(owner, changes);
+    sending = enqueue;
+    void enqueue()
       .catch(() => {
-        submitted = stored;
+        if (sending === enqueue) submitted = stored;
       })
       .finally(() => {
-        sending = false;
+        if (sending !== enqueue) return;
+        sending = undefined;
         if (!closed && submitted && hasEdits(edits(submitted, unwrap(settings)))) schedule();
       });
   };
@@ -131,15 +133,22 @@ function createSettings() {
     change();
   };
 
-  const initial = loadSettings();
-  const unwatch = watchSettings(accept, initial);
+  const initial = readSettings();
+  const unwatch = watchChanges((next, changes) => {
+    const stamp = changes.settingsWrite?.newValue as Stamp | undefined;
+    const previous = changes.settingsWrite?.oldValue as Stamp | undefined;
+    accept(next, stamp?.id !== previous?.id ? stamp : undefined);
+  }, initial);
   const flush = () => {
     closed = true;
     clearTimeout(typing);
     typing = undefined;
+    // Repeat an unconfirmed handoff under the same local key before this document goes away.
+    if (sending) void sending().catch(() => {});
     if (submitted) write();
   };
   const resume = () => {
+    if (closed && !stored) retryLoad();
     closed = false;
   };
   window.addEventListener('pageshow', resume);
@@ -157,7 +166,7 @@ function createSettings() {
   onMount(async () => {
     const next = await initial.catch(() => undefined);
     // A change can arrive before this read, and is newer.
-    if (!stored && next) accept(next);
+    if (!stored && next) accept(fromStorage(next));
     else if (!stored) retryLoad();
     setLoaded(true);
   });

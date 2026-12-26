@@ -1,6 +1,6 @@
 # Shortlister privacy policy
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 This policy covers Shortlister - Amazon Search, Cut to the Best, a browser extension by Jack Chu.
 
@@ -16,7 +16,7 @@ On the search results pages of the [Amazon stores it supports](https://github.co
 
 ## What Shortlister stores
 
-- **Your settings**, in the browser's sync storage, until you change them. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Shortlister.
+- **Your settings**, in the browser's sync storage, until you change them. Shortlister saves pending edits in local extension storage so it can retry if you close the popup. It removes them after they sync or a newer change replaces them. Random labels for the popup and its latest write let Shortlister recognise its own changes in sync storage. If browser sync is on, your browser may copy them to your other devices through your browser maker's sync service, which may keep a copy after you remove Shortlister.
 - **Rating breakdowns**, only for the 5★/1★ filters and the rating bars: store, product ID, percentage of ratings at each star level, and the time checked. These are kept in local extension storage and used for 24 hours. At most once an hour, when Shortlister checks a rating breakdown, it deletes older entries, trims the list to about 2,000 entries, and stores the time it did so. Turning both filters and the rating bars off clears this cache. If queued checks add entries afterwards, Shortlister clears them at the next browser start if all three are still off.
 - **If Amazon limits requests:** the time until which rating breakdown checks are on hold (30 minutes ahead), in local extension storage, until replaced or until you remove Shortlister.
 - **For each search in a tab:** the star and rating thresholds in use, the settings they came from, and whether you paused Shortlister. These are filed under the search page's address, which includes your search words, in the tab's session storage for that Amazon site, until your browser ends the tab's session, usually when you close the tab.

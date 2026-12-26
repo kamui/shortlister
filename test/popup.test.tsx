@@ -7,7 +7,7 @@ import { hostPermissions } from '../lib/amazon-domains';
 import { MAX_RETRY_MS, WRITE_INTERVAL_MS } from '../lib/settings-edits';
 import { listenForSettingsEdits } from '../lib/settings-writer';
 import { loadSettings, readSettings, watchSettings } from '../lib/settings';
-import { DEFAULT_SETTINGS, usesBreakdowns, type Settings } from '../lib/settings-model';
+import { DEFAULT_SETTINGS, usesBreakdowns, type Settings, type Sort } from '../lib/settings-model';
 
 type PermissionCheck = (permissions: { origins: string[] }) => Promise<boolean>;
 let contains: ReturnType<typeof vi.fn<PermissionCheck>>;
@@ -50,10 +50,13 @@ async function renderPopup(stored?: Settings) {
 const field = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', { name });
 const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { name });
 const toggle = (name: string) => screen.getByRole<HTMLInputElement>('switch', { name });
+const sortMenu = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Sort each page by' });
+const pickSort = (value: Sort) => fireEvent.change(sortMenu(), { target: { value } });
+const flipSort = () => pickSort(sortMenu().value === 'score' ? 'amazon' : 'score');
 const stepper = (name: string, direction: 'up' | 'down') =>
   field(name).parentElement!.querySelector<HTMLButtonElement>(`.${direction}`)!;
 const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
-const written = (values: Record<string, number | boolean>) => ({
+const written = (values: Record<string, number | boolean | string>) => ({
   ...values,
   ...Object.fromEntries(['enabled', 'ratingBars', 'fiveStar', 'oneStar']
     .filter((key) => values[key] === false).map((key) => ['settingsOff:' + key, expect.any(String)])),
@@ -114,7 +117,7 @@ test('pagehide flushes a commit that is waiting out the write interval', async (
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2);
   fireEvent.click(toggle('Hide sponsored results'));
   expect(set).toHaveBeenCalledOnce();
@@ -129,7 +132,7 @@ test('a trailing write waits while a field is being typed in', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2);
   fireEvent.click(toggle('Hide sponsored results'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS / 2 - 100);
@@ -237,18 +240,18 @@ test('rejected writes are retried after a delay that doubles up to a cap and res
   const delays = [2, 4, 8, 16, 32].map((n) => n * WRITE_INTERVAL_MS).concat(MAX_RETRY_MS, MAX_RETRY_MS);
   for (const _ of delays) set.mockRejectedValueOnce(new Error('MAX_WRITE_OPERATIONS_PER_MINUTE'));
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   for (const [index, delay] of delays.entries()) {
     await vi.advanceTimersByTimeAsync(delay - 1);
     expect(set).toHaveBeenCalledTimes(index + 1);
     await vi.advanceTimersByTimeAsync(1);
     expect(set).toHaveBeenCalledTimes(index + 2);
   }
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortBy: 'amazon' });
 
   fireEvent.click(toggle('Show unrated results'));
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, showUnrated: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortBy: 'amazon', showUnrated: false });
 });
 
 test('a commit while a write is in flight waits for it to settle', async () => {
@@ -261,7 +264,7 @@ test('a commit while a write is in flight waits for it to settle', async () => {
     await save(items);
   });
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
   fireEvent.click(toggle('Hide sponsored results'));
   expect(set).toHaveBeenCalledOnce();
@@ -281,17 +284,17 @@ test('an outside change during a write updates only the changed controls', async
     await pending.promise;
   });
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await settle();
-  await save(saved({ ...DEFAULT_SETTINGS, sortByScore: false, minResults: 7 }));
+  await save(saved({ ...DEFAULT_SETTINGS, sortBy: 'amazon', minResults: 7 }));
   expect(field('Minimum results').value).toBe('7');
-  expect(toggle('Sort by score').checked).toBe(false);
+  expect(sortMenu().value).toBe('amazon');
 
   pending.resolve();
   await settle();
-  await save({ sortByScore: true, 'settingsWrite:sortByScore': { id: 'remote', owner: 'other', legacy: false }, minResults: 9 });
+  await save({ sortBy: 'score', 'settingsWrite:sortBy': { id: 'remote', owner: 'other', legacy: 'amazon' }, minResults: 9 });
   expect(field('Minimum results').value).toBe('9');
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(sortMenu().value).toBe('score');
 });
 
 test('a late read before saving cannot overwrite a newer sync or a new edit', async () => {
@@ -299,7 +302,7 @@ test('a late read before saving cannot overwrite a newer sync or a new edit', as
   vi.useFakeTimers();
   const read = deferred<Record<string, unknown>>();
   const get = vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => read.promise);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   expect(get).toHaveBeenCalledOnce();
   await fakeBrowser.storage.sync.set(saved({ ...filtersOff, minResults: 7 }));
   fireEvent.input(field('Shortlist size'), { target: { value: '25' } });
@@ -311,7 +314,7 @@ test('a late read before saving cannot overwrite a newer sync or a new edit', as
   expect(set).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(await loadSettings()).toEqual({
-    ...filtersOff, minResults: 7, sortByScore: false, shortlist: { enabled: true, size: 25 },
+    ...filtersOff, minResults: 7, sortBy: 'amazon', shortlist: { enabled: true, size: 25 },
   });
 });
 
@@ -319,27 +322,27 @@ test('a failed read before saving retries against the latest settings after clos
   const set = await renderPopup();
   vi.useFakeTimers();
   vi.spyOn(fakeBrowser.storage.sync, 'get').mockRejectedValueOnce(new Error('storage unavailable'));
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   closePopup();
   await vi.advanceTimersByTimeAsync(0);
   expect(set).not.toHaveBeenCalled();
   await fakeBrowser.storage.sync.set(saved(filtersOff));
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
-  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortBy: 'amazon' });
 });
 
 test('an echo needs no further read and leaves a later edit alone', async () => {
   const set = await renderPopup();
   vi.useFakeTimers();
   const get = vi.spyOn(fakeBrowser.storage.sync, 'get');
-  fireEvent.click(toggle('Sort by score'));
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(sortMenu().value).toBe('score');
   expect(get).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   expect(get).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(written({ sortByScore: true }));
+  expect(set).toHaveBeenLastCalledWith(written({ sortBy: 'score' }));
 });
 
 test('an outside change during an edit that ends unchanged applies immediately', async () => {
@@ -647,9 +650,9 @@ test('a bars opt-out synced while the popup is open shows at once and survives a
   await renderPopup();
   await fakeBrowser.storage.sync.set({ ratingBars: false });
   expect(toggle('Show rating bars').checked).toBe(false);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await settle();
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, ratingBars: false, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, ratingBars: false, sortBy: 'amazon' });
 });
 
 test('the rating breakdown note says what turning a switch on does', async () => {
@@ -703,7 +706,7 @@ test('another edit ends the undo offer', async () => {
   await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
 
   fireEvent.click(button('Reset to defaults')!);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
 
   expect(button('Undo')).toBeNull();
   expect(button('Reset to defaults')).toBeTruthy();
@@ -722,7 +725,7 @@ test('closing the popup while undo is offered keeps the reset', async () => {
   const set = await renderPopup({ ...DEFAULT_SETTINGS, shortlist: { enabled: true, size: 40 } });
   vi.useFakeTimers();
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   fireEvent.click(button('Reset to defaults')!);
   await vi.advanceTimersByTimeAsync(0);
   expect(set).toHaveBeenCalledOnce();
@@ -732,16 +735,16 @@ test('closing the popup while undo is offered keeps the reset', async () => {
   await vi.advanceTimersByTimeAsync(UNDO_MS);
 
   expect(set).toHaveBeenCalledTimes(2);
-  expect(set).toHaveBeenLastCalledWith(written({ size: 10, sortByScore: true }));
+  expect(set).toHaveBeenLastCalledWith(written({ size: 10, sortBy: 'score' }));
   expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
 test('an outside watchSettings change updates the controls', async () => {
   await renderPopup();
 
-  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, sortByScore: false, minResults: 7 }));
+  await fakeBrowser.storage.sync.set(saved({ ...DEFAULT_SETTINGS, sortBy: 'amazon', minResults: 7 }));
 
-  expect(toggle('Sort by score').checked).toBe(false);
+  expect(sortMenu().value).toBe('amazon');
   expect(field('Minimum results').value).toBe('7');
 });
 
@@ -784,7 +787,7 @@ test('typing a percentage preserves a synced opt-out of both filters and the bar
 test('a queued Reset and its Undo both preserve a newer opt-out', async () => {
   await renderPopup({ ...DEFAULT_SETTINGS, minResults: 9 });
   vi.useFakeTimers();
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(button('Reset to defaults')!);
   await fakeBrowser.storage.sync.set({ fiveStar: false, oneStar: false, ratingBars: false });
@@ -794,13 +797,13 @@ test('a queued Reset and its Undo both preserve a newer opt-out', async () => {
   fireEvent.click(button('Undo')!);
   closePopup();
   await vi.advanceTimersByTimeAsync(0);
-  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 9, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 9, sortBy: 'amazon' });
 });
 
 test('closing before a queued Reset saves keeps a synced opt-out', async () => {
   await renderPopup();
   vi.useFakeTimers();
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(button('Reset to defaults')!);
   await fakeBrowser.storage.sync.set({ ratingBars: false });
@@ -1051,7 +1054,7 @@ test('another edit waits for a delayed change event even when set has already re
   set.mockImplementationOnce(async (items) => {
     void echo.promise.then(() => save(items));
   });
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(toggle('Show rating bars'));
   closePopup();
@@ -1059,7 +1062,7 @@ test('another edit waits for a delayed change event even when set has already re
   expect(set).toHaveBeenCalledOnce();
   echo.resolve();
   await vi.advanceTimersByTimeAsync(0);
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, ratingBars: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortBy: 'amazon', ratingBars: false });
 });
 
 test.each([true, false])('a fresh background resumes a failed save unless superseded (sync %s)', async (sync) => {
@@ -1155,16 +1158,16 @@ test('a failed load retries the read with backoff, and edits made before it succ
   expect(get).toHaveBeenCalledTimes(2);
   expect(field('Shortlist size').value).toBe('10');
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS * 2);
   expect(get).toHaveBeenCalledTimes(3);
   expect(field('Shortlist size').value).toBe('40');
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(sortMenu().value).toBe('score');
   expect(set).not.toHaveBeenCalled();
 
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
-  expect(set).toHaveBeenCalledExactlyOnceWith(written({ sortByScore: false }));
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ sortBy: 'amazon' }));
 });
 
 test('the undo offer ends when the first read succeeds, so undo never saves unread placeholders', async () => {
@@ -1261,7 +1264,7 @@ test.each([
   ['Minimums', 'Shortlister hides results below either minimum'],
   ['Shortlist', 'Later pages keep those cutoffs'],
   ['Minimum results', 'If fewer results than this pass'],
-  ['Sort by score', "On Amazon's Featured sort, orders results by score"],
+  ['Sort each page by', 'without changing this setting'],
 ])('the %s info button toggles the explanation it controls', async (name, text) => {
   await renderPopup();
 
@@ -1297,10 +1300,10 @@ test('opening an explanation closes the one that was open', async () => {
   expect(expanded('Shortlist')).toBe('true');
   expect([...openExplanations()]).toEqual([explanation('Shortlist')]);
 
-  fireEvent.click(info('Sort by score'));
+  fireEvent.click(info('Sort each page by'));
   expect(expanded('Shortlist')).toBe('false');
-  expect(expanded('Sort by score')).toBe('true');
-  expect([...openExplanations()]).toEqual([explanation('Sort by score')]);
+  expect(expanded('Sort each page by')).toBe('true');
+  expect([...openExplanations()]).toEqual([explanation('Sort each page by')]);
 });
 
 test('explanations start closed each time the popup opens', async () => {
@@ -1316,18 +1319,16 @@ test('explanations start closed each time the popup opens', async () => {
 
 test('an info button sits between its label and control and leaves the control alone', async () => {
   const set = await renderPopup();
-  const label = screen.getByText('Sort by score');
-  const button = info('Sort by score');
+  const label = screen.getByText('Sort each page by');
+  const button = info('Sort each page by');
 
   expect(label.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(button.compareDocumentPosition(toggle('Sort by score')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(button.compareDocumentPosition(sortMenu()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   fireEvent.click(button);
-  expect(toggle('Sort by score').checked).toBe(true);
+  expect(sortMenu().value).toBe('score');
   expect(set).not.toHaveBeenCalled();
 
-  fireEvent.click(label);
-  expect(toggle('Sort by score').checked).toBe(false);
 });
 
 test('closing during an unconfirmed handoff repeats the same batch if the first local write fails', async () => {
@@ -1419,13 +1420,13 @@ test('rejection of a local reversal during sync backoff keeps the last choice', 
 test('the first journal attempt for a closing edit can fail', async () => {
   await renderPopup();
   vi.useFakeTimers();
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('local unavailable'));
   fireEvent.click(toggle('Show rating bars'));
   closePopup();
   await vi.advanceTimersByTimeAsync(0);
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortByScore: false, ratingBars: false });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, sortBy: 'amazon', ratingBars: false });
 });
 
 test('a delayed journal acknowledgement cannot recreate an already retired enable', async () => {
@@ -1525,9 +1526,9 @@ test('a failed number correction stays visible with all switches off and through
   release();
   await vi.advanceTimersByTimeAsync(0);
   expect(field('Minimum results').value).toBe('7');
-  await save({ sortByScore: false, 'settingsWrite:sortByScore': { id: 'remote', owner: 'other' } });
+  await save({ sortBy: 'amazon', 'settingsWrite:sortBy': { id: 'remote', owner: 'other' } });
   expect(field('Minimum results').value).toBe('7');
-  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 7, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 7, sortBy: 'amazon' });
 });
 
 test('a delayed handoff cannot resurrect an enable after a synced on then off', async () => {
@@ -1763,7 +1764,7 @@ const barsStamp = { 'settingsWrite:ratingBars': { id: 'new', owner: 'other', seq
 test('a stamped opt-out supersedes a queued Reset even if the stored switch was already off', async () => {
   await renderPopup({ ...DEFAULT_SETTINGS, ratingBars: false });
   vi.useFakeTimers();
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(button('Reset to defaults')!);
   await fakeBrowser.storage.sync.set({ ratingBars: false, ...barsStamp });
@@ -2099,7 +2100,7 @@ test.each([false, true])('a reversal during a trailing sort edit survives closin
   render(() => <App />);
   await vi.advanceTimersByTimeAsync(0);
   expect(toggle('Show rating bars').checked).toBe(false);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(toggle('Show rating bars'));
   await vi.advanceTimersByTimeAsync(0);
@@ -2113,7 +2114,7 @@ test.each([false, true])('a reversal during a trailing sort edit survives closin
     closePopup();
   }
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
-  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: !filtersOff.sortByScore });
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortBy: 'amazon' });
 });
 
 test.each([false, true])('searches never see a reversed enable, including during retry (%s)', async (fail) => {
@@ -2147,7 +2148,7 @@ test.each([false, true])('a reopened popup reverses an enable in backoff (close 
   await vi.advanceTimersByTimeAsync(1500);
   render(() => <App />);
   await vi.advanceTimersByTimeAsync(0);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(toggle('Show rating bars'));
   fireEvent.click(toggle('Show rating bars'));
@@ -2157,7 +2158,7 @@ test.each([false, true])('a reopened popup reverses an enable in backoff (close 
   }
   closePopup();
   await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
-  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortBy: 'amazon' });
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 });
 
@@ -2196,7 +2197,7 @@ test('a reopened popup preserves its reversal across both queued and in-flight e
   await vi.advanceTimersByTimeAsync(0);
   render(() => <App />);
   await vi.advanceTimersByTimeAsync(0);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(toggle('Show rating bars'));
   fireEvent.click(toggle('Show rating bars'));
@@ -2219,7 +2220,7 @@ test('a remote enable clearing the queue leaves the earlier in-flight save ident
   render(() => <App />);
   await vi.advanceTimersByTimeAsync(0);
   expect(toggle('Show rating bars').checked).toBe(true);
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   fireEvent.click(toggle('Show rating bars'));
   expect(toggle('Show rating bars').checked).toBe(false);
@@ -2344,14 +2345,14 @@ test('an opt-out made while another setting waits to retry shows when the popup 
   const set = await renderPopup({ ...filtersOff, ratingBars: true });
   vi.useFakeTimers();
   set.mockRejectedValueOnce(new Error('quota'));
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
   fireEvent.click(toggle('Show rating bars'));
   closePopup();
   await vi.advanceTimersByTimeAsync(0);
   expect(await loadSettings()).toEqual(filtersOff);
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
-  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortBy: 'amazon' });
 });
 
 test.each(['before', 'after'])('turning a switch back on %s its opt-out fails keeps the last click', async (when) => {
@@ -2418,14 +2419,14 @@ test.each(['together', 'settings first', 'keys first'])('a choice made after a 0
 test('the first sync to a new browser keeps the newer separate choices', async () => {
   await renderPopup();
   vi.useFakeTimers();
-  const { ratingBars, ...settings } = { ...DEFAULT_SETTINGS, minRatings: 100, sortByScore: false };
+  const { ratingBars, ...settings } = { ...DEFAULT_SETTINGS, minRatings: 100, sortBy: 'amazon' };
   await fakeBrowser.storage.sync.set({
     settings,
     minRatings: 500, 'settingsWrite:minRatings': { id: 'a', owner: 'other', sequence: 1, legacy: 100 },
-    sortByScore: true, 'settingsWrite:sortByScore': { id: 'b', owner: 'other', sequence: 2, legacy: false },
+    sortBy: 'score', 'settingsWrite:sortBy': { id: 'b', owner: 'other', sequence: 2, legacy: 'amazon' },
   });
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
-  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minRatings: 500, sortByScore: true });
+  expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minRatings: 500, sortBy: 'score' });
 });
 
 test('a newer sync leaves nothing behind when it cancels a 0.2.1 change waiting to retry', async () => {
@@ -2454,7 +2455,7 @@ test('a 0.2.1 opt-out shows at once while another setting waits to retry', async
   const seen: Settings[] = [];
   const stop = watchSettings((next) => seen.push(next), readSettings());
   set.mockRejectedValueOnce(new Error('quota'));
-  fireEvent.click(toggle('Sort by score'));
+  flipSort();
   await vi.advanceTimersByTimeAsync(0);
   const { ratingBars, ...settings } = filtersOff;
   await save({ settings });
@@ -2464,7 +2465,7 @@ test('a 0.2.1 opt-out shows at once while another setting waits to retry', async
   expect(seen.at(-1)).toEqual(filtersOff);
   expect(await loadSettings()).toEqual(filtersOff);
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
-  expect(await loadSettings()).toEqual({ ...filtersOff, sortByScore: false });
+  expect(await loadSettings()).toEqual({ ...filtersOff, sortBy: 'amazon' });
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
   stop();
 });
@@ -2479,4 +2480,52 @@ test.each([{ pending: {} }, { batches: [] }, 'damaged'])('an unreadable retry re
   });
   await vi.advanceTimersByTimeAsync(0);
   expect((await loadSettings()).ratingBars).toBe(false);
+});
+
+test('the sort dropdown saves its pick and lists the same orders as the search page', async () => {
+  const set = await renderPopup();
+  expect([...sortMenu().options].map((option) => option.textContent)).toEqual([
+    'Score',
+    'Lowest price',
+    'Most ratings',
+    'Amazon order',
+  ]);
+  expect(sortMenu().value).toBe('score');
+  const note = document.getElementById(sortMenu().getAttribute('aria-describedby')!)!;
+  expect(note.textContent).toBe("Applies only to Amazon's Featured sort. Other Amazon sorts take priority.");
+  expect(note.closest('[hidden]')).toBeNull();
+
+  pickSort('price');
+  await settle();
+  expect(set).toHaveBeenCalledExactlyOnceWith(written({ sortBy: 'price' }));
+  expect((await loadSettings()).sortBy).toBe('price');
+});
+
+test.each([
+  [true, 'score'],
+  [false, 'amazon'],
+] as const)('upgrading from 0.2.1 with Sort by score %s selects %s and writes nothing', async (sortByScore, sortBy) => {
+  const { ratingBars, sortBy: _, ...settings } = DEFAULT_SETTINGS;
+  await fakeBrowser.storage.sync.set({ settings: { ...settings, sortByScore } });
+  const set = await renderPopup();
+  expect(sortMenu().value).toBe(sortBy);
+  expect(set).not.toHaveBeenCalled();
+});
+
+test('a pick outlasts other 0.2.1 changes, until 0.2.1 changes Sort by score', async () => {
+  const { ratingBars, sortBy: _, ...rest } = DEFAULT_SETTINGS;
+  const old = { ...rest, sortByScore: true };
+  const save = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync);
+  await save({ settings: old });
+  await renderPopup();
+  vi.useFakeTimers();
+  pickSort('price');
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  await save({ settings: { ...old, minResults: 6 } });
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(sortMenu().value).toBe('price');
+  await save({ settings: { ...old, sortByScore: false } });
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  expect(sortMenu().value).toBe('amazon');
+  expect((await loadSettings()).sortBy).toBe('amazon');
 });

@@ -13,7 +13,7 @@ const custom: Settings = {
   ratingBars: false,
   hideSponsored: false,
   showUnrated: false,
-  sortByScore: true,
+  sortBy: 'price',
 };
 
 test('imports nothing from WXT', () => {
@@ -43,7 +43,7 @@ describe('normalizeSettings', () => {
       ratingBars: true,
       hideSponsored: true,
       showUnrated: true,
-      sortByScore: true,
+      sortBy: 'score',
     });
     expect(normalizeSettings({})).toEqual(DEFAULT_SETTINGS);
   });
@@ -131,9 +131,23 @@ describe('normalizeSettings', () => {
         ratingBars: value,
         hideSponsored: value,
         showUnrated: value,
+        sortBy: value,
         sortByScore: value,
       }),
     ).toEqual(DEFAULT_SETTINGS);
+  });
+
+  test.each([
+    [true, 'score'],
+    [false, 'amazon'],
+  ])('Sort by score %s from before #88 becomes %s', (sortByScore, sortBy) => {
+    expect(normalizeSettings({ sortByScore }).sortBy).toBe(sortBy);
+    // A choice made since then wins.
+    expect(normalizeSettings({ sortByScore }, { sortBy: 'ratings' }).sortBy).toBe('ratings');
+  });
+
+  test('replaces an order it does not know with the default', () => {
+    expect(normalizeSettings({ sortBy: 'newest' }).sortBy).toBe('score');
   });
 
   test.each([null, 4, 'x'])('replaces a group given as %o with its defaults', (value) => {

@@ -19,6 +19,8 @@ interface CardSpec {
   sponsored?: 'AdHolder' | 'label' | 'info-icon' | 'sspa-link';
   legacy?: boolean;
   fiveStarPct?: number;
+  /** As the store writes it, or null for a card without one. */
+  price?: string | null;
   expect?: Expected;
   /** The label text a hidden card shows in reveal mode. */
   reason?: string;
@@ -40,8 +42,6 @@ export interface Fixture {
   cards: CardSpec[];
   widgets?: Widget[];
   thresholds?: string;
-  /** Visual order of the shown cards, when it isn't passing cards then unrated cards in page order. */
-  shownOrder?: string[];
   throwFlag?: boolean;
   /** Ends the body with a script the server holds back this long, which delays DOMContentLoaded. */
   slowScriptMs?: number;
@@ -92,7 +92,7 @@ function cardHtml(spec: CardSpec, locale: Locale): string {
   if (legacy) return card({ asin, ratingLabel, countLabel: grouped(ratings!), legacy, sponsored });
   // co.jp has no count wrapper, and its visible count is abbreviated.
   if (locale === 'ja') return card({ asin, ratingLabel, countLabel: labels.count(ratings!), bareCount: '(1.6千)' });
-  return card({ asin, ratingLabel, countLabel: labels.count(ratings!), sponsored });
+  return card({ asin, ratingLabel, countLabel: labels.count(ratings!), sponsored, price: spec.price });
 }
 
 export function renderFixture(fixture: Fixture, query: string): string {
@@ -248,11 +248,10 @@ const thin: Fixture = {
     rated('THIN-8', 3.5, 40, { expect: 'hidden' }),
   ],
   thresholds: '≥4.4★ · 25+ ratings',
-  shownOrder: ['THIN-1', 'THIN-3', 'THIN-2'],
 };
 
 // 16 unique rated cards cap k at 8. The eight 4.8–4.9★ cards then set 4.8★ / 1,000; an uncapped k of 10 would reach the 4.5★ cards.
-// The unrated card comes first on the page but is shown last, so only reordering puts it there.
+// The unrated card comes first on the page, and any order but Amazon's puts it last.
 const list: Fixture = {
   host: 'www.amazon.com',
   locale: 'en',
@@ -321,6 +320,22 @@ const breakdown: Fixture = {
   ),
 };
 
+// Every order differs, and by text $1,204.00 would sort before $16.49.
+const order: Fixture = {
+  host: 'www.amazon.com',
+  locale: 'en',
+  layout: 'grid',
+  cardHeight: 120,
+  cards: [
+    { asin: 'ORDER-U', expect: 'unrated' },
+    pass('ORDER-NO-PRICE', 4.6, 9100, { price: null }),
+    pass('ORDER-GROVE', 4.7, 3218, { price: '$13.99' }),
+    pass('ORDER-KITA', 4.9, 4127, { price: '$1,204.00' }),
+    rated('ORDER-WEAK', 4.0, 9900, { expect: 'hidden', price: '$2.99' }),
+    pass('ORDER-ROAST', 4.6, 8440, { price: '$16.49' }),
+  ],
+};
+
 // Unrated, so turning a breakdown filter on here never sends popover requests that a later step would count.
 const setup: Fixture = {
   host: 'www.amazon.com',
@@ -341,6 +356,7 @@ export const FIXTURES = {
   slow: { ...rich, slowScriptMs: 2500 },
   perf: { host: 'www.amazon.com', locale: 'en', layout: 'grid', cardHeight: 120, cards: perfCards() },
   breakdown,
+  order,
   setup,
 } satisfies Record<string, Fixture>;
 
@@ -355,10 +371,9 @@ export function fixtureFor(url: URL): Fixture | null {
   return fixture.host === url.hostname ? fixture : null;
 }
 
+/** The shown cards in the order Amazon gave them, which is how the scenarios start. */
 export function expectedOrder(fixture: Fixture): string[] {
-  if (fixture.shownOrder) return fixture.shownOrder;
-  const of = (state: Expected) => fixture.cards.filter((c) => c.expect === state).map((c) => c.asin);
-  return [...of('pass'), ...of('unrated')];
+  return fixture.cards.filter((c) => c.expect && c.expect !== 'hidden').map((c) => c.asin);
 }
 
 const fiveStarPcts = new Map(

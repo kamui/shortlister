@@ -7,17 +7,19 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 ### Added
 
 - Rating bars: a small copy of Amazon's 5★ to 1★ breakdown beside a result's number of ratings. They're on by default, with a "Show rating bars" switch under Rating breakdown.
+- A page order menu in the Shortlister bar: Score, Lowest price, Most ratings or Amazon order. It reorders the results on that page at once and leaves your settings, the cutoffs and what's shown alone. "Best available" and then unrated results still follow the ones that pass, except in Amazon order. Results without one clear price go last under Lowest price. On any Amazon sort but Featured, the bar says "Using Amazon's order" instead ([#88](https://github.com/kamui/shortlister/issues/88)).
 
 ### Changed
 
 - Shortlister now requests Amazon's rating popups while the rating bars are on, even with both the 5★ and 1★ filters off. The same limits apply. Turn the filters and the bars all off to stop scheduling checks and delete the stored rating breakdowns. Checks already queued can still run.
-- "Sort by score" now uses the 1★ share to order results with close scores. A product with a smaller share than is typical for its rating moves up a little, and one with a larger share moves down. It only uses breakdowns the 5★ and 1★ filters or the rating bars have already checked, and sends no extra requests. New breakdowns don't reorder the page as they arrive. They count when you load a search, change its sort or filters on Amazon, resume after a pause, or turn "Sort by score" off and on ([#87](https://github.com/kamui/shortlister/issues/87)).
+- "Sort each page by" replaces "Sort by score" under Display, with the same four orders. It sets the default for every search. "Sort by score" on becomes Score and off becomes Amazon order. Amazon order now keeps every result where Amazon put it. Before, turning "Sort by score" off still moved "Best available" and unrated results to the end ([#88](https://github.com/kamui/shortlister/issues/88)).
+- The score order now uses the 1★ share to order results with close scores. A product with a smaller share than is typical for its rating moves up a little, and one with a larger share moves down. It only uses breakdowns the 5★ and 1★ filters or the rating bars have already checked, and sends no extra requests. New breakdowns don't reorder the page as they arrive. They count when you load a search, change its sort or filters on Amazon, resume after a pause, or pick another order and then Score again ([#87](https://github.com/kamui/shortlister/issues/87)).
 - Breakdowns checked in the last 24 hours now apply as soon as a search loads, instead of when you scroll near each result.
 
 ### Fixed
 
 - Editing one setting in the popup now keeps changes synced from another browser, including switches you turned off. A failed save can retry after you close the popup ([#89](https://github.com/kamui/shortlister/issues/89)). Updated browsers still pick up changes made in 0.2.1. It can't see theirs, so update Shortlister on all your browsers.
-- Picking a sort on Amazon, such as "Price: Low to High", now keeps Amazon's order. Before, Shortlister sorted those results by score again and moved "Best available" and unrated results to the end. "Sort by score" applies only to Amazon's Featured sort ([#85](https://github.com/kamui/shortlister/issues/85)).
+- Picking a sort on Amazon, such as "Price: Low to High", now keeps Amazon's order. Before, Shortlister sorted those results by score again and moved "Best available" and unrated results to the end. Shortlister's own order applies only to Amazon's Featured sort ([#85](https://github.com/kamui/shortlister/issues/85)).
 - After you change the sort or a filter on Amazon, the cutoffs now update as results arrive and lock once the list has been stable for half a second. Before, they came from the first few to arrive and stayed that way, so too many or too few results were hidden ([#92](https://github.com/kamui/shortlister/issues/92)).
 
 ## [0.2.1] - 2026-12-06

@@ -1,5 +1,5 @@
 import { browser } from '#imports';
-import { fields, flatten, offKey, requestSwitches, stampKey, type Stamp } from './settings-edits';
+import { fields, flatten, offKey, requestSwitches, stampKey, type Stamp, type Value } from './settings-edits';
 import { normalizeSettings, type Settings } from './settings-model';
 
 type Stored = Record<string, unknown>;
@@ -7,7 +7,7 @@ export const readRaw = () => browser.storage.sync.get(null);
 export const PROGRESS = 'settings-progress';
 
 // An opt-out can wait on a setting which has never had its own key or write ID.
-export type Guard = Record<string, { id?: string; written?: number | boolean; value: number | boolean }>;
+export type Guard = Record<string, { id?: string; written?: Value; value: Value }>;
 type Progress = { guard?: Guard };
 
 export async function readSettings(): Promise<Stored> {

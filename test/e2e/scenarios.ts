@@ -8,6 +8,7 @@ import {
   clickSwitch,
   menuFrame,
   openSearch,
+  pickSort,
   pageMatchesOriginal,
   popoverAsins,
   presetSettings,
@@ -125,7 +126,7 @@ function assertSameOrigin(server: Pick<FixtureServer, 'popovers'>, page: Page): 
 }
 
 /**
- * Rich's passing and sponsored cards by the Bayesian average `sortByScore` ranks on, then the unrated cards in page order.
+ * Rich's passing and sponsored cards by the Bayesian average the score order ranks on, then the unrated cards in page order.
  * Equal scores keep page order. Written out rather than computed, so a broken sort can't also break the expectation.
  */
 const SORTED_BY_SCORE = [
@@ -205,11 +206,6 @@ export const SCENARIOS: Scenario[] = [
       await openSearch(page, urlOf(fixture, 'list'));
       await assertSifted(page, fixture);
       const shown = (await readCards(page)).filter((c) => c.displayed);
-      assert.notDeepEqual(
-        shown.map((c) => c.asin),
-        expectedOrder(fixture),
-        'the fixture shows cards out of page order, so the visual order check needs reordering',
-      );
       assert.equal(new Set(shown.map((c) => c.left)).size, 1, 'one column');
       const bar = (await readBar(page))!;
       assert.equal(bar.summary, 'Showing 9 of 17', 'k is capped at 8, half the 16 unique rated cards');
@@ -326,8 +322,13 @@ export const SCENARIOS: Scenario[] = [
       const sortVia = await changeSettingInPopup(
         session,
         browser,
-        'Sort by score',
-        { hideSponsored: false, sortByScore: true },
+        async (popup) => {
+          await popup.waitForSelector('#sortBy');
+          const height = await popup.evaluate(() => document.body.getBoundingClientRect().height);
+          assert.ok(height <= 600, `the popup is ${height}px tall, and Chrome scrolls one over 600px`);
+          await popup.select('#sortBy', 'score');
+        },
+        { hideSponsored: false, sortBy: 'score' },
         page,
       );
       await waitFor(page, 'the cards to be reordered', () => {
@@ -753,7 +754,7 @@ export const SCENARIOS: Scenario[] = [
     async run({ session: { page }, details }) {
       // Thin shows its "Best available" results out of page order, and list shows its unrated one last.
       const shown = (fixture: Fixture) => fixture.cards.filter((c) => c.expect !== 'hidden').map((c) => c.asin);
-      await presetSettings(page, { sortByScore: true });
+      await presetSettings(page, { sortBy: 'score' });
       for (const [name, fixture] of [
         ['thin', FIXTURES.thin],
         ['list', FIXTURES.list],
@@ -761,6 +762,8 @@ export const SCENARIOS: Scenario[] = [
         await openSearch(page, urlOf(fixture, name, '&s=relevanceblender'));
         const featured = visualOrder(await readCards(page));
         assert.notDeepEqual(featured, shown(fixture), `${name}: Featured results are reordered`);
+        if (name === 'thin') assert.deepEqual(featured, ['THIN-1', 'THIN-3', 'THIN-2'], 'Best available follows by score');
+        else assert.equal(featured.at(-1), 'LIST-U1', 'the unrated result goes last');
 
         await page.evaluate(() => {
           const slot = document.querySelector('.s-main-slot')!;
@@ -813,6 +816,114 @@ export const SCENARIOS: Scenario[] = [
         assert.deepEqual(visualOrder(await readCards(page)), featured, `${name}: back on Featured`);
         details[name] = featured;
       }
+    },
+  },
+  {
+    id: 15,
+    name: 'Page order menu',
+    async run({ browser, server, session: { page }, details }) {
+      const fixture = FIXTURES.order;
+      const asins = (...names: string[]) => names.map((name) => `ORDER-${name}`);
+      const BY_SCORE = asins('KITA', 'GROVE', 'NO-PRICE', 'ROAST', 'U');
+      const BY_PRICE = asins('GROVE', 'ROAST', 'KITA', 'NO-PRICE', 'U');
+      const BY_RATINGS = asins('NO-PRICE', 'ROAST', 'KITA', 'GROVE', 'U');
+      const read = () =>
+        page.evaluate(() => {
+          const root = document.querySelector('[shortlister-status-bar]')!.shadowRoot!;
+          const menu = root.querySelector('select')!;
+          return {
+            menu: menu.checkVisibility() ? menu.value : null,
+            message: [...root.querySelectorAll<HTMLElement>('.actions > span')].find((el) => el.checkVisibility())?.textContent ?? null,
+            focus: root.activeElement?.localName ?? null,
+          };
+        });
+      const order = async () => visualOrder(await readCards(page));
+
+      await presetSettings(page, { sortBy: 'score', shortlist: { enabled: false, size: 10 }, minResults: 0 });
+      server.reset();
+      await openSearch(page, urlOf(fixture, 'order'));
+      assert.deepEqual(await read(), { menu: 'score', message: null, focus: null });
+      assert.deepEqual(await order(), BY_SCORE);
+      const before = await readBar(page);
+
+      const menu = (await page.waitForSelector('[shortlister-status-bar] >>> select'))!;
+      await menu.focus();
+      if (browser === 'firefox') await pickSort(page, 'price');
+      else await page.keyboard.press('L');
+      assert.deepEqual(await read(), { menu: 'price', message: null, focus: 'select' }, 'the menu keeps focus');
+      assert.deepEqual(await order(), BY_PRICE, 'cheapest first');
+      assert.deepEqual(await readBar(page), before, 'the cutoffs and counts stay');
+      await pickSort(page, 'ratings');
+      assert.deepEqual(await order(), BY_RATINGS, 'most ratings first');
+      await pickSort(page, 'amazon');
+      assert.deepEqual(await order(), expectedOrder(fixture), "Amazon's order");
+
+      const sortOnAmazon = (sort: string | null) =>
+        page.evaluate((sort) => {
+          const url = new URL(location.href);
+          if (sort) url.searchParams.set('s', sort);
+          else url.searchParams.delete('s');
+          history.replaceState(null, '', url);
+          const slot = document.querySelector('.s-main-slot')!;
+          slot.innerHTML = slot.innerHTML;
+        }, sort);
+      await menu.focus();
+      await sortOnAmazon('price-desc-rank');
+      await waitFor(page, "the message to replace the menu", () => {
+        const root = document.querySelector('[shortlister-status-bar]')!.shadowRoot!;
+        return !root.querySelector('select')!.checkVisibility();
+      });
+      assert.deepEqual(
+        await read(),
+        { menu: null, message: "✓ Using Amazon's order", focus: 'button' },
+        'focus moves from the menu to Pause',
+      );
+      await sortOnAmazon(null);
+      await waitFor(page, 'the menu to return', () => {
+        const root = document.querySelector('[shortlister-status-bar]')!.shadowRoot!;
+        return root.querySelector('select')!.checkVisibility();
+      });
+      assert.equal((await read()).menu, 'score', 'Featured returns with the saved default');
+      assert.deepEqual(await order(), BY_SCORE);
+
+      await pickSort(page, 'price');
+      await openSearch(page, urlOf(fixture, 'order', '&page=2'));
+      assert.equal((await read()).menu, 'score', 'page 2 opens with the saved default');
+      assert.deepEqual(await order(), BY_SCORE);
+
+      const overflow = () =>
+        page.evaluate(() => {
+          const root = document.querySelector('[shortlister-status-bar]')!.shadowRoot!;
+          const bar = root.querySelector('.bar')!.getBoundingClientRect();
+          return [...root.querySelectorAll('.text > *, .actions > *')]
+            .filter((element) => element.checkVisibility())
+            .map((element) => element.getBoundingClientRect())
+            .filter((box) => box.left < bar.left || box.right > bar.right || box.bottom > bar.bottom).length;
+        });
+      await clickBarButton(page, 'reveal');
+      for (const width of [320, 390, 768]) {
+        await page.setViewport({ width, height: 800 });
+        assert.equal(await overflow(), 0, `the bar fits at ${width}px`);
+      }
+      await page.setViewport({ width: 320, height: 800 });
+      await clickGear(page);
+      await waitFor(page, 'the menu to open', menuOpen);
+      if (browser !== 'firefox') {
+        const frame = await menuFrame(page);
+        const dropdown = (await frame.waitForSelector('#sortBy'))!;
+        assert.ok(
+          await frame.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          'the settings menu fits at 320px',
+        );
+        await dropdown.focus();
+        await page.keyboard.press('M');
+        await waitFor(page, 'the page to follow the new default', () => {
+          const root = document.querySelector('[shortlister-status-bar]')!.shadowRoot!;
+          return root.querySelector('select')!.value === 'ratings';
+        });
+      }
+      assert.equal(server.popovers.length, 0, 'sorting sends no requests');
+      Object.assign(details, { bar: before });
     },
   },
 ];

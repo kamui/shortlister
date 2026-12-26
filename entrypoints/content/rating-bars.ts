@@ -7,7 +7,7 @@ export function createRatingBars(pcts: number[]): HTMLElement {
   const bars = document.createElement('span');
   bars.setAttribute(RATING_BARS_ATTR, '');
   bars.role = 'img';
-  bars.setAttribute('aria-label', t('card_rating_bars', ...pcts));
+  bars.ariaLabel = t('card_rating_bars', ...pcts);
   for (const pct of pcts) {
     const track = document.createElement('span');
     if (pct > 0) {

@@ -12,7 +12,7 @@ function card(rating: number | null, ratingsCount: number | null, extra: Partial
 
 const PAGE_ORDER_NO_BREAKDOWNS: Settings = {
   ...DEFAULT_SETTINGS,
-  sortByScore: false,
+  sortBy: 'amazon',
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
   ratingBars: false,
@@ -367,18 +367,46 @@ describe('order', () => {
     expect(placements(result)).toEqual(['pass', 'pass', 'pass', 'fallback', 'fallback', 'unrated']);
   });
 
-  test('sortByScore orders passing cards by adjusted score', () => {
+  test('score orders passing cards by adjusted score', () => {
     const cards = page();
-    const result = sift(cards, settings({ minResults: 0, sortByScore: true }), { stars: 4.6, ratings: 500 });
+    const result = sift(cards, settings({ minResults: 0, sortBy: 'score' }), { stars: 4.6, ratings: 500 });
 
     expect(shownIds(result)).toEqual(ids([cards[1]!, cards[4]!, cards[0]!, cards[3]!]));
   });
 
   test('a 5.0★ card with 30 ratings ranks below a 4.7★ card with 20,000', () => {
     const cards = [card(5.0, 30), card(4.7, 20000), card(4.2, 400), card(4.4, 1200), card(4.5, 90)];
-    const result = sift(cards, settings({ minResults: 0, sortByScore: true }), { stars: 1, ratings: 0 });
+    const result = sift(cards, settings({ minResults: 0, sortBy: 'score' }), { stars: 1, ratings: 0 });
 
     expect(shownIds(result).indexOf(cards[1]!.id)).toBeLessThan(shownIds(result).indexOf(cards[0]!.id));
+  });
+
+  const mixed = () => [
+    card(null, null, { price: 7 }),
+    card(4.7, 900, { price: 30 }),
+    card(4.8, 5000, { price: null }),
+    card(4.9, 700, { price: 12 }),
+    card(4.1, 80, { price: 9 }),
+    card(4.7, 5000, { price: 12 }),
+    card(4.3, 60, { price: 5 }),
+    card(null, null, { price: 3 }),
+    card(4.6, 800),
+  ];
+  const cutoffs = { stars: 4.6, ratings: 500 };
+
+  test('lowest price puts the cheapest first in each group, with ties and missing prices in input order', () => {
+    const cards = mixed();
+    const result = sift(cards, settings({ minResults: 7, sortBy: 'price' }), cutoffs);
+
+    expect(shownIds(result)).toEqual(ids([3, 5, 1, 2, 8, 6, 4, 7, 0].map((i) => cards[i]!)));
+    expect(placements(result).slice(5)).toEqual(['fallback', 'fallback', 'unrated', 'unrated']);
+  });
+
+  test('most ratings puts the largest count first in each group, with ties in input order', () => {
+    const cards = mixed();
+    const result = sift(cards, settings({ minResults: 7, sortBy: 'ratings' }), cutoffs);
+
+    expect(shownIds(result)).toEqual(ids([2, 5, 1, 8, 3, 4, 6, 0, 7].map((i) => cards[i]!)));
   });
 
   test('equal scores keep input order', () => {
@@ -390,7 +418,7 @@ describe('order', () => {
 });
 
 describe('1★ shares in the score order', () => {
-  const sorted = settings({ minResults: 0, sortByScore: true });
+  const sorted = settings({ minResults: 0, sortBy: 'score' });
   const open = { stars: 1, ratings: 0 };
   const share = (rating: number, count: number, rankingOneStarPct?: number) => card(rating, count, { rankingOneStarPct });
   const order = (cards: Product[], overrides: Partial<Settings> = {}) =>
@@ -474,7 +502,7 @@ describe('1★ shares in the score order', () => {
 
   test('only the score order uses them', () => {
     const cards = [share(4.6, 2000, 5), share(4.6, 2000, 1)];
-    expect(order(cards, { sortByScore: false })).toEqual([0, 1]);
+    expect(order(cards, { sortBy: 'amazon' })).toEqual([0, 1]);
     const result = sift(cards, { ...sorted, minResults: 2 }, { stars: 4.7, ratings: 0 });
     expect(placements(result)).toEqual(['fallback', 'fallback']);
     expect(shownIds(result)).toEqual(ids(cards));
@@ -653,7 +681,7 @@ describe('properties', () => {
       oneStar: { enabled: chance(0.4), maxPct: pct() },
       hideSponsored: chance(0.7),
       showUnrated: chance(0.7),
-      sortByScore: chance(0.3),
+      sortBy: chance(0.3) ? 'score' : 'amazon',
     });
     const locked = chance(0.2) ? { stars: stars(), ratings: Math.floor(10 ** (random() * 4)) } : undefined;
     return { products, settings, locked, random };
@@ -773,6 +801,23 @@ describe('properties', () => {
     expect(resolved).toBeGreaterThan(1000);
   });
 
+  test('the order changes nothing but the order', () => {
+    let moved = 0;
+    forAllPages(({ products, settings, locked, random }) => {
+      const priced = products.map((p) => ({ ...p, price: random() < 0.8 ? Math.ceil(random() * 40) : null }));
+      const [amazon, ...others] = (['amazon', 'score', 'price', 'ratings'] as const).map((sortBy) => {
+        const { shown, oneStarLevel: _, ...rest } = sift(priced, { ...settings, sortBy }, locked);
+        return { rest, order: shown.map(({ id }) => id).join(), shown: [...shown].sort((a, b) => a.id - b.id) };
+      });
+      for (const { rest, order, shown } of others) {
+        expect(shown).toEqual(amazon!.shown);
+        expect(rest).toEqual(amazon!.rest);
+        if (order !== amazon!.order) moved++;
+      }
+    });
+    expect(moved).toBeGreaterThan(1000);
+  });
+
   test('1★ shares only swap close scores and never change what is shown', () => {
     forAllPages(({ products, settings, locked, random }, before) => {
       const shares = new Map(products.map((p) => [p.id, random() < 0.6 ? Math.floor(random() * 101) : undefined]));
@@ -785,7 +830,7 @@ describe('properties', () => {
       check(sorted(was) === sorted(now), 'a different set is shown');
       now.forEach((entry, i) => {
         if (entry.id === was[i]!.id) return;
-        check(settings.sortByScore, 'moved a card in page order');
+        check(settings.sortBy === 'score', 'moved a card in page order');
         check(entry.placement === 'pass' || entry.placement === 'pending', `moved a ${entry.placement} card`);
       });
       const unchecked = (shown: SiftResult['shown']) => shown.filter(({ id }) => shares.get(id) === undefined).map(({ id }) => id);
@@ -795,7 +840,7 @@ describe('properties', () => {
       const kept = was.filter(({ placement }) => placement === 'pass' || placement === 'pending').map(({ id }) => products[id]!);
       for (const a of kept) {
         for (const b of kept) {
-          if (!settings.sortByScore || after.pageUnreadable || t(a.rating!) <= t(b.rating!) || a.ratingsCount !== b.ratingsCount) continue;
+          if (settings.sortBy !== 'score' || after.pageUnreadable || t(a.rating!) <= t(b.rating!) || a.ratingsCount !== b.ratingsCount) continue;
           check(position.get(a.id)! < position.get(b.id)!, `${b.rating}★ passed ${a.rating}★ with the same number of ratings`);
         }
       }
@@ -837,7 +882,7 @@ test('sifting 60 cards takes well under 1 ms on average', () => {
     sponsored: id % 9 === 0,
     breakdown: id % 3 === 0 ? undefined : ready(Math.floor(random() * 100), Math.floor(random() * 20)),
   }));
-  const heavy = settings({ ...bothFilters, sortByScore: true });
+  const heavy = settings({ ...bothFilters, sortBy: 'score' });
 
   for (let i = 0; i < 500; i++) sift(page, heavy);
   const runs = 5000;
@@ -851,7 +896,7 @@ test('sifting 60 cards takes well under 1 ms on average', () => {
 describe('pinned details', () => {
   const everything: Thresholds = { stars: 1, ratings: 0 };
   const ranked = (cards: Product[]) =>
-    sift(cards, settings({ minResults: 0, sortByScore: true }), everything).shown.map((shown) =>
+    sift(cards, settings({ minResults: 0, sortBy: 'score' }), everything).shown.map((shown) =>
       cards.findIndex((c) => c.id === shown.id),
     );
 

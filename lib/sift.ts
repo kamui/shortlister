@@ -18,6 +18,8 @@ export interface Product {
   rating: number | null;
   ratingsCount: number | null;
   sponsored: boolean;
+  /** Only needed when sorting by price. */
+  price?: number | null;
   breakdown?: Breakdown;
   /** The 1★ share the score order may use. The caller fixes it at each sort, so a reply can't move a card. */
   rankingOneStarPct?: number;
@@ -69,6 +71,9 @@ interface Card {
 const tenths = (stars: number): number => Math.round(stars * 10);
 
 const byScore = (a: Card, b: Card): number => b.score - a.score;
+const byRatings = (a: Card, b: Card): number => b.count - a.count;
+// Two missing prices subtract to NaN, and count as equal.
+const byPrice = (a: Card, b: Card): number => (a.product.price ?? Infinity) - (b.product.price ?? Infinity) || 0;
 
 // Each point of 1★ share above or below what's typical moves a rating by about 0.005★, levelling off below 0.025★.
 // That's a quarter of the smallest step Amazon shows, so it only settles results which already score about the same.
@@ -162,13 +167,15 @@ export function sift(products: Product[], settings: Settings, locked?: Threshold
 
   const kept = rated.filter((card) => card.status === 'pass' || card.status === 'pending');
   const fallback = rated.filter((card) => card.status === 'fallback').sort(byScore);
-  if (settings.sortByScore) {
+  const unrated = settings.showUnrated ? cards.filter((card) => card.status === 'unrated') : [];
+  if (settings.sortBy === 'score') {
     // Best available keeps the plain score. Every rated result helps set what's typical, whether or not it's shown.
     oneStarLevel = scoreOneStars(rated, score, oneStarLevel);
     kept.sort(byScore);
+  } else if (settings.sortBy !== 'amazon') {
+    for (const group of [kept, fallback, unrated]) group.sort(settings.sortBy === 'price' ? byPrice : byRatings);
   }
 
-  const unrated = settings.showUnrated ? cards.filter((card) => card.status === 'unrated') : [];
   const shown = [...kept, ...fallback, ...unrated].map(({ product, status, unchecked }) => ({
     id: product.id,
     placement: status as Placement,

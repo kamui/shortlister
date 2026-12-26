@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer, { type Browser, type ElementHandle, type Frame, type LaunchOptions, type Page } from 'puppeteer-core';
-import { DEFAULT_SETTINGS, type Settings } from '../../lib/settings-model';
+import { DEFAULT_SETTINGS, type Settings, type Sort } from '../../lib/settings-model';
 import { HOSTS } from './fixtures/pages';
 import type { FixtureServer } from './server';
 
@@ -162,7 +162,7 @@ export async function waitFor(page: Page | Frame, what: string, predicate: () =>
 /** Scenarios start in page order with no breakdown checks; only the scenarios about those features turn them on. */
 const BASELINE: Settings = {
   ...DEFAULT_SETTINGS,
-  sortByScore: false,
+  sortBy: 'amazon',
   fiveStar: { ...DEFAULT_SETTINGS.fiveStar, enabled: false },
   oneStar: { ...DEFAULT_SETTINGS.oneStar, enabled: false },
   ratingBars: false,
@@ -199,11 +199,11 @@ export async function presetSettings(page: Page, changes: Partial<Settings>): Pr
   await setSettings(page, changes);
 }
 
-/** Chrome and Edge drive the real popup; Firefox can't open it over BiDi, so it falls back to the bridge. */
+/** Clicks the switch `change` names, or runs it. Chrome and Edge drive the real popup; Firefox can't open it over BiDi, so it falls back to the bridge. */
 export async function changeSettingInPopup(
   session: Session,
   name: BrowserName,
-  switchName: string,
+  change: string | ((popup: Page) => Promise<void>),
   fallback: Partial<Settings>,
   searchPage: Page,
 ): Promise<'popup' | 'bridge'> {
@@ -213,7 +213,7 @@ export async function changeSettingInPopup(
   }
   const popup = await session.browser.newPage();
   await popup.goto(`chrome-extension://${session.extensionId}/popup.html`);
-  await clickSwitch(popup, switchName);
+  await (typeof change === 'string' ? clickSwitch(popup, change) : change(popup));
   await searchPage.bringToFront();
   return 'popup';
 }
@@ -229,6 +229,12 @@ export async function clickSwitch(popup: Page | Frame, name: string): Promise<vo
     name,
   );
   await (control as ElementHandle<HTMLInputElement>).click();
+}
+
+/** Picks an order from the menu in the bar. */
+export async function pickSort(page: Page, sort: Sort): Promise<void> {
+  const menu = await page.waitForSelector('[shortlister-status-bar] >>> select', { visible: true, timeout: WAIT_MS });
+  await menu!.select(sort);
 }
 
 export async function clickGear(page: Page): Promise<void> {

@@ -8,6 +8,7 @@ import {
   isSearchPath,
   parseBreakdown,
   readCard,
+  readPrice,
 } from '../lib/amazon';
 import source from '../lib/amazon.ts?raw';
 import {
@@ -23,8 +24,10 @@ import {
   mobileCard,
   mobileSearchPage,
   popover,
+  priceBlock,
   popoverPath,
   searchPage,
+  textPrice,
 } from './fixtures/amazon';
 
 function mount(html: string): HTMLElement {
@@ -207,6 +210,46 @@ describe('readCard', () => {
   test('ignores unparsable popover JSON', () => {
     const html = card({ ratingLabel: '4.7 out of 5 stars' }).replace(/data-a-popover="[^"]*"/, 'data-a-popover="{oops"');
     expect(readOne(html).popoverUrl).toBeNull();
+  });
+});
+
+describe('readPrice', () => {
+  const priceOf = (html: string) => {
+    document.body.innerHTML = `<div id="card">${html}</div>`;
+    return readPrice(document.querySelector('#card')!);
+  };
+
+  test.each([
+    ['$13.99', 13.99],
+    ['$1,234.56', 1234.56],
+    ['1.234,56 €', 1234.56],
+    ['2,02 USD', 2.02],
+    ['1 234,50 kr', 1234.5],
+    ['1 234,50 zł', 1234.5],
+    ['₹1,23,456', 123456],
+    ['¥1,280', 1280],
+    ['١٬٢٣٤٫٥٦ جنيه', 1234.56],
+  ])('reads %s', (text, price) => {
+    expect(priceOf(priceBlock(text))).toBe(price);
+  });
+
+  test('reads the price to pay, not the unit price or the crossed-out one, whichever comes first', () => {
+    const others = textPrice('$0.14') + textPrice('$19.99', true);
+    expect(priceOf(priceBlock('$13.99') + others)).toBe(13.99);
+    expect(priceOf(others + priceBlock('$13.99'))).toBe(13.99);
+  });
+
+  test('takes the one-time price over the ones for other offers', () => {
+    expect(priceOf(priceBlock('$10.15') + priceBlock('$12.59'))).toBe(10.15);
+  });
+
+  test.each([
+    ['a card without a price', priceBlock(null)],
+    ['a unit price alone', textPrice('$0.14')],
+    ['a range', `<span class="a-price-range">${priceBlock('$10.00')}<span class="a-price-dash">-</span>${priceBlock('$20.00')}</span>`],
+    ['an audiobook which is only free with a trial', priceBlock('$0.00') + textPrice('$20.24', true)],
+  ])('has none for %s', (_, html) => {
+    expect(priceOf(html)).toBeNull();
   });
 });
 

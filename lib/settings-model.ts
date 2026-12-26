@@ -3,6 +3,10 @@ export interface Range {
   max: number;
 }
 
+/** The orders both menus offer, in the order they list them. The first is the default. */
+export const SORTS = ['score', 'price', 'ratings', 'amazon'] as const;
+export type Sort = (typeof SORTS)[number];
+
 export interface Settings {
   enabled: boolean;
   minStars: number;
@@ -14,7 +18,7 @@ export interface Settings {
   ratingBars: boolean;
   hideSponsored: boolean;
   showUnrated: boolean;
-  sortByScore: boolean;
+  sortBy: Sort;
 }
 
 export const LIMITS = {
@@ -81,7 +85,8 @@ export function normalizeSettings(raw: unknown, overrides?: Record<string, unkno
     ratingBars: flag(overrides ? overrides.ratingBars : input.ratingBars),
     hideSponsored: flag(input.hideSponsored),
     showUnrated: flag(input.showUnrated),
-    sortByScore: flag(input.sortByScore),
+    // Settings stored before #88 only turn the score order on or off.
+    sortBy: SORTS.find((sort) => sort === input.sortBy) ?? (flag(input.sortByScore) ? 'score' : 'amazon'),
   };
 }
 

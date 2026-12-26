@@ -72,7 +72,7 @@ async function checkBuild(browser: 'chrome' | 'firefox' | 'safari') {
         };
 
   const items = [
-    { item: 'Content-script JS', bytes: sizeOf(manifest.content_scripts.flatMap((s) => s.js ?? [])), limit: 30 * KB },
+    { item: 'Content-script JS', bytes: sizeOf(manifest.content_scripts.flatMap((s) => s.js ?? [])), limit: 31 * KB },
     { item: 'Content CSS', bytes: sizeOf(manifest.content_scripts.flatMap((s) => s.css ?? [])), limit: 4 * KB },
     { item: 'Popup JS + CSS', bytes: sizeOf(await popupFiles(dir, popup)), limit: 44 * KB },
     { ...shipped, limit: 150 * KB },

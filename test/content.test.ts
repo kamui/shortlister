@@ -626,6 +626,7 @@ describe('pause and locked thresholds across pages', () => {
       document.body.append(document.createElement('aside'));
       slot().insertAdjacentHTML('beforeend', PLAIN_WIDGET);
       slot().querySelector('[data-component-type="s-messaging-widget-results-header"] span')!.textContent = '1–48 of 100';
+      cardEl('A').querySelector('.a-price .a-offscreen')!.textContent = '$10.99';
       await vi.advanceTimersByTimeAsync(450);
       expect(cutoffs()).toBe('≥4.6★ · 800+ ratings');
       if (how === 'reload') await load('/s?k=cable&page=2', HIGH_RATED_PAGE);
@@ -672,12 +673,17 @@ describe('pause and locked thresholds across pages', () => {
       expect(lockArg()).toEqual({ stars: 4.5, ratings: 600 });
     });
 
-    test('a second batch during the mutation delay restarts the wait', async () => {
+    test.each([
+      ['second batch', () => slot().insertAdjacentHTML('beforeend', rated('B', 4.7, 3000))],
+      ['rating change', () => cardEl('A').querySelector('.a-icon-alt')!.replaceChildren('4.7 out of 5 stars')],
+      ['count change', () => cardEl('A').querySelector('[href*="#customerReviews"]')!.setAttribute('aria-label', '4,900 ratings')],
+      ['sponsored label', () => cardEl('A').insertAdjacentHTML('afterbegin', '<span class="puis-sponsored-label-text">Sponsored</span>')],
+    ] as const)('a %s during the mutation delay restarts the wait', async (_, update) => {
       await load('/s?k=charger', PAGE_TWO);
       history.replaceState(null, '', '/s?k=cable');
       slot().innerHTML = cardContent(searchPage(rated('A', 4.8, 5000)));
       await vi.advanceTimersByTimeAsync(100);
-      slot().insertAdjacentHTML('beforeend', rated('B', 4.7, 3000));
+      update();
       await vi.advanceTimersByTimeAsync(450);
       slot().innerHTML = cardContent(PAGE_ONE);
       await vi.advanceTimersByTimeAsync(550);

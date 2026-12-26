@@ -67,6 +67,13 @@ export function ratingInputs(el: Element) {
   };
 }
 
+export function isSponsored(el: Element): boolean {
+  return (
+    el.classList.contains('AdHolder') ||
+    el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null
+  );
+}
+
 export function readCard(el: Element, baseUrl: string, { stars, label, text } = ratingInputs(el)): CardData {
   const asin = el.getAttribute('data-asin') ?? '';
   const rating = parseRating(stars);
@@ -74,9 +81,7 @@ export function readCard(el: Element, baseUrl: string, { stars, label, text } = 
     asin,
     rating,
     ratingsCount: parseCount(label || (PLAIN_COUNT.test(text) ? text : '')),
-    sponsored:
-      el.classList.contains('AdHolder') ||
-      el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-info-icon, a[href*="/sspa/click"]') !== null,
+    sponsored: isSponsored(el),
     popoverUrl: el.querySelector('[data-a-popover]')
       ? readPopoverUrl(el, baseUrl)
       : rating === null

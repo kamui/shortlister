@@ -3,6 +3,7 @@ import {
   findResultCards,
   findSponsoredWidgets,
   isFeaturedSort,
+  isSponsored,
   ratingInputs,
   readCard,
   type CardData,
@@ -78,8 +79,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
   let lastResults: CardData[] = [];
   let settleAt = 0;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
-  let mutationAt = 0;
-  let pendingSlot: Element | null = null;
+  let pendingView = lastView;
+  let pendingInputs = '';
   let mutationTimer: ReturnType<typeof setTimeout> | undefined;
   let breakdownTimer: ReturnType<typeof setTimeout> | undefined;
   let loader: ReturnType<typeof createBreakdownLoader> | undefined;
@@ -104,24 +105,28 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     failsafe = setTimeout(finishLoading, FAILSAFE_MS);
   });
 
-  const mutations = new MutationObserver((records) => {
-    // Ignore unrelated page updates while waiting to process the current batch.
-    const slot = document.querySelector(SLOT);
-    const touchesResults = ({ target, addedNodes, removedNodes }: MutationRecord) => {
-      const nodes = target === slot ? [...addedNodes, ...removedNodes] : [target];
-      return nodes.some((node) => {
-        // A nested edit belongs to its row. Removed rows are already detached.
-        while (node.parentNode && node.parentNode !== slot) node = node.parentNode;
-        return node instanceof HTMLElement && node.dataset.asin;
-      });
-    };
-    if (!mutationAt || slot !== pendingSlot || records.some(touchesResults)) mutationAt = Date.now();
-    pendingSlot = slot;
+  // While Amazon streams results, time the last change to the inputs used for filtering.
+  // The 150 ms delay still batches DOM writes. A price or title edit leaves the deadline alone.
+  function trackResults(view: string, cards: HTMLElement[]) {
+    const inputs = JSON.stringify(
+      cards.map((card) => {
+        const { stars, label, text } = ratingInputs(card);
+        return [card.dataset.asin, stars, label, text, isSponsored(card)];
+      }),
+    );
+    if (view !== pendingView || inputs !== pendingInputs) settleAt = Date.now() + SETTLE_MS;
+    pendingView = view;
+    pendingInputs = inputs;
+  }
+
+  const mutations = new MutationObserver(() => {
+    const view = viewKey();
+    if (settings?.enabled && (view !== lastView || (settleAt && mode !== 'paused'))) {
+      trackResults(view, findResultCards(document));
+    }
     mutationTimer ??= setTimeout(() => {
       mutationTimer = undefined;
       if (needsRun()) run();
-      mutationAt = 0;
-      pendingSlot = null;
     }, MUTATION_DEBOUNCE_MS);
   });
 
@@ -218,14 +223,8 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const key = queryKey();
     lastSlot = slot;
     clearTimeout(lockTimer);
-    const now = Date.now();
-    // The 150 ms mutation delay counts toward the half-second wait.
-    const deadline = (mutationAt || now) + SETTLE_MS;
     const next = viewKey(key);
-    if (next !== lastView) {
-      settleAt = deadline;
-      throttleBar = false;
-    }
+    if (next !== lastView) throttleBar = false;
     lastView = next;
 
     const paused = isPaused(key);
@@ -246,25 +245,25 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     const children = Array.from(slot.children);
     const cards = findResultCards(document);
     const widgets = current.hideSponsored ? findSponsoredWidgets(document) : [];
-    // parse reuses the same object until the rating inputs change. A reveal or breakdown doesn't restart the wait.
-    const results = cards.map(parse);
-    if (settleAt && (results.length !== lastResults.length || results.some((data, i) => data !== lastResults[i]))) {
-      settleAt = deadline;
-    }
-    lastResults = results;
+    if (settleAt || next !== pendingView) trackResults(next, cards);
+    lastResults = cards.map(parse);
     // sift returns IDs for this run only. Async lookups use the element and ASIN.
-    const products: Product[] = results.map((data, id) => ({ id, ...data, breakdown: breakdowns.get(data.asin) }));
+    const products: Product[] = lastResults.map((data, id) => ({ id, ...data, breakdown: breakdowns.get(data.asin) }));
 
     const filtering = current.fiveStar.enabled || current.oneStar.enabled;
     if (usesBreakdowns(current)) loader ??= createBreakdownLoader({ origin: location.origin });
     const locked = readLock(key, current);
+    if (locked) settleAt = 0;
     const result = sift(products, current, locked);
     const { thresholds } = result;
     if (!locked && thresholds && cards.length) {
-      const save = () => writeLock(searchKeys(key), current, thresholds);
       // Recheck the DOM in case the last batch is still waiting for the mutation debounce.
-      if (settleAt > now) lockTimer = setTimeout(() => (needsRun() ? run() : save()), settleAt - now);
-      else save();
+      const wait = settleAt - Date.now();
+      if (wait > 0) lockTimer = setTimeout(run, wait);
+      else {
+        settleAt = 0;
+        writeLock(searchKeys(key), current, thresholds);
+      }
     }
 
     const marks = new Map<Element, Mark>();
@@ -332,6 +331,7 @@ export function startShortlister(ctx: { onInvalidated(cb: () => void): void }): 
     if (
       cached?.content === content &&
       cached.data.asin === card.dataset.asin &&
+      (!settleAt || cached.data.sponsored === isSponsored(card)) &&
       cached.count === inputs.count &&
       cached.label === inputs.label &&
       cached.text === inputs.text &&

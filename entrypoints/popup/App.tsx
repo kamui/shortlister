@@ -3,8 +3,8 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { browser } from '#imports';
 import { hostPermissions } from '../../lib/amazon-domains';
 import { t } from '../../lib/i18n';
-import { fromStorage, loadSettings, readSettings, watchVisible } from '../../lib/settings';
-import { apply, edits, fields, hasEdits, queueEdits, retryDelay, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
+import { fromStorage, loadSettings, readSettings, watchVisible, type Changes } from '../../lib/settings';
+import { apply, edits, fields, hasEdits, queueEdits, retryDelay, stampKey, WRITE_INTERVAL_MS, type Field, type Stamp } from '../../lib/settings-edits';
 import { DEFAULT_SETTINGS, LIMITS, normalizeSettings, type Range, type Settings } from '../../lib/settings-model';
 import { NumberField, Slider, Switch, TYPING_DEBOUNCE_MS } from './controls';
 
@@ -32,7 +32,7 @@ function createSettings() {
   let closed = false;
   let lastWrite = Number.NEGATIVE_INFINITY;
 
-  const accept = (next: Settings, stamp?: Stamp) => {
+  const accept = (next: Settings, changes?: Changes) => {
     if (!stored || !submitted) {
       clearTimeout(trailing);
       trailing = undefined;
@@ -45,7 +45,9 @@ function createSettings() {
       const draft = edits(submitted, unwrap(settings));
       const local = edits(submitted, next);
       for (const key of fields) {
-        const source = stamp?.owners?.[key];
+        const change = changes?.[stampKey(key)];
+        const source = change?.newValue as Stamp | undefined;
+        if (source?.id === (change?.oldValue as Stamp | undefined)?.id) continue;
         if (source?.owner === owner && (source.sequence !== latest[key] || draft[key] || !local[key])) {
           delete synced[key];
         }
@@ -152,11 +154,7 @@ function createSettings() {
   };
 
   const initial = readSettings();
-  const unwatch = watchVisible((next, changes) => {
-    const stamp = changes.settingsWrite?.newValue as Stamp | undefined;
-    const previous = changes.settingsWrite?.oldValue as Stamp | undefined;
-    accept(next, stamp?.id !== previous?.id ? stamp : undefined);
-  }, initial);
+  const unwatch = watchVisible(accept, initial);
   const received = (changes: Record<string, unknown>) => {
     if (sending && sending.id in changes) accepted = true;
   };

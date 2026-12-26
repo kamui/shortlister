@@ -53,7 +53,10 @@ const toggle = (name: string) => screen.getByRole<HTMLInputElement>('switch', { 
 const stepper = (name: string, direction: 'up' | 'down') =>
   field(name).parentElement!.querySelector<HTMLButtonElement>(`.${direction}`)!;
 const saved = ({ ratingBars, ...settings }: Settings) => ({ settings, ratingBars });
-const written = (values: Record<string, number | boolean>) => ({ ...values, settingsWrite: expect.any(Object) });
+const written = (values: Record<string, number | boolean>) => ({
+  ...values,
+  ...Object.fromEntries(Object.keys(values).map((key) => ['settingsWrite:' + key, expect.any(Object)])),
+});
 const banner = () => screen.queryByRole('button', { name: 'Grant access to Amazon' });
 const info = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: `About ${name}` });
 const expanded = (name: string) => info(name).getAttribute('aria-expanded');
@@ -1501,7 +1504,7 @@ test('an unrelated sync cannot discard an unflushed reversal of a local enable',
   vi.spyOn(fakeBrowser.storage.local, 'get').mockImplementationOnce(() => read.promise);
   release();
   await vi.advanceTimersByTimeAsync(0);
-  await save({ minResults: 6, settingsWrite: { id: 'remote', owners: { minResults: 'other' } } });
+  await save({ minResults: 6, 'settingsWrite:minResults': { id: 'remote', owner: 'other' } });
   read.resolve({});
   expect(toggle('Show rating bars').checked).toBe(false);
   closePopup();
@@ -1518,7 +1521,7 @@ test('a failed number correction stays visible with all switches off and through
   release();
   await vi.advanceTimersByTimeAsync(0);
   expect(field('Minimum results').value).toBe('7');
-  await save({ sortByScore: false, settingsWrite: { id: 'remote', owners: { sortByScore: 'other' } } });
+  await save({ sortByScore: false, 'settingsWrite:sortByScore': { id: 'remote', owner: 'other' } });
   expect(field('Minimum results').value).toBe('7');
   expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 7, sortByScore: false });
 });
@@ -1584,8 +1587,107 @@ test('a failed startup read retries independently of a sync notification', async
   vi.spyOn(fakeBrowser.storage.sync, 'get').mockRejectedValueOnce(new Error('storage unavailable'));
   listenForSettingsEdits();
   await vi.advanceTimersByTimeAsync(0);
-  await fakeBrowser.storage.sync.set({ minResults: 6, settingsWrite: { id: 'other' } });
+  await fakeBrowser.storage.sync.set({ minResults: 6, 'settingsWrite:minResults': { id: 'other' } });
   await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
   expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, minResults: 6, ratingBars: false });
   expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('a search sees the final disable even if the second save already matches storage', async () => {
+  const { save, release } = await holdSave({ ...filtersOff, ratingBars: true });
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: false });
+  await save({ ratingBars: true });
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(WRITE_INTERVAL_MS);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+  expect(seen.at(-1)).toEqual(filtersOff);
+  stop();
+});
+
+test('a search opened between an opt-out and the stale write starts with its correction', async () => {
+  const { save, release, set } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: true });
+  await save({ ratingBars: false });
+  const seen: Settings[] = [];
+  const stop = watchSettings((next) => seen.push(next), readSettings());
+  await vi.advanceTimersByTimeAsync(0);
+  // Deliver the stale write to the new page ahead of any further checkpoint notifications.
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen.at(-1)).toEqual(filtersOff);
+  expect(seen.some(usesBreakdowns)).toBe(false);
+  stop();
+});
+
+test.each(['reversal', 'sync'])('an unrelated save before restart preserves a bars %s', async (source) => {
+  const { save, release } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  if (source === 'sync') {
+    await save({ ratingBars: true });
+    await save({ ratingBars: false });
+  } else {
+    fireEvent.click(toggle('Show rating bars'));
+  }
+  closePopup();
+  await vi.advanceTimersByTimeAsync(0);
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ minResults: 7, 'settingsWrite:minResults': { id: 'other' } });
+  await restartWriter();
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 7 });
+  expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+});
+
+test('startup uses the separate switch when replaying a masked legacy change', async () => {
+  await fakeBrowser.storage.sync.set({ ...saved(filtersOff), fiveStar: true });
+  const set = await renderPopup();
+  vi.useFakeTimers();
+  set.mockRejectedValueOnce(new Error('quota'));
+  fireEvent.click(toggle('5★ ratings at least'));
+  await vi.advanceTimersByTimeAsync(0);
+  vi.clearAllTimers();
+  fakeBrowser.storage.local.onChanged.removeAllListeners();
+  fakeBrowser.storage.sync.onChanged.removeAllListeners();
+  const initial = await fakeBrowser.storage.sync.get(null);
+  const read = deferred<Record<string, unknown>>();
+  vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => read.promise);
+  listenForSettingsEdits();
+  await fakeBrowser.storage.sync.set({ settings: { ...filtersOff, fiveStar: DEFAULT_SETTINGS.fiveStar } });
+  read.resolve(initial);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual(filtersOff);
+});
+
+test('overlapping number edits during retry cannot replace a pending bars correction', async () => {
+  const { save, release, set } = await holdSave(filtersOff);
+  fireEvent.click(toggle('Show rating bars'));
+  await vi.advanceTimersByTimeAsync(0);
+  await save({ ratingBars: true });
+  await save({ ratingBars: false });
+  set.mockRejectedValueOnce(new Error('quota'));
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  const retry = deferred<void>();
+  set.mockImplementationOnce(() => retry.promise);
+  fireEvent.change(field('Minimum results'), { target: { value: '5' } });
+  await vi.advanceTimersByTimeAsync(2 * WRITE_INTERVAL_MS);
+  expect(set).toHaveBeenLastCalledWith(written({ minResults: 5, ratingBars: false }));
+  await save({ minResults: 7 });
+  retry.reject(new Error('quota'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await loadSettings()).toEqual({ ...filtersOff, minResults: 7 });
+  await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+  expect((await fakeBrowser.storage.sync.get('ratingBars')).ratingBars).toBe(false);
 });

@@ -56,7 +56,8 @@ export function apply(settings: Settings, changes: Edits): Settings {
 
 export const QUEUE_PREFIX = 'settings-edit:';
 export type Batch = { owner: string; changes: Edits; time: number; sequence: number };
-export type Stamp = { id: string; owners: Partial<Record<Field, { owner: string; sequence: number }>> };
+export const stampKey = (field: string) => 'settingsWrite:' + field;
+export type Stamp = { id: string; owner: string; sequence: number };
 
 let sequence = 0;
 let lastTime = 0;

@@ -79,4 +79,10 @@ Free.
 
 ## Test instructions
 
-Paste the [reviewer notes](README.md#reviewer-notes).
+This is a short version of the [reviewer notes](README.md#reviewer-notes). Keep it under 500 characters, since Chrome's box may not take the full text:
+
+```text
+You don't need an account. Search on Amazon, for example https://www.amazon.com/s?k=usb+c+cable. In the bar above the results, "Show hidden" shows what was hidden and why, "This page" sorts, and the gear opens settings.
+
+New since 0.2.1: rating bars, the sort menu and the alarms permission, which is used only to retry settings saves and delete the record of an interrupted one. Rating checks request Amazon's rating popup from the same store, at most 20 per page load. No remote code.
+```

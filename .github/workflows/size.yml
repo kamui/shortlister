@@ -10,9 +10,11 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: size-${{ github.ref }}
+  # The number, because a merged pull request's ref is main, and a label added then would cancel main's own run.
+  group: size-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +41,16 @@ jobs:
           cd "$RUNNER_TEMP/baseline"
           bun install --frozen-lockfile
           bun run build:chrome
-      - run: >-
-          bun run size
-          ${{ github.event_name == 'pull_request' && '--baseline "$RUNNER_TEMP/baseline/dist/chrome"' || '' }}
-          ${{ contains(github.event.pull_request.labels.*.name, 'size-approved') && '--growth-approved' || '' }}
+      # Asks GitHub for the labels, because the event's copy can be out of date and a re-run would use it again.
+      - name: Check the size
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          args=()
+          if [ -n "$PR" ]; then
+            args+=(--baseline "$RUNNER_TEMP/baseline/dist/chrome")
+            approved="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'any(.labels[]; .name == "size-approved")')"
+            if [ "$approved" = true ]; then args+=(--growth-approved); fi
+          fi
+          bun run size "${args[@]}"

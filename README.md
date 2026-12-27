@@ -85,9 +85,10 @@ CI checks size in two ways, in `.github/workflows/size.yml`:
 `bun run size` checks only the ceilings. To measure growth as well, build the base commit in another worktree and pass its Chrome build:
 
 ```sh
-git worktree add --detach ../shortlister-base origin/main
+git worktree add --detach ../shortlister-base "$(git merge-base origin/main HEAD)"
 (cd ../shortlister-base && bun install --frozen-lockfile && bun run build:chrome)
 bun run size --baseline ../shortlister-base/dist/chrome
+git worktree remove --force ../shortlister-base
 ```
 
 ## Safari

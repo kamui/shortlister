@@ -71,8 +71,24 @@ bun run lint:firefox   # needs build:firefox
 bun run zip            # unversioned zips for testing, in dist/
 bun run zip:chrome     # dist/shortlister-chrome.zip, also used for Edge
 bun run zip:firefox    # dist/shortlister-firefox.zip and dist/shortlister-sources.zip
-bun run size           # checks the size budget; needs both zips and build:safari
+bun run size           # checks the size ceilings; needs build:chrome, build:firefox, build:safari and both zips
 bun run package        # the versioned release zips, in release/
+```
+
+### Size
+
+CI checks size in two ways, in `.github/workflows/size.yml`:
+
+- **Growth:** a pull request can add up to 5% or 512 bytes, whichever is larger, to each of the content script, the content CSS and the popup. If one needs more, explain the growth in the pull request and add the `size-approved` label. The check runs again when the label changes.
+- **Ceilings:** every build has to stay under the loose limits in `scripts/check-size.ts`, with or without the label. If one goes over, look at what's using the space before raising the limit.
+
+`bun run size` checks only the ceilings. To measure growth as well, build the base commit in another worktree and pass its Chrome build:
+
+```sh
+git worktree add --detach ../shortlister-base "$(git merge-base origin/main HEAD)"
+(cd ../shortlister-base && bun install --frozen-lockfile && bun run build:chrome)
+bun run size --baseline ../shortlister-base/dist/chrome
+git worktree remove --force ../shortlister-base
 ```
 
 ## Safari

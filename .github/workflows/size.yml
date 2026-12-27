@@ -1,0 +1,56 @@
+name: Size
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # Labels are here so that adding size-approved updates the check. Don't skip the job for other labels: a skipped job
+    # counts as passing, which would hide a failure.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  # The number, because a merged pull request's ref is main, and a label added then would cancel main's own run.
+  group: size-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # HEAD^1 is the base branch for a pull request's merge commit.
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run zip
+      # Growth is checked only in pull requests. On main the base is the previous commit, so an approved pull request
+      # would fail again after merging.
+      - if: github.event_name == 'pull_request'
+        name: Build the base commit for the growth check
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/baseline" HEAD^1
+          cd "$RUNNER_TEMP/baseline"
+          bun install --frozen-lockfile
+          bun run build:chrome
+      # Asks GitHub for the labels, because the event's copy can be out of date and a re-run would use it again.
+      - name: Check the size
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          args=()
+          if [ -n "$PR" ]; then
+            args+=(--baseline "$RUNNER_TEMP/baseline/dist/chrome")
+            approved="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'any(.labels[]; .name == "size-approved")')"
+            if [ "$approved" = true ]; then args+=(--growth-approved); fi
+          fi
+          bun run size "${args[@]}"

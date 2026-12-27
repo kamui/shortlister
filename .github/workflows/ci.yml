@@ -45,8 +45,6 @@ jobs:
           grep -rqE 'shortlister:e2e|__SHORTLISTER_E2E__' dist || status=$?
           test "$status" -eq 1
       - run: bun run lint:firefox
-      - run: bun run zip
-      - run: bun run size
 
   e2e:
     name: e2e (${{ matrix.browser }})

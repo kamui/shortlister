@@ -4,6 +4,10 @@ All notable changes to Shortlister are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+Sort results from the Shortlister bar, and see Amazon's 5★ to 1★ breakdown beside each result that meets the cutoffs. Update Shortlister on all your browsers, since 0.2.1 can't read settings changed in this version.
+
 ### Added
 
 - Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings. They appear on results that meet the cutoffs, once their breakdown is checked. They're on by default. To hide them, turn off "Show rating bars" under "Rating breakdown".
@@ -87,7 +91,8 @@ The first release of Shortlister, a browser extension that hides weak and sponso
 
 - There is no Safari package, and Safari hasn't been tested on a device ([#54](https://github.com/kamui/shortlister/issues/54)).
 
-[Unreleased]: https://github.com/kamui/shortlister/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/kamui/shortlister/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kamui/shortlister/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/kamui/shortlister/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/kamui/shortlister/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kamui/shortlister/releases/tag/v0.1.0

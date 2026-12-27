@@ -30,7 +30,7 @@ The summary is 240 characters. AMO limits it to [250](https://extensionworkshop.
 
 ## Release notes
 
-For the version after 0.2.1:
+For 0.3.0:
 
 ```text
 New

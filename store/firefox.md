@@ -53,15 +53,16 @@ Fixed
 Paste the [reviewer notes](README.md#reviewer-notes), then this:
 
 ```text
-Source code: shortlister-<version>-sources.zip is attached. Its README.md, under "Build from the sources zip", has the full steps. With the Bun version pinned in .bun-version and Node.js 22.12 or later:
+The source code is attached as shortlister-<version>-sources.zip. Its README.md has the full steps under "Build from the sources zip". You need Node.js 22.12 or later and the Bun version pinned in .bun-version. The default review environment doesn't include Bun. To install it, run this from the unpacked source directory:
+  curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"
+Then build the package:
   bun install --frozen-lockfile
   bun run zip:firefox
-The package is dist/shortlister-firefox.zip. Bun is not part of the default review environment; install it from the unpacked source directory with:
-  curl -fsSL https://bun.sh/install | bash -s "bun-v$(cat .bun-version)"
+The package is dist/shortlister-firefox.zip.
 
-Expected linter warnings:
-- UNSAFE_VAR_ASSIGNMENT (innerHTML) in the popup chunk: SolidJS creates its compiled, static templates this way. No page or user data goes into it.
-- KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION: Firefox for Android is not supported.
+Expect two linter warnings:
+- UNSAFE_VAR_ASSIGNMENT (innerHTML) in the popup chunk. SolidJS creates its compiled, static templates this way. No page or user data goes into it.
+- KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION. Shortlister doesn't support Firefox for Android.
 
-The popup chunk's one fetch call is the bundler's module-preload fallback for the extension's own files.
+The popup chunk has one fetch call. It is the bundler's module-preload fallback and loads only the extension's own files.
 ```

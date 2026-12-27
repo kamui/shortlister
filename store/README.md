@@ -1,6 +1,6 @@
 # Store listings
 
-Each store has its own file with every answer it asks for. Text that all three stores share, like the long description, reviewer notes and screenshots, is below, and each store file links to it. See [Release](../README.md#release) to build the packages.
+Each store has its own file with every answer it asks for. Text that stores share, like the long description, reviewer notes and screenshots, is below, and each store file links to it. See [Release](../README.md#release) to build the packages.
 
 | Store | File | Upload from `release/` |
 |---|---|---|
@@ -92,21 +92,27 @@ Shortlister sends nothing to its developer, and has no analytics, ads or servers
 
 ## Reviewer notes
 
-Paste into Chrome's test instructions, Edge's notes for certification and AMO's notes to reviewers. AMO gets [a second part](firefox.md#notes-to-reviewers) after it.
+Paste into Edge's notes for certification and AMO's notes to reviewers. AMO gets [a second part](firefox.md#notes-to-reviewers) after it. Chrome has [a shorter version](chrome.md#test-instructions). For each release, rewrite the changes here and in Chrome's version. Edge [asks for them](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension).
 
 ```text
-Testing: no account is needed. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. A Shortlister bar appears above the results. "Show hidden" reveals hidden results with their reasons. The gear at the end of the bar opens every setting in a menu on the page. That menu is the extension's own popup.html in a frame, the same page the toolbar icon opens, which is why popup.html is a web-accessible resource, limited to the Amazon hosts.
+You don't need an account to test Shortlister. Search on any supported store, for example https://www.amazon.com/s?k=usb+c+cable. The Shortlister bar appears above the results.
+- "Show hidden" shows the hidden results and why each one was hidden.
+- The "This page" menu sorts the results.
+- The gear opens the settings in a menu on the page. That menu is the extension's own popup.html in a frame, so popup.html is a web-accessible resource. Only the Amazon hosts can load it.
 
-Why Shortlister requests Amazon's rating popup: search results show only the average rating and the number of ratings. Amazon's rating popup gives the share at each star level. The 5★ and 1★ filters use it, and the rating bars draw it beside the number of ratings. While any of them is on, the score order also uses the 1★ share, without extra requests. All three are on by default. Turning them all off stops new checks. Checks already queued can still send requests.
-- the address comes from the result's popup trigger. For a rated result without a trigger, as on mobile, Shortlister builds the address from the product ID. Either way, the address must be on the same origin as the page;
-- the request is sent with the user's session, as the page's own requests are;
-- only for results that pass the star and rating-count cutoffs, as they near the viewport;
-- at most 20 per page load, 3 at a time;
-- results are cached for 24 hours. Turning off both filters and the bars clears the cache. If they stay off, the next browser start clears any later entries from queued checks;
-- after a 429, a 503 or a captcha page, checks stop for 30 minutes.
-The response is parsed with DOMParser to read five numbers. It is not inserted into the page, and nothing in it runs.
+Changes since 0.2.1:
+- Shortlister now uses the "alarms" permission. An alarm wakes the background script to retry a settings save after the menu closes, or to delete its record of an interrupted save.
+- Rating bars show Amazon's 5★ to 1★ breakdown beside the number of ratings. They are on by default and use the same rating popup requests as the 5★ and 1★ filters.
+- The "This page" menu is new. Shortlister reads prices only while a page is sorted by lowest price.
 
-The background script saves settings edits from the menu to sync storage, so a save can finish or retry after the menu closes. It uses alarms to wake up for a retry and to expire its record of an interrupted save. It also deletes that cache when the filters and the bars are all off. There is no remote code, no analytics and no server of our own. Source: https://github.com/kamui/shortlister
+Search results don't show the share of ratings at each star level, so Shortlister requests Amazon's own rating popup.
+- Each request goes to the Amazon store the user is on (same origin) and uses their session.
+- Shortlister checks only results that pass the star and rating-count cutoffs, as they near the viewport. It sends at most 20 requests per page load, 3 at a time.
+- It caches the percentages for 24 hours. After a 429, a 503 or a captcha page, it stops checking for 30 minutes.
+- Turning off both filters and the rating bars stops new checks and clears the cache. Checks already queued can still finish. If all three stay off, the next browser start clears anything those checks saved.
+- DOMParser parses the response, and Shortlister reads five numbers from it. The response is never inserted into the page, and nothing in it runs.
+
+Shortlister has no remote code, analytics or servers of its own. Source: https://github.com/kamui/shortlister
 ```
 
 ## Images
